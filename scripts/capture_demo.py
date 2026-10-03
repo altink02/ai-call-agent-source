@@ -36,9 +36,33 @@ from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
 VENV_PY = REPO_ROOT / ".venv" / "Scripts" / "python.exe"
-NODE = Path("C:/Users/Admin/.workbuddy-ai/binaries/node/versions/22.22.2-2/node.exe")
-NODE_WORKSPACE = Path("C:/Users/Admin/.workbuddy-ai/binaries/node/workspace")
 WEB_DIR = REPO_ROOT / "apps" / "web"
+
+#: Where the managed Node runtime and its workspace live, if this machine has one.
+MANAGED_NODE_ROOT = Path.home() / ".workbuddy-ai" / "binaries" / "node"
+NODE_WORKSPACE = MANAGED_NODE_ROOT / "workspace"
+
+
+def find_node() -> Path | None:
+    """Locate a Node binary, preferring the managed runtime.
+
+    Deliberately *not* a hardcoded version path. The first version of this script pinned
+    ``versions/22.22.2-2/node.exe``; when the managed runtime was later updated to ``22.22.2-3``
+    the capture broke with "No such file or directory" — a script that had worked minutes earlier,
+    failing for a reason that had nothing to do with the code it was testing. Resolve it by
+    discovery instead: newest managed version wins, then whatever is on ``PATH``.
+    """
+    versions = MANAGED_NODE_ROOT / "versions"
+    if versions.is_dir():
+        candidates = sorted(
+            (d / "node.exe" for d in versions.iterdir() if (d / "node.exe").is_file()),
+            key=lambda p: p.parent.name,
+            reverse=True,
+        )
+        if candidates:
+            return candidates[0]
+    found = shutil.which("node")
+    return Path(found) if found else None
 
 
 def port_free(port: int) -> bool:
@@ -106,8 +130,9 @@ def main() -> int:
     if not VENV_PY.exists():
         print(f"no virtualenv at {VENV_PY}; run `python scripts/dev.py setup` first")
         return 1
-    if not NODE.exists():
-        print(f"node not found at {NODE}")
+    node = find_node()
+    if node is None:
+        print("no Node.js runtime found (looked in the managed runtime and on PATH)")
         return 1
     if not (NODE_WORKSPACE / "node_modules" / "playwright-core").exists():
         print("playwright-core is not installed in the managed node workspace")
@@ -168,7 +193,7 @@ def main() -> int:
             return 1
         web_proc = spawn(
             [
-                str(NODE), "node_modules/next/dist/bin/next", "dev",
+                str(node), "node_modules/next/dist/bin/next", "dev",
                 "-p", str(args.web_port),
             ],
             env={"API_BASE_URL": f"http://127.0.0.1:{args.api_port}"},

@@ -28,13 +28,35 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import subprocess
 import sys
 from pathlib import Path
 
 REPO_ROOT = Path(__file__).resolve().parent.parent
-NODE = Path("C:/Users/Admin/.workbuddy-ai/binaries/node/versions/22.22.2-2/node.exe")
-NODE_WORKSPACE = Path("C:/Users/Admin/.workbuddy-ai/binaries/node/workspace")
+
+#: Where the managed Node runtime and its workspace live, if this machine has one.
+MANAGED_NODE_ROOT = Path.home() / ".workbuddy-ai" / "binaries" / "node"
+NODE_WORKSPACE = MANAGED_NODE_ROOT / "workspace"
+
+
+def find_node() -> Path | None:
+    """Locate a Node binary, preferring the managed runtime.
+
+    Deliberately *not* a hardcoded version path — see the same note in ``capture_demo.py``. Pinning
+    ``versions/22.22.2-2`` broke the moment the managed runtime was updated to ``22.22.2-3``.
+    """
+    versions = MANAGED_NODE_ROOT / "versions"
+    if versions.is_dir():
+        candidates = sorted(
+            (d / "node.exe" for d in versions.iterdir() if (d / "node.exe").is_file()),
+            key=lambda p: p.parent.name,
+            reverse=True,
+        )
+        if candidates:
+            return candidates[0]
+    found = shutil.which("node")
+    return Path(found) if found else None
 
 # Each entry: output filename, route, and a marker asserted against the rendered text. The marker is
 # what stops a screenshot from silently capturing an error page or a login redirect and shipping.
@@ -161,9 +183,15 @@ def main() -> int:
     merged = dict(os.environ)
     merged["NODE_PATH"] = str(NODE_WORKSPACE / "node_modules")
 
+    node = find_node()
+    if node is None:
+        driver.unlink(missing_ok=True)
+        print("no Node.js runtime found (looked in the managed runtime and on PATH)")
+        return 1
+
     try:
         proc = subprocess.run(
-            [str(NODE), str(driver)],
+            [str(node), str(driver)],
             cwd=str(NODE_WORKSPACE),
             env=merged,
             capture_output=True,
