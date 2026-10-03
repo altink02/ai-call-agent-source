@@ -30,6 +30,21 @@ built and tested. Read §3 before touching them.
 
 ## 1. Where to look, in order
 
+### Published locations
+
+| What | Where |
+|---|---|
+| **Public portfolio repo** (case study, screenshots, demo page) | https://github.com/ulasmango-cmd/ai-call-agent |
+| **Live demo page** (GitHub Pages) | https://ulasmango-cmd.github.io/ai-call-agent/ |
+| **Private source repo** (this codebase) | https://github.com/ulasmango-cmd/ai-call-agent-source |
+
+The public repo is a **case study only** — it holds no source code. It is the counterpart of the
+private one, following the same split used for this account's other projects (a public
+`<project>` repo plus a private `<project>-source` repo). Screenshots in it are regenerated with
+`python scripts/capture_demo.py`, which never touches `data/dev.db`.
+
+### Documents
+
 | # | File | Why you open it |
 |---|---|---|
 | 1 | **`HANDOVER.md`** | This file. Orientation + what is left undone. |
@@ -337,6 +352,33 @@ test name should read as the broken requirement. Follow this.
 - Server Actions live in `app/actions/` and return a `{error, fieldErrors}` state. They **never
   redirect on failure**.
 - All three locales (**EN / DE / SQ**) must be updated together in `lib/dictionaries.ts`.
+  `python -c` one-liner to check parity: every key must appear exactly three times.
+
+### 6.6 Regenerating the screenshots
+
+The README and the public demo page show screenshots of the running console. Regenerate them with:
+
+```bash
+python scripts/capture_demo.py
+```
+
+It orchestrates the whole pipeline: creates a **scratch** database (never `data/dev.db`), starts an
+API against it, seeds realistic content over the public HTTP API, starts the console, signs in
+through the **real login form** with a real browser, captures nine pages, then tears everything down
+and deletes the scratch database.
+
+Three things about it are load-bearing, and worth preserving if you change it:
+
+1. **It signs in through the form, not by forging cookies.** The first version hand-built the session
+   cookies, which bypassed the very code path a screenshot ought to prove works — and it silently
+   photographed nine login redirects, all exactly 50.6 KB. If you ever see every screenshot the same
+   size, that is what happened.
+2. **It asserts a marker on every page** and fails if the page rendered an error screen, redirected
+   to `/login`, or lacked the expected text. A screenshot harness that cannot fail is a screenshot
+   harness that will ship a picture of a stack trace.
+3. **It discovers Node rather than pinning it.** `find_node()` resolves the newest managed runtime
+   and falls back to `PATH`. A hardcoded `versions/22.22.2-2/node.exe` broke the moment the managed
+   runtime moved to `22.22.2-3`.
 
 ---
 
