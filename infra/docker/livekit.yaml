@@ -1,0 +1,38 @@
+# LiveKit server configuration (Apache-2.0).
+#
+# Replace `keys:` and `turn:` with real values before deploying. The placeholders below are
+# deliberately obvious so a misconfigured deployment fails loudly rather than running with a
+# default credential.
+
+port: 7880
+
+rtc:
+  # Pin the relay range so the ports published in docker-compose.yml are the ports actually used.
+  # Without this LiveKit picks a random UDP range and calls fail behind NAT.
+  port_range_start: 50000
+  port_range_end: 50100
+  tcp_port: 7881
+  # Set to your server's public IP when running behind NAT or a cloud load balancer.
+  # use_external_ip: true
+
+# API key / secret pairs. Generate with:
+#   docker run --rm livekit/livekit-server:v1.13.7 generate-keys
+keys:
+  # key: secret
+  REPLACE_WITH_LIVEKIT_API_KEY: REPLACE_WITH_LIVEKIT_API_SECRET
+
+room:
+  # A call ends when the last participant leaves; no empty rooms lingering in memory.
+  empty_timeout: 300
+  # Two participants are the norm (caller + agent); the ceiling is generous for supervisor barge-in.
+  max_participants: 8
+
+turn:
+  enabled: true
+  domain: turn.your-domain.example
+  tls_port: 5349
+  udp_port: 3478
+
+logging:
+  level: info
+  json: true

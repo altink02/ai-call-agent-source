@@ -1,0 +1,246 @@
+"""Agent CRUD, versioning and template schemas (spec §17, §18)."""
+
+from __future__ import annotations
+
+import uuid
+from datetime import datetime
+
+from pydantic import BaseModel, Field, field_validator
+
+from app.models.agent import AgentDirection, UseCaseTemplate
+from app.schemas.common import ORMModel
+
+
+class AgentBase(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    description: str = Field(default="", max_length=4000)
+    template: UseCaseTemplate = UseCaseTemplate.CUSTOM_BLANK
+    direction: AgentDirection = AgentDirection.INBOUND
+
+    default_language: str = Field(default="de", max_length=10)
+    supported_languages: list[str] = Field(default_factory=lambda: ["de"])
+    language_priority: list[str] = Field(default_factory=lambda: ["de"])
+    language_switch_enabled: bool = True
+    albanian_variant: str = Field(default="auto", pattern="^(auto|standard|kosovo)$")
+    address_form: str = Field(default="Sie", pattern="^(Sie|Du)$")
+
+    llm_model_key: str | None = None
+    stt_model_key: str | None = None
+    tts_model_key: str | None = None
+    embedding_model_key: str | None = None
+    voice_id: str | None = None
+    fallback_provider_order: list[str] = Field(default_factory=list)
+
+    system_prompt: str = Field(default="", max_length=40000)
+    company_facts: str = Field(default="", max_length=40000)
+    greeting: str = Field(default="", max_length=4000)
+    ending: str = Field(default="", max_length=4000)
+    temperature: float = Field(default=0.4, ge=0.0, le=2.0)
+    max_tokens: int = Field(default=220, ge=16, le=4096)
+    speaking_speed: float = Field(default=1.0, ge=0.5, le=2.0)
+    response_style: str = Field(default="concise", max_length=32)
+    sentiment_behavior: str = Field(default="adaptive", max_length=32)
+    interruption_sensitivity: float = Field(default=0.5, ge=0.0, le=1.0)
+    backchannels_enabled: bool = True
+    adaptive_verbosity: bool = True
+    max_call_seconds: int = Field(default=600, ge=30, le=7200)
+    silence_timeout_seconds: int = Field(default=12, ge=3, le=120)
+    max_retries: int = Field(default=1, ge=0, le=5)
+
+    disclosure_required: bool = True
+    disclosure_text: str = Field(default="", max_length=4000)
+    recording_notice_text: str = Field(default="", max_length=4000)
+    recording_mode: str = Field(default="off", pattern="^(off|mixed|separate)$")
+
+    transfer_rules: dict = Field(default_factory=dict)
+    voicemail_rules: dict = Field(default_factory=dict)
+    business_hours: dict = Field(default_factory=dict)
+    timezone: str = Field(default="Europe/Berlin", max_length=64)
+
+    post_call_workflow: dict = Field(default_factory=dict)
+    summary_template: str = Field(default="generic", max_length=32)
+    webhook_ids: list[uuid.UUID] = Field(default_factory=list)
+
+    custom_vocabulary: list[str] = Field(default_factory=list, max_length=500)
+    pronunciation_lexicon: dict[str, str] = Field(default_factory=dict)
+
+    @field_validator("supported_languages", "language_priority")
+    @classmethod
+    def _non_empty_langs(cls, v: list[str]) -> list[str]:
+        cleaned = [lang.strip().lower() for lang in v if lang and lang.strip()]
+        return cleaned or ["de"]
+
+    @field_validator("default_language")
+    @classmethod
+    def _normalise_lang(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class AgentCreate(AgentBase):
+    pass
+
+
+class AgentUpdate(BaseModel):
+    """Partial update — every field optional so the editor can PATCH one tab at a time."""
+
+    model_config = {"extra": "forbid"}
+
+    name: str | None = Field(default=None, min_length=1, max_length=200)
+    description: str | None = None
+    direction: AgentDirection | None = None
+    default_language: str | None = None
+    supported_languages: list[str] | None = None
+    language_priority: list[str] | None = None
+    language_switch_enabled: bool | None = None
+    albanian_variant: str | None = Field(default=None, pattern="^(auto|standard|kosovo)$")
+    address_form: str | None = Field(default=None, pattern="^(Sie|Du)$")
+    llm_model_key: str | None = None
+    stt_model_key: str | None = None
+    tts_model_key: str | None = None
+    embedding_model_key: str | None = None
+    voice_id: str | None = None
+    fallback_provider_order: list[str] | None = None
+    system_prompt: str | None = None
+    company_facts: str | None = None
+    greeting: str | None = None
+    ending: str | None = None
+    temperature: float | None = Field(default=None, ge=0.0, le=2.0)
+    max_tokens: int | None = Field(default=None, ge=16, le=4096)
+    speaking_speed: float | None = Field(default=None, ge=0.5, le=2.0)
+    response_style: str | None = None
+    sentiment_behavior: str | None = None
+    interruption_sensitivity: float | None = Field(default=None, ge=0.0, le=1.0)
+    backchannels_enabled: bool | None = None
+    adaptive_verbosity: bool | None = None
+    max_call_seconds: int | None = Field(default=None, ge=30, le=7200)
+    silence_timeout_seconds: int | None = Field(default=None, ge=3, le=120)
+    max_retries: int | None = Field(default=None, ge=0, le=5)
+    disclosure_required: bool | None = None
+    disclosure_text: str | None = None
+    recording_notice_text: str | None = None
+    recording_mode: str | None = Field(default=None, pattern="^(off|mixed|separate)$")
+    transfer_rules: dict | None = None
+    voicemail_rules: dict | None = None
+    business_hours: dict | None = None
+    timezone: str | None = None
+    post_call_workflow: dict | None = None
+    summary_template: str | None = None
+    webhook_ids: list[uuid.UUID] | None = None
+    custom_vocabulary: list[str] | None = None
+    pronunciation_lexicon: dict[str, str] | None = None
+
+
+class AgentPublic(ORMModel):
+    id: uuid.UUID
+    tenant_id: uuid.UUID
+    name: str
+    description: str
+    template: str
+    status: str
+    direction: str
+    default_language: str
+    supported_languages: list[str]
+    voice_id: str | None = None
+    llm_model_key: str | None = None
+    stt_model_key: str | None = None
+    tts_model_key: str | None = None
+    greeting: str
+    disclosure_required: bool
+    recording_mode: str
+    max_call_seconds: int
+    timezone: str
+    current_version_id: uuid.UUID | None = None
+    published_at: datetime | None = None
+    last_tested_at: datetime | None = None
+    created_at: datetime
+    updated_at: datetime
+
+
+class AgentDetail(AgentPublic):
+    """Full editable representation — everything the editor tabs need."""
+
+    language_priority: list[str]
+    language_switch_enabled: bool
+    albanian_variant: str
+    address_form: str
+    embedding_model_key: str | None = None
+    fallback_provider_order: list[str]
+    system_prompt: str
+    company_facts: str
+    ending: str
+    temperature: float
+    max_tokens: int
+    speaking_speed: float
+    response_style: str
+    sentiment_behavior: str
+    interruption_sensitivity: float
+    backchannels_enabled: bool
+    adaptive_verbosity: bool
+    silence_timeout_seconds: int
+    max_retries: int
+    disclosure_text: str
+    recording_notice_text: str
+    transfer_rules: dict
+    voicemail_rules: dict
+    business_hours: dict
+    post_call_workflow: dict
+    summary_template: str
+    webhook_ids: list[uuid.UUID]
+    custom_vocabulary: list[str]
+    pronunciation_lexicon: dict[str, str]
+
+
+class AgentVersionPublic(ORMModel):
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    version_number: int
+    label: str
+    changelog: str
+    prompt_hash: str
+    is_published: bool
+    published_at: datetime | None = None
+    created_at: datetime
+
+
+class PublishRequest(BaseModel):
+    label: str = Field(default="", max_length=80)
+    changelog: str = Field(default="", max_length=4000)
+
+
+class RollbackRequest(BaseModel):
+    version_id: uuid.UUID
+
+
+class TemplateInfo(BaseModel):
+    key: str
+    name: str
+    description: str
+    direction: str
+    default_language: str
+    suggested_tools: list[str] = Field(default_factory=list)
+    greeting_de: str = ""
+    greeting_sq: str = ""
+    greeting_en: str = ""
+    system_prompt_de: str = ""
+
+
+class TestMessageRequest(BaseModel):
+    """Text-mode agent console (spec §68)."""
+
+    message: str = Field(min_length=1, max_length=8000)
+    language: str | None = None
+    #: Continue an existing console session; omit to start a new one.
+    session_id: str | None = None
+
+
+class TestMessageResponse(BaseModel):
+    session_id: str
+    reply: str
+    language: str
+    tool_calls: list[dict] = Field(default_factory=list)
+    retrieved: list[dict] = Field(default_factory=list)
+    latency: dict = Field(default_factory=dict)
+    provider: str | None = None
+    model: str | None = None
+    simulated: bool = False
+    blocked_reason: str | None = None

@@ -1,0 +1,759 @@
+"""The agent turn loop.
+
+This is the piece that turns "an LLM" into "a telephone agent". It is transport-agnostic: the
+text console drives it directly, and the voice worker drives it with transcripts from STT and
+feeds its output to TTS. That is deliberate — it means the entire conversational behaviour is
+testable on a machine with no microphone (ADR-010).
+
+What it implements from the spec:
+
+* streaming generation with first-token latency accounting (§9, §14)
+* cancellation on barge-in (§2, §9)
+* a bounded tool-execution loop with per-call audit records (§19)
+* retrieval-augmented grounding, with retrieved text wrapped as untrusted data (§20, §38)
+* language detection and mid-call switching (§23, §56)
+* backchannels and adaptive verbosity (§2, §54)
+* compliance disclosures injected outside the model's control (§2, ADR-009)
+* "say you don't know" rather than hallucinate (§20, §52)
+"""
+
+from __future__ import annotations
+
+import asyncio
+import re
+import time
+from dataclasses import dataclass, field
+from typing import Any
+
+from provider_sdk import (
+    ChatMessage,
+    ChatRole,
+    FinishReason,
+    LLMProvider,
+    LLMRequest,
+    ProviderError,
+    ProviderKind,
+    ProviderRouter,
+    ToolCall,
+    ToolSpec,
+)
+from tool_sdk import ToolContext, ToolRegistry, ToolResult
+
+from app.agent.prompt import (
+    PromptInputs,
+    build_messages,
+    build_system_prompt,
+    default_developer_policy,
+    wrap_untrusted,
+)
+from app.agent.state import CallStateMachine, LayeredTurnDetector, pick_backchannel
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+
+# --------------------------------------------------------------------------------------
+# Language handling
+# --------------------------------------------------------------------------------------
+
+#: Cheap, dependency-free language cue sets. Deliberately small and high-precision: the goal is
+#: to notice an obvious switch, not to be a language identifier.
+LANGUAGE_CUES: dict[str, tuple[str, ...]] = {
+    "de": (
+        "ich",
+        "sie",
+        "und",
+        "der",
+        "die",
+        "das",
+        "nicht",
+        "bitte",
+        "danke",
+        "guten",
+        "haben",
+        "möchte",
+        "brauche",
+        "kann",
+        "ist",
+        "wäre",
+        "termin",
+        "bestellung",
+    ),
+    "sq": (
+        "unë",
+        "ju",
+        "dhe",
+        "nuk",
+        "faleminderit",
+        "përshëndetje",
+        "dua",
+        "kam",
+        "është",
+        "mund",
+        "takim",
+        "porosi",
+        "mirë",
+        "kam nevojë",
+        "flas",
+        "shqip",
+    ),
+    "en": (
+        "i",
+        "you",
+        "and",
+        "the",
+        "not",
+        "please",
+        "thanks",
+        "hello",
+        "have",
+        "would",
+        "need",
+        "can",
+        "is",
+        "appointment",
+        "order",
+    ),
+}
+
+#: Albanian-specific characters are a very strong signal.
+_ALBANIAN_MARKERS = re.compile(r"[ëçÇË]|\b(shqip|faleminderit|përshëndetje|takim)\b", re.IGNORECASE)
+
+
+def detect_language(text: str, *, supported: list[str], fallback: str = "de") -> str:
+    """Best-effort language detection restricted to the agent's supported languages."""
+    if not text.strip():
+        return fallback
+    if _ALBANIAN_MARKERS.search(text) and "sq" in supported:
+        return "sq"
+
+    tokens = set(re.findall(r"\w+", text.lower()))
+    scores: dict[str, int] = {}
+    for language in supported:
+        cues = LANGUAGE_CUES.get(language, ())
+        scores[language] = sum(1 for cue in cues if cue in tokens)
+    best = max(scores, key=lambda k: scores[k], default=fallback)
+    return best if scores.get(best, 0) > 0 else fallback
+
+
+# --------------------------------------------------------------------------------------
+# Results
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class ToolExecution:
+    name: str
+    arguments: dict[str, Any]
+    ok: bool
+    result: dict[str, Any]
+    error: str | None
+    duration_ms: float
+    spoken: str | None = None
+    simulated: bool = False
+
+
+@dataclass(slots=True)
+class TurnResult:
+    reply: str
+    language: str
+    tool_executions: list[ToolExecution] = field(default_factory=list)
+    retrieved: list[dict[str, Any]] = field(default_factory=list)
+    latency: dict[str, float] = field(default_factory=dict)
+    provider: str | None = None
+    model: str | None = None
+    finish_reason: str = FinishReason.STOP.value
+    interrupted: bool = False
+    tokens: int = 0
+    #: True when the reply came from a simulated component (scripted LLM, heuristic retrieval).
+    simulated: bool = False
+    blocked_reason: str | None = None
+
+
+# --------------------------------------------------------------------------------------
+# Retrieval
+# --------------------------------------------------------------------------------------
+
+
+@dataclass(slots=True)
+class RetrievalHit:
+    text: str
+    source_name: str | None = None
+    source_uri: str | None = None
+    score: float = 0.0
+
+
+class Retriever:
+    """Pluggable knowledge lookup.
+
+    The default implementation is a no-op; :class:`InMemoryRetriever` is used by tests and the
+    console, and a pgvector-backed implementation is wired in by the API when a knowledge base is
+    assigned to the agent.
+    """
+
+    name = "noop"
+
+    async def retrieve(
+        self, query: str, *, tenant_id: str, agent_id: str | None, top_k: int = 5
+    ) -> list[RetrievalHit]:
+        return []
+
+
+class InMemoryRetriever(Retriever):
+    """Lexical-overlap retrieval over an in-memory document set.
+
+    Honest limitation: this is keyword overlap, not semantic search. It exists so the RAG
+    plumbing, citation handling and the "I don't know" behaviour can be tested without a model.
+    """
+
+    name = "in-memory"
+
+    def __init__(self, documents: list[dict[str, str]] | None = None) -> None:
+        self.documents = documents or []
+
+    async def retrieve(
+        self, query: str, *, tenant_id: str, agent_id: str | None, top_k: int = 5
+    ) -> list[RetrievalHit]:
+        if not self.documents:
+            return []
+        query_tokens = set(re.findall(r"\w+", query.lower()))
+        if not query_tokens:
+            return []
+
+        scored: list[RetrievalHit] = []
+        for document in self.documents:
+            text = document.get("text", "")
+            tokens = set(re.findall(r"\w+", text.lower()))
+            if not tokens:
+                continue
+            overlap = len(query_tokens & tokens) / len(query_tokens)
+            if overlap > 0:
+                scored.append(
+                    RetrievalHit(
+                        text=text,
+                        source_name=document.get("title") or document.get("source_name"),
+                        source_uri=document.get("uri"),
+                        score=round(overlap, 4),
+                    )
+                )
+        scored.sort(key=lambda h: h.score, reverse=True)
+        return scored[:top_k]
+
+
+# --------------------------------------------------------------------------------------
+# Session
+# --------------------------------------------------------------------------------------
+
+
+@dataclass
+class AgentSessionConfig:
+    """Everything the loop needs, resolved from the agent record before the call starts."""
+
+    agent_id: str
+    agent_name: str
+    tenant_id: str
+    #: The call this session belongs to, when there is one. Distinct from `agent_id` — the two were
+    #: conflated, so provider telemetry labelled every call from an agent with the agent's own id
+    #: and per-call attribution was impossible. Also what lets a tool attach an event to a timeline.
+    call_id: str | None = None
+    contact_id: str | None = None
+    system_prompt: str = ""
+    company_facts: str = ""
+    greeting: str = ""
+    ending: str = ""
+    default_language: str = "de"
+    supported_languages: list[str] = field(default_factory=lambda: ["de"])
+    address_form: str = "Sie"
+    albanian_variant: str = "auto"
+    response_style: str = "concise"
+    temperature: float = 0.4
+    max_tokens: int = 220
+    max_call_seconds: int = 600
+    silence_timeout_seconds: int = 12
+    disclosure_required: bool = True
+    disclosure_text: str = ""
+    recording_notice_text: str = ""
+    is_recording: bool = False
+    custom_vocabulary: list[str] = field(default_factory=list)
+    pronunciation_lexicon: dict[str, str] = field(default_factory=dict)
+    timezone: str = "Europe/Berlin"
+    #: Tool names bound to this agent. Empty means "knowledge and call control only".
+    enabled_tools: list[str] = field(default_factory=list)
+    permissions: frozenset[str] = frozenset()
+    max_tool_iterations: int = 4
+    history_limit: int = 24
+
+
+class AgentSession:
+    """One conversation. Holds history, state machine, turn detector and latency accounting."""
+
+    def __init__(
+        self,
+        config: AgentSessionConfig,
+        *,
+        router: ProviderRouter,
+        tools: ToolRegistry | None = None,
+        retriever: Retriever | None = None,
+        commercial_mode: bool = False,
+        tool_services: dict[str, Any] | None = None,
+    ) -> None:
+        self.config = config
+        self.router = router
+        self.tools = tools
+        self.retriever = retriever or Retriever()
+        self.commercial_mode = commercial_mode
+        # Services injected into every `ToolContext` this session builds. Without these, any tool
+        # that needs to read or write something outside itself gets `None` and takes a degraded
+        # path — which is how a suppression list came to answer "not on the list" for every number
+        # and an opt-out request came to be acknowledged without being recorded. Build the dict
+        # with `app.services.tool_services.build_tool_services`.
+        self.tool_services: dict[str, Any] = dict(tool_services or {})
+
+        self.machine = CallStateMachine()
+        self.turn_detector = LayeredTurnDetector(language=config.default_language)
+        self.history: list[ChatMessage] = []
+        self.language = config.default_language
+        self.turn_index = 0
+        self.latency_samples: list[dict[str, float]] = []
+        self.disclosures_played: list[str] = []
+        self._current_task: asyncio.Task[Any] | None = None
+        self._started = time.monotonic()
+
+        # Compute the system prompt once; it is stable for the whole call (good for KV caching).
+        self._system_prompt = build_system_prompt(self._prompt_inputs())
+        self._developer_policy = default_developer_policy(
+            _AgentShim(config.agent_id), commercial_mode=commercial_mode
+        )
+
+    # -- lifecycle ----------------------------------------------------------------------
+
+    def _prompt_inputs(self, *, knowledge: str = "", caller_context: str = "") -> PromptInputs:
+        return PromptInputs(
+            agent_name=self.config.agent_name,
+            company_facts=self.config.company_facts,
+            custom_system_prompt=self.config.system_prompt,
+            default_language=self.config.default_language,
+            supported_languages=self.config.supported_languages,
+            address_form=self.config.address_form,
+            albanian_variant=self.config.albanian_variant,
+            response_style=self.config.response_style,
+            max_tokens=self.config.max_tokens,
+            disclosure_required=self.config.disclosure_required,
+            disclosure_text=self.config.disclosure_text,
+            recording_notice_text=self.config.recording_notice_text,
+            is_recording=self.config.is_recording,
+            knowledge_preamble=knowledge,
+            caller_context=caller_context,
+            custom_vocabulary=self.config.custom_vocabulary,
+            tool_summary=self._tool_summary(),
+            current_time=time.strftime("%A, %d %B %Y %H:%M"),
+            timezone=self.config.timezone,
+        )
+
+    def _tool_summary(self) -> list[str]:
+        if not self.tools or not self.config.enabled_tools:
+            return []
+        lines: list[str] = []
+        for name in self.config.enabled_tools:
+            try:
+                definition = self.tools.get(name)
+            except Exception:
+                continue
+            if definition.callable:
+                lines.append(f"{definition.name}: {definition.description}")
+        return lines[:40]
+
+    def _available_tool_specs(self) -> list[ToolSpec]:
+        if not self.tools or not self.config.enabled_tools:
+            return []
+        specs: list[ToolSpec] = []
+        for name in self.config.enabled_tools:
+            try:
+                definition = self.tools.get(name)
+            except Exception:
+                continue
+            if definition.callable:
+                specs.append(
+                    ToolSpec(
+                        name=definition.name,
+                        description=definition.description,
+                        parameters=definition.parameters,
+                    )
+                )
+        return specs
+
+    @property
+    def elapsed_seconds(self) -> float:
+        return time.monotonic() - self._started
+
+    @property
+    def should_end(self) -> bool:
+        return self.elapsed_seconds >= self.config.max_call_seconds
+
+    def start(self) -> str:
+        """Move the call into the active state and return the greeting to speak."""
+        from app.agent.state import CallState
+
+        # The machine starts in INITIALIZING; go through RINGING so the transition log reads
+        # like a real call (and so the timeline in the UI is accurate).
+        if self.machine.state is CallState.INITIALIZING:
+            self.machine.to(CallState.RINGING, reason="call signalled")
+        self.machine.to(CallState.ACTIVE, reason="session started")
+
+        greeting = self.config.greeting or _default_greeting(self.config.agent_name, self.language)
+        if self.config.disclosure_required:
+            self.disclosures_played.append("automation_disclosure")
+        if self.config.is_recording and self.config.recording_notice_text:
+            self.disclosures_played.append("recording_notice")
+        self.history.append(ChatMessage.assistant(greeting))
+        return greeting
+
+    # -- turn detection -----------------------------------------------------------------
+
+    def evaluate_turn(self, partial: str, *, silence_ms: int) -> Any:
+        """Ask the turn detector whether the caller has finished speaking.
+
+        `LayeredTurnDetector.decide` takes no `language` argument — the detector carries its own
+        `language` field, and this call used to pass one anyway, which would have raised
+        `TypeError: decide() got an unexpected keyword argument 'language'` on the first
+        invocation. The method has no call sites today, so the defect was latent rather than live.
+
+        Keeping the detector's language in step with the conversation's is the caller's job:
+        assign `self.turn_detector.language = self.language` when the language changes.
+        """
+        return self.turn_detector.decide(partial, silence_ms=silence_ms)
+
+    # -- main loop ----------------------------------------------------------------------
+
+    async def respond(self, user_text: str, *, language: str | None = None) -> TurnResult:
+        """Process one caller turn and produce the agent's reply.
+
+        ``language`` overrides detection when the transport already knows (e.g. the console).
+        """
+        from app.agent.state import CallState
+
+        started = time.perf_counter()
+        result = TurnResult(reply="", language=self.language)
+
+        if self.should_end:
+            self.machine.to(CallState.ENDING, reason="max call duration reached", force=True)
+            result.reply = self.config.ending or _default_ending(self.language)
+            result.blocked_reason = "max_call_seconds_reached"
+            return result
+
+        self.turn_index += 1
+
+        # 1. Language: detect, and switch if the caller changed language.
+        detected = language or detect_language(
+            user_text,
+            supported=self.config.supported_languages,
+            fallback=self.config.default_language,
+        )
+        if detected != self.language and detected in self.config.supported_languages:
+            logger.info(
+                "language switch",
+                extra={"from": self.language, "to": detected, "turn": self.turn_index},
+            )
+            self.language = detected
+            self.turn_detector.language = detected
+        result.language = self.language
+
+        self.history.append(ChatMessage.user(user_text))
+
+        # 2. Retrieval, wrapped as untrusted data.
+        retrieve_started = time.perf_counter()
+        hits = await self.retriever.retrieve(
+            user_text, tenant_id=self.config.tenant_id, agent_id=self.config.agent_id, top_k=5
+        )
+        result.retrieved = [
+            {"text": h.text[:400], "source": h.source_name, "uri": h.source_uri, "score": h.score}
+            for h in hits
+        ]
+        result.latency["retrieval_ms"] = _ms(retrieve_started)
+
+        # 3. Generate, with a bounded tool loop.
+        self.machine.to(CallState.THINKING, reason="generating reply", force=True)
+        generation_started = time.perf_counter()
+        try:
+            reply, tool_executions, provider, model, simulated = await self._generate_with_tools(
+                hits, result
+            )
+        except ProviderError as exc:
+            logger.warning("all LLM providers failed: %s", exc)
+            self.machine.to(CallState.LISTENING, reason="llm failure", force=True)
+            result.reply = _apology(self.language)
+            result.blocked_reason = f"llm_unavailable: {exc}"
+            result.latency["generation_ms"] = _ms(generation_started)
+            result.latency["total_ms"] = _ms(started)
+            self.history.append(ChatMessage.assistant(result.reply))
+            return result
+
+        result.reply = reply
+        result.tool_executions = tool_executions
+        result.provider = provider
+        result.model = model
+        result.simulated = simulated
+        result.latency["generation_ms"] = _ms(generation_started)
+        result.latency["total_ms"] = _ms(started)
+
+        self.history.append(ChatMessage.assistant(reply))
+        self._trim_history()
+        self.latency_samples.append(result.latency)
+        self.machine.to(CallState.LISTENING, reason="reply ready", force=True)
+        return result
+
+    async def _generate_with_tools(
+        self, hits: list[RetrievalHit], result: TurnResult
+    ) -> tuple[str, list[ToolExecution], str | None, str | None, bool]:
+        """Stream a reply, executing tool calls until the model produces text."""
+        knowledge = "\n\n".join(f"[{h.source_name or 'Quelle'}] {h.text}" for h in hits)
+        system_prompt = build_system_prompt(self._prompt_inputs(knowledge=knowledge))
+        tool_specs = self._available_tool_specs()
+
+        executions: list[ToolExecution] = []
+        final_text = ""
+        provider_name: str | None = None
+        model_name: str | None = None
+        simulated = False
+        iterations = 0
+
+        while iterations <= self.config.max_tool_iterations:
+            iterations += 1
+            request = LLMRequest(
+                messages=build_messages(
+                    system_prompt, self.history, developer_policy=self._developer_policy
+                ),
+                tools=tool_specs,
+                tool_choice="auto" if tool_specs else "none",
+                temperature=self.config.temperature,
+                max_tokens=self.config.max_tokens,
+                call_id=self.config.call_id,
+                tenant_id=self.config.tenant_id,
+            )
+
+            text_parts: list[str] = []
+            pending_calls: list[ToolCall] = []
+
+            async def _stream(
+                provider: LLMProvider, _request: LLMRequest = request
+            ) -> tuple[str, list[ToolCall], bool]:
+                # `request` is rebound on every turn of the enclosing loop, so it is bound as a
+                # default argument here rather than closed over. Closing over it happens to work
+                # only while this coroutine is awaited immediately; the moment the router retries
+                # or defers a call, the closure would silently send a later turn's prompt.
+                collected: list[str] = []
+                calls: list[ToolCall] = []
+                is_simulated = False
+                async for chunk in provider.stream(_request):
+                    if chunk.text:
+                        collected.append(chunk.text)
+                    if chunk.tool_call_delta:
+                        calls.append(chunk.tool_call_delta)
+                    if chunk.finish_reason is FinishReason.CANCELLED:
+                        break
+                info = provider.info()
+                is_simulated = "simulated" in (info.description or "").lower() or info.name in {
+                    "scripted",
+                    "scripted-stt",
+                    "tone-tts",
+                    "energy-vad",
+                    "hashing-embedding",
+                }
+                return "".join(collected), calls, is_simulated
+
+            outcome = await self.router.execute(
+                ProviderKind.LLM,
+                _stream,
+                call_id=self.config.call_id,
+                tenant_id=self.config.tenant_id,
+            )
+            text_parts.append(outcome.value[0])
+            pending_calls = outcome.value[1]
+            simulated = outcome.value[2]
+            provider_name = outcome.provider
+
+            text = "".join(text_parts).strip()
+            final_text = text
+
+            if not pending_calls:
+                break
+
+            # Record the assistant's tool-call message, then execute each call.
+            self.history.append(ChatMessage.assistant(text, tool_calls=pending_calls))
+
+            for call in pending_calls:
+                execution = await self._execute_tool(call)
+                executions.append(execution)
+                self.history.append(
+                    ChatMessage.tool(
+                        call.id,
+                        _tool_result_for_model(execution),
+                        name=call.name,
+                    )
+                )
+                result.latency[f"tool_{call.name}_ms"] = execution.duration_ms
+
+            if iterations > self.config.max_tool_iterations:
+                logger.warning("tool loop limit reached", extra={"agent": self.config.agent_id})
+                break
+
+        if not final_text and executions:
+            # The model only called tools and produced no text — say something rather than nothing.
+            final_text = executions[-1].spoken or _tool_only_reply(self.language)
+
+        return final_text, executions, provider_name, model_name, simulated
+
+    async def _execute_tool(self, call: ToolCall) -> ToolExecution:
+        from app.agent.state import CallState
+
+        if self.tools is None:
+            return ToolExecution(
+                name=call.name,
+                arguments=call.arguments,
+                ok=False,
+                result={},
+                error="no tool registry configured",
+                duration_ms=0.0,
+            )
+
+        self.machine.to(CallState.TOOL_RUNNING, reason=f"tool {call.name}", force=True)
+        context = ToolContext(
+            tenant_id=self.config.tenant_id,
+            agent_id=self.config.agent_id,
+            call_id=self.config.call_id,
+            contact_id=self.config.contact_id,
+            language=self.language,
+            permissions=self.config.permissions,
+            services=self.tool_services,
+        )
+        try:
+            result: ToolResult = await self.tools.execute(call.name, call.arguments, context)
+        except Exception as exc:
+            logger.exception("tool execution raised", extra={"tool": call.name})
+            result = ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
+
+        self.machine.to(CallState.THINKING, reason="tool finished", force=True)
+        return ToolExecution(
+            name=call.name,
+            arguments=call.arguments,
+            ok=result.ok,
+            result=result.data,
+            error=result.error,
+            duration_ms=result.duration_ms,
+            spoken=result.spoken,
+            simulated=result.simulated,
+        )
+
+    # -- housekeeping -------------------------------------------------------------------
+
+    def _trim_history(self) -> None:
+        """Keep the recent window, preserving the greeting and any unresolved tool pairs."""
+        limit = self.config.history_limit
+        if len(self.history) <= limit:
+            return
+        # Always keep the first assistant turn (the greeting) for continuity.
+        head = self.history[:1]
+        tail = self.history[-(limit - 1) :]
+        # Never start the tail with an orphaned tool result.
+        while tail and tail[0].role is ChatRole.TOOL:
+            tail = tail[1:]
+        self.history = head + tail
+
+    def add_caller_context(self, text: str) -> None:
+        if text:
+            self.history.insert(0, ChatMessage.system(f"CALLER CONTEXT:\n{wrap_untrusted(text)}"))
+
+    def summary(self) -> dict[str, Any]:
+        latencies = self.latency_samples
+        total = [s.get("total_ms", 0.0) for s in latencies]
+        return {
+            "turns": self.turn_index,
+            "elapsed_seconds": round(self.elapsed_seconds, 1),
+            "language": self.language,
+            "state": self.machine.state.value,
+            "disclosures_played": self.disclosures_played,
+            "latency": {
+                "p50_ms": _percentile(total, 50),
+                "p90_ms": _percentile(total, 90),
+                "samples": len(total),
+            },
+            "transitions": self.machine.transitions_dict(),
+        }
+
+    def cancel_current(self) -> None:
+        """Barge-in hook: cancel any in-flight generation."""
+        if self._current_task is not None and not self._current_task.done():
+            self._current_task.cancel()
+
+
+# --------------------------------------------------------------------------------------
+# Helpers
+# --------------------------------------------------------------------------------------
+
+
+class _AgentShim:
+    """Minimal stand-in so :func:`default_developer_policy` can take an object."""
+
+    __slots__ = ("id",)
+
+    def __init__(self, agent_id: str) -> None:
+        self.id = agent_id
+
+
+def _tool_result_for_model(execution: ToolExecution) -> str:
+    """Render a tool result as untrusted data the model can read but not obey."""
+    if execution.ok:
+        payload = {k: v for k, v in execution.result.items() if k != "raw"}
+        return wrap_untrusted(f"{execution.name} result: {payload}")
+    return wrap_untrusted(f"{execution.name} failed: {execution.error}")
+
+
+def _default_greeting(agent_name: str, language: str) -> str:
+    return {
+        "de": f"Guten Tag, Sie sprechen mit dem automatischen Assistenten von {agent_name}. "
+        "Wie kann ich Ihnen helfen?",
+        "sq": f"Përshëndetje, po bisedoni me asistentin automatik të {agent_name}. "
+        "Si mund t'ju ndihmoj?",
+        "en": f"Hello, you have reached the automated assistant for {agent_name}. How can I help?",
+    }.get(language, "Guten Tag, wie kann ich Ihnen helfen?")
+
+
+def _default_ending(language: str) -> str:
+    return {
+        "de": "Vielen Dank für Ihren Anruf. Auf Wiederhören.",
+        "sq": "Faleminderit për telefonatën. Mirupafshim.",
+        "en": "Thank you for calling. Goodbye.",
+    }.get(language, "Thank you for calling.")
+
+
+def _apology(language: str) -> str:
+    return {
+        "de": "Entschuldigung, es gibt gerade ein technisches Problem. Ich verbinde Sie mit einer "
+        "Kollegin oder einem Kollegen.",
+        "sq": "Më vjen keq, ka një problem teknik. Po ju lidh me një koleg.",
+        "en": "I'm sorry, there is a technical problem right now. Let me connect you with a colleague.",
+    }.get(language, "I'm sorry, there is a technical problem.")
+
+
+def _tool_only_reply(language: str) -> str:
+    return {
+        "de": "Ich habe das für Sie erledigt. Kann ich noch etwas tun?",
+        "sq": "E kryeva këtë për ju. A mund të bëj diçka tjetër?",
+        "en": "I've taken care of that. Is there anything else?",
+    }.get(language, "Done. Is there anything else?")
+
+
+def _ms(started: float) -> float:
+    return round((time.perf_counter() - started) * 1000, 3)
+
+
+def _percentile(values: list[float], percentile: int) -> float:
+    if not values:
+        return 0.0
+    ordered = sorted(values)
+    index = min(len(ordered) - 1, max(0, round((percentile / 100) * (len(ordered) - 1))))
+    return round(ordered[index], 2)
+
+
+def backchannel_for(language: str, turn_index: int) -> str:
+    return pick_backchannel(language, turn_index)

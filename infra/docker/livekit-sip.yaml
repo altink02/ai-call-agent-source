@@ -1,0 +1,44 @@
+# LiveKit SIP gateway configuration (Apache-2.0).
+#
+# This file is a working *starting point*, not a working *trunk*. The `trunks` list is empty, which
+# means the gateway listens but cannot place or receive a PSTN call. That is intentional and it
+# matches what the application reports:
+#
+#   GET /api/v1/telephony/status  ->  can_place_calls: false
+#
+# Fill in a carrier trunk to change that. Outbound dialling also requires the target number to pass
+# the compliance engine (DNC list, calling hours, consent) — see spec §2 and §38.
+
+api_key: REPLACE_WITH_LIVEKIT_API_KEY
+api_secret: REPLACE_WITH_LIVEKIT_API_SECRET
+ws_url: ws://livekit:7880
+
+redis:
+  address: valkey:6379
+
+# ----------------------------------------------------------------------------------------------
+# Carrier trunks. Uncomment and complete ONE of these shapes.
+# ----------------------------------------------------------------------------------------------
+trunks: []
+# trunks:
+#   - name: "carrier-outbound"
+#     # Allowed source numbers. Must be numbers you own — carriers reject spoofed CLI.
+#     numbers: ["+49XXXXXXXXXX"]
+#     # Restrict which destinations this trunk may reach. Keep it tight: an open dial plan on a
+#     # SIP gateway is a toll-fraud vector, and toll fraud is the single most common way a
+#     # self-hosted telephony deployment loses real money.
+#     allowed_destinations:
+#       - "+49*"
+#       - "+43*"
+#     auth_username: "your-carrier-username"
+#     auth_password: "your-carrier-password"
+#     address: "sip.your-carrier.example:5060"
+
+# ----------------------------------------------------------------------------------------------
+# Inbound: map a dialled number to a LiveKit room so an agent answers it.
+# ----------------------------------------------------------------------------------------------
+dispatch_rules: []
+# dispatch_rules:
+#   - rule: "inbound-rule"
+#     room_prefix: "inbound-"
+#     trunk_ids: ["carrier-outbound"]

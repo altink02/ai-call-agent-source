@@ -1,0 +1,202 @@
+"""Application settings.
+
+Everything is environment-driven (12-factor) so the same image runs in dev-lite, local, GPU and
+cluster profiles (ADR-008). No secret has a usable default.
+"""
+
+from __future__ import annotations
+
+import functools
+import secrets
+from pathlib import Path
+from typing import Literal
+
+from pydantic import Field, field_validator, model_validator
+from pydantic_settings import BaseSettings, SettingsConfigDict
+
+REPO_ROOT = Path(__file__).resolve().parents[4]
+
+
+class Settings(BaseSettings):
+    model_config = SettingsConfigDict(
+        env_file=(REPO_ROOT / ".env"),
+        env_file_encoding="utf-8",
+        extra="ignore",
+        case_sensitive=False,
+    )
+
+    # -- runtime mode ---------------------------------------------------------------
+    environment: Literal["development", "staging", "production", "test"] = "development"
+    development_mode: bool = True
+    commercial_mode: bool = False
+
+    #: Force interactive API docs on or off. ``None`` means "decide from ENVIRONMENT".
+    expose_api_docs_override: bool | None = None
+    deploy_profile: Literal["dev-lite", "local", "gpu", "cluster"] = "dev-lite"
+
+    # -- secrets --------------------------------------------------------------------
+    secret_key: str = ""
+    secrets_encryption_key: str = ""
+    superadmin_email: str = "admin@localhost"
+
+    # -- database -------------------------------------------------------------------
+    database_url: str = "sqlite+aiosqlite:///./data/dev.db"
+    db_echo: bool = False
+    db_pool_size: int = 5
+
+    # -- http -----------------------------------------------------------------------
+    api_host: str = "0.0.0.0"
+    api_port: int = 8000
+    web_origin: str = "http://localhost:3000"
+    allowed_origins: str = "http://localhost:3000,http://127.0.0.1:3000"
+    public_base_url: str = "http://localhost:8000"
+
+    # -- auth -----------------------------------------------------------------------
+    access_token_ttl_minutes: int = 60
+    refresh_token_ttl_days: int = 14
+    cookie_secure: bool = False
+    cookie_name: str = "aca_refresh"
+    password_min_length: int = 10
+    rate_limit_login_per_minute: int = 10
+    jwt_algorithm: str = "HS256"
+
+    # -- livekit --------------------------------------------------------------------
+    livekit_enabled: bool = False
+    livekit_url: str = "ws://localhost:7880"
+    livekit_api_key: str = ""
+    livekit_api_secret: str = ""
+
+    # -- sip ------------------------------------------------------------------------
+    sip_enabled: bool = False
+    sip_listen_port: int = 5060
+    sip_default_codec: str = "opus"
+
+    # -- local model servers --------------------------------------------------------
+    llama_cpp_base_url: str = "http://localhost:8080/v1"
+    ollama_base_url: str = "http://localhost:11434/v1"
+    vllm_base_url: str = "http://localhost:8001/v1"
+
+    # -- models ---------------------------------------------------------------------
+    model_dir: Path = REPO_ROOT / "models"
+    stt_model: str = "small"
+    stt_device: str = "cpu"
+    stt_compute_type: str = "int8"
+    tts_engine: str = "sherpa-onnx"
+    piper_voices_dir: Path = REPO_ROOT / "models" / "piper"
+
+    # -- optional paid fallbacks (never required) ------------------------------------
+    deepseek_api_key: str = ""
+    openai_api_key: str = ""
+    anthropic_api_key: str = ""
+    mistral_api_key: str = ""
+
+    # -- storage --------------------------------------------------------------------
+    storage_backend: Literal["local", "s3"] = "local"
+    storage_local_root: Path = REPO_ROOT / "data"
+    s3_endpoint: str = ""
+    s3_bucket: str = ""
+    s3_access_key: str = ""
+    s3_secret_key: str = ""
+
+    # -- observability --------------------------------------------------------------
+    log_level: str = "INFO"
+    log_json: bool = True
+    otel_enabled: bool = False
+    otel_exporter_otlp_endpoint: str = "http://localhost:4317"
+
+    # -- compliance -----------------------------------------------------------------
+    default_recording_enabled: bool = False
+    default_retention_days: int = 90
+    pii_redaction_enabled: bool = True
+    default_disclosure_required: bool = True
+
+    # -- derived --------------------------------------------------------------------
+    cors_origins: list[str] = Field(default_factory=list)
+
+    # ---------------------------------------------------------------------------------
+    # Validators
+    # ---------------------------------------------------------------------------------
+
+    @field_validator("log_level")
+    @classmethod
+    def _upper_log_level(cls, v: str) -> str:
+        return v.upper()
+
+    @field_validator("allowed_origins")
+    @classmethod
+    def _strip_origins(cls, v: str) -> str:
+        return ",".join(o.strip() for o in v.split(",") if o.strip())
+
+    @model_validator(mode="after")
+    def _finalise(self) -> Settings:
+        object.__setattr__(self, "cors_origins", [o for o in self.allowed_origins.split(",") if o])
+
+        # Ephemeral secrets are fine for development but fatal in production: a rotating
+        # SECRET_KEY invalidates every session on restart, and a rotating encryption key
+        # makes stored provider credentials undecryptable.
+        if self.environment in ("production", "staging"):
+            if not self.secret_key:
+                raise ValueError("SECRET_KEY must be set when ENVIRONMENT is production/staging")
+            if not self.secrets_encryption_key:
+                raise ValueError(
+                    "SECRETS_ENCRYPTION_KEY must be set when ENVIRONMENT is production/staging"
+                )
+        else:
+            if not self.secret_key:
+                object.__setattr__(self, "secret_key", "dev-insecure-" + secrets.token_hex(16))
+
+        if self.commercial_mode and self.development_mode:
+            # Not fatal, but it is almost always a mistake: dev mode exposes research-only
+            # models that must never reach production.
+            object.__setattr__(self, "development_mode", False)
+
+        return self
+
+    # ---------------------------------------------------------------------------------
+    # Helpers
+    # ---------------------------------------------------------------------------------
+
+    @property
+    def is_sqlite(self) -> bool:
+        return self.database_url.startswith("sqlite")
+
+    @property
+    def is_postgres(self) -> bool:
+        return self.database_url.startswith("postgresql")
+
+    @property
+    def is_test(self) -> bool:
+        return self.environment == "test"
+
+    @property
+    def expose_api_docs(self) -> bool:
+        """Whether to serve /docs, /redoc and /openapi.json.
+
+        Off in production unless explicitly turned on. The OpenAPI schema is a complete map of the
+        API surface, including every parameter name and the permission each endpoint expects — a
+        free head start for anyone probing the deployment. Development keeps them on because they
+        are genuinely useful there.
+
+        Set ``EXPOSE_API_DOCS=true`` to override either way.
+        """
+        if self.expose_api_docs_override is not None:
+            return self.expose_api_docs_override
+        return self.environment != "production"
+
+    def any_external_ai_key(self) -> bool:
+        return any(
+            [
+                self.deepseek_api_key,
+                self.openai_api_key,
+                self.anthropic_api_key,
+                self.mistral_api_key,
+            ]
+        )
+
+
+@functools.lru_cache(maxsize=1)
+def get_settings() -> Settings:
+    return Settings()
+
+
+settings = get_settings()

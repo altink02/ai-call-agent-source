@@ -1,0 +1,79 @@
+# --- secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+secrets/
+
+# --- python ---
+__pycache__/
+*.py[cod]
+*.egg-info/
+.venv/
+venv/
+.pytest_cache/
+.pytest-junit.xml
+.ruff_cache/
+.mypy_cache/
+htmlcov/
+.coverage
+.coverage.*
+coverage.xml
+
+# --- node ---
+node_modules/
+.next/
+out/
+.turbo/
+*.tsbuildinfo
+pnpm-debug.log*
+npm-debug.log*
+
+# --- data / models / recordings ---
+# Local SQLite databases must never be committed. They hold tenant data, call transcripts and
+# provider credentials (encrypted, but encrypted with a key that may well sit next to them).
+# The -shm/-wal siblings are SQLite's write-ahead log and are equally sensitive.
+data/*.db
+data/*.db-shm
+data/*.db-wal
+# Benchmark scratch space, recreated on every run.
+data/benchmark-storage/
+data/benchmark-models/
+data/_autogen_scratch.db
+# Verification scratch. `scripts/verify_dashboard.py` and manual checks write token files here
+# (`_at.txt`, `_rt.txt`, `_tenant.txt`, `_login.json`, curl cookie jars). These hold **live JWTs**,
+# so they must never be committed even though they are short-lived.
+data/_*
+!data/_*/
+data/recordings/*
+data/uploads/*
+!data/recordings/.gitkeep
+!data/uploads/.gitkeep
+models/
+*.gguf
+*.onnx
+*.bin
+*.safetensors
+
+# --- os / editor ---
+.DS_Store
+Thumbs.db
+.idea/
+.vscode/*
+!.vscode/extensions.json
+
+# --- build / runtime ---
+dist/
+build/
+*.log
+tmp/
+.cache/
+backups/
+
+# --- assistant working state ---
+# The assistant that built this project keeps its own scratch memory in here. It is not part of the
+# product: it contains local absolute paths and session-by-session reasoning, and a clone should be
+# workable by someone who does not use that tool. The durable knowledge lives in HANDOVER.md and
+# docs/IMPLEMENTATION_STATUS.md, which are committed.
+.workbuddy-ai/

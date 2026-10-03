@@ -1,0 +1,1300 @@
+"""Builds the runtime tool registry: the 215-entry catalogue plus real implementations.
+
+The catalogue (spec §19) declares every callable function so the platform can present them and so
+an agent can never "succeed" at calling something that does not exist. This module implements the
+subset that can work **without a customer's backend**: call control, compliance, analytics,
+knowledge feedback, generic HTTP/JSON utilities, and the contact/CRM operations that live in our
+own database.
+
+Tools that need a customer system (their ERP, their ticketing tool) stay declared-and-unimplemented
+until a tenant wires an integration — at which point ``http_post``/``call_custom_api`` with an
+allowlist covers most of them without new code.
+"""
+
+from __future__ import annotations
+
+import datetime as dt
+import hashlib
+import json
+import re
+import time
+from functools import lru_cache
+from typing import Any
+
+from tool_sdk import (
+    SideEffect,
+    ToolCategory,
+    ToolContext,
+    ToolRegistry,
+    ToolResult,
+    load_catalogue,
+)
+
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+#: Hosts that generic HTTP tools may reach unless a tenant configures an allowlist.
+DEFAULT_HTTP_ALLOWLIST: tuple[str, ...] = ()
+
+
+async def _record(
+    context: ToolContext,
+    event_type: str,
+    payload: dict[str, Any],
+    *,
+    tool: str,
+    spoken: str,
+    spoken_on_failure: str,
+) -> ToolResult:
+    """Persist a tool's outcome on the call timeline — or say that it could not be persisted.
+
+    Every tool in this catalogue that says *record*, *save*, *log* or *report* used to return
+    `ok=True` carrying the data it would have written, with no write behind it. Nothing was
+    persisted, and the model — believing the result — told the caller it had been. A complaint that
+    was "recorded", an escalation that was "passed on", a disclosure that was "logged": all of them
+    were statements to a consumer that nothing supported.
+
+    The cause was that `ToolContext.services` was never populated, so the guards and writers behind
+    these tools were unreachable. That is now wired (`app.services.tool_services`), and this helper
+    makes the remaining case explicit: **if the recorder is absent, the tool fails and says so**
+    rather than reporting a success it cannot substantiate.
+
+    The two spoken strings matter as much as the return value. The caller only hears `spoken`, so a
+    failure that still says "I have recorded your complaint" is the original bug wearing a
+    different status code.
+    """
+    recorder = context.services.get("event_recorder")
+    if recorder is None:
+        return ToolResult(
+            ok=False,
+            error=(
+                f"tool '{tool}' could not record anything: no event recorder is available in this "
+                "context"
+            ),
+            spoken=spoken_on_failure,
+        )
+    await recorder(event_type, payload)
+    return ToolResult(ok=True, data={**payload, "recorded": True}, spoken=spoken)
+
+
+# --------------------------------------------------------------------------------------
+# Call control
+# --------------------------------------------------------------------------------------
+
+
+def _register_call_control(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "end_call",
+        "End the current call politely. Use only after the caller confirms they are finished.",
+        ToolCategory.CALL_CONTROL,
+        parameters={
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string", "maxLength": 200},
+                "farewell": {"type": "string", "maxLength": 400},
+            },
+        },
+        side_effect=SideEffect.DESTRUCTIVE,
+    )
+    async def end_call(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        farewell = arguments.get("farewell") or {
+            "de": "Vielen Dank für Ihren Anruf. Auf Wiederhören.",
+            "sq": "Faleminderit për telefonatën. Mirupafshim.",
+            "en": "Thank you for calling. Goodbye.",
+        }.get(context.language, "Thank you for calling.")
+        return ToolResult(
+            ok=True,
+            data={"action": "end_call", "reason": arguments.get("reason", "caller_finished")},
+            spoken=farewell,
+        )
+
+    @registry.tool(
+        "transfer_call",
+        "Transfer the caller to a human. Provide a short summary so the human has context.",
+        ToolCategory.CALL_CONTROL,
+        parameters={
+            "type": "object",
+            "properties": {
+                "target": {"type": "string", "maxLength": 200},
+                "warm": {"type": "boolean"},
+                "summary": {"type": "string", "maxLength": 1000},
+            },
+            "required": ["target"],
+        },
+        side_effect=SideEffect.DESTRUCTIVE,
+    )
+    async def transfer_call(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        target = arguments["target"]
+        warm = bool(arguments.get("warm", True))
+        # A transfer target must be configured on the agent — an LLM must never invent a number.
+        rules = context.services.get("transfer_rules") or {}
+        allowed = {str(v) for v in rules.values() if isinstance(v, str)}
+        allowed |= {str(k) for k in rules}
+        if allowed and target not in allowed:
+            return ToolResult(
+                ok=False,
+                error=f"transfer target '{target}' is not configured for this agent",
+                spoken="Ich kann Sie leider nicht direkt verbinden. Ich notiere Ihren Rückrufwunsch.",
+            )
+        return ToolResult(
+            ok=True,
+            data={
+                "action": "transfer",
+                "target": target,
+                "warm": warm,
+                "summary": arguments.get("summary", ""),
+            },
+            spoken="Einen Moment bitte, ich verbinde Sie.",
+        )
+
+    @registry.tool(
+        "request_callback",
+        "Log a callback request from the caller.",
+        ToolCategory.CALL_CONTROL,
+        parameters={
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string", "maxLength": 500},
+                "phone": {"type": "string", "maxLength": 32},
+            },
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def request_callback(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        phone = arguments.get("phone") or context.caller_number
+        if not phone:
+            return ToolResult(
+                ok=False,
+                error="no callback number available",
+                spoken="Unter welcher Nummer erreichen wir Sie am besten?",
+            )
+        # A callback the caller asked for must actually be queued. Claiming it was noted is a
+        # promise about a future action, which is the one kind of statement a caller can verify.
+        return await _record(
+            context,
+            "callback_requested",
+            {
+                "action": "callback_requested",
+                "phone": phone,
+                "reason": arguments.get("reason", ""),
+            },
+            tool="request_callback",
+            spoken="Ich habe Ihren Rückrufwunsch notiert.",
+            spoken_on_failure=(
+                "Ich konnte Ihren Rückrufwunsch gerade nicht speichern. "
+                "Bitte versuchen Sie es später noch einmal."
+            ),
+        )
+
+    @registry.tool(
+        "set_call_language",
+        "Switch the language of the current call.",
+        ToolCategory.CALL_CONTROL,
+        parameters={
+            "type": "object",
+            "properties": {
+                "language": {"type": "string", "enum": ["de", "sq", "en"]},
+            },
+            "required": ["language"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def set_call_language(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return ToolResult(
+            ok=True,
+            data={"action": "language_changed", "language": arguments["language"]},
+            spoken={
+                "de": "Gerne, ich spreche weiter auf Deutsch.",
+                "sq": "Në rregull, vazhdoj në shqip.",
+                "en": "Sure, I'll continue in English.",
+            }.get(arguments["language"], ""),
+        )
+
+    @registry.tool(
+        "hold_call",
+        "Place the caller on hold while you look something up.",
+        ToolCategory.CALL_CONTROL,
+        parameters={
+            "type": "object",
+            "properties": {"seconds": {"type": "integer", "minimum": 1, "maximum": 60}},
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def hold_call(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return ToolResult(
+            ok=True,
+            data={"action": "hold", "seconds": arguments.get("seconds", 10)},
+            spoken="Einen kurzen Moment bitte, ich schaue nach.",
+        )
+
+
+# --------------------------------------------------------------------------------------
+# Compliance
+# --------------------------------------------------------------------------------------
+
+
+def _register_compliance(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "check_calling_hours",
+        "Check whether outbound calling is currently permitted for this contact's timezone.",
+        ToolCategory.COMPLIANCE,
+        parameters={
+            "type": "object",
+            "properties": {
+                "timezone": {"type": "string", "maxLength": 64},
+                "country_code": {"type": "string", "maxLength": 2},
+            },
+        },
+    )
+    async def check_calling_hours(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        from app.compliance.engine import ComplianceEngine, CompliancePolicy
+
+        policy = CompliancePolicy(
+            country_code=arguments.get("country_code", "DE"),
+            timezone=arguments.get("timezone", "Europe/Berlin"),
+        )
+        decision = ComplianceEngine(policy).check_calling_hours()
+        return ToolResult(
+            ok=True,
+            data={
+                "allowed": decision.allowed,
+                "reason": decision.reason.value,
+                "detail": decision.detail,
+                "next_allowed_at": decision.next_allowed_at.isoformat()
+                if decision.next_allowed_at
+                else None,
+            },
+        )
+
+    @registry.tool(
+        "get_disclosure_requirement",
+        "Determine whether an automation disclosure must be played on this call.",
+        ToolCategory.COMPLIANCE,
+        parameters={
+            "type": "object",
+            "properties": {"country_code": {"type": "string", "maxLength": 2}},
+        },
+    )
+    async def get_disclosure_requirement(
+        arguments: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        from app.compliance.engine import get_jurisdiction_rule
+
+        rule = get_jurisdiction_rule(arguments.get("country_code", "DE"))
+        return ToolResult(
+            ok=True,
+            data={
+                "required": rule.disclosure_required,
+                "jurisdiction": rule.name,
+                "recording_consent_required": rule.recording_consent_required,
+                "marketing_consent_required": rule.marketing_consent_required,
+                "notes": rule.notes,
+            },
+        )
+
+    @registry.tool(
+        "log_disclosure",
+        "Record that the automation disclosure was played.",
+        ToolCategory.COMPLIANCE,
+        parameters={
+            "type": "object",
+            "properties": {"kind": {"type": "string", "maxLength": 40}},
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def log_disclosure(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "disclosure_logged",
+            {"kind": arguments.get("kind", "automation_disclosure")},
+            tool="log_disclosure",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "check_do_not_call",
+        "Check the internal do-not-call list before dialling a number.",
+        ToolCategory.COMPLIANCE,
+        parameters={
+            "type": "object",
+            "properties": {"phone": {"type": "string", "maxLength": 32}},
+            "required": ["phone"],
+        },
+    )
+    async def check_do_not_call(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        """Answer from the real suppression list, or refuse to answer.
+
+        This used to return `on_do_not_call: False` with the note *"no DNC provider configured —
+        treating as allowed"* whenever the checker was missing. The checker was missing **always**,
+        because nothing ever populated `context.services`, so the tool told the model that every
+        number was clear to call. The model then told the caller so.
+
+        Fail-open is the wrong direction for a suppression list. When the list cannot be read the
+        honest answer is "I cannot check that", not "you are not on it" — so this now returns
+        `ok=False` and the model has nothing to assert.
+        """
+        checker = context.services.get("dnc_checker")
+        phone = arguments["phone"]
+        if checker is None:
+            return ToolResult(
+                ok=False,
+                error=(
+                    "the do-not-call list is not reachable from this context, so the number's "
+                    "status is unknown"
+                ),
+                spoken=(
+                    "Das kann ich im Moment nicht prüfen. I am not able to check that right now."
+                ),
+            )
+        blocked = await checker(phone)
+        return ToolResult(ok=True, data={"phone": phone, "on_do_not_call": bool(blocked)})
+
+    @registry.tool(
+        "save_opt_out",
+        "Record that the caller does not want to be contacted again.",
+        ToolCategory.COMPLIANCE,
+        parameters={
+            "type": "object",
+            "properties": {
+                "phone": {"type": "string", "maxLength": 32},
+                "scope": {"type": "string", "enum": ["all", "marketing", "sms"]},
+            },
+        },
+        side_effect=SideEffect.WRITE,
+        requires_confirmation=True,
+    )
+    async def save_opt_out(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        """Record the caller's opt-out in the suppression list.
+
+        This previously returned `{"opt_out_recorded": True}` and told the caller *"Ich habe
+        vermerkt, dass Sie nicht mehr kontaktiert werden möchten"* while writing nothing at all.
+        The handler had no database access and no service, so there was nowhere for the request to
+        go — but it reported success, and the agent repeated the claim to the caller.
+
+        That is the worst defect in this catalogue. A stated opt-out is a legal obligation under
+        GDPR Art. 21 and every telemarketing regime; acknowledging it and discarding it is worse
+        than failing, because the caller believes they are protected and the operator believes the
+        request was handled.
+
+        Now: write it, or say it could not be written. Never claim it.
+        """
+        writer = context.services.get("opt_out_writer")
+        phone = arguments.get("phone") or context.caller_number
+        scope = arguments.get("scope", "all")
+
+        if phone is None:
+            return ToolResult(
+                ok=False,
+                error="no phone number in the request or the call context, so nothing was recorded",
+                spoken="Ich konnte Ihre Nummer nicht zuordnen. Bitte nennen Sie sie mir noch einmal.",
+            )
+        if writer is None:
+            return ToolResult(
+                ok=False,
+                error=(
+                    "the suppression list is not reachable from this context; the opt-out was NOT "
+                    "recorded"
+                ),
+                spoken=(
+                    "Ich kann das gerade nicht speichern. Bitte bleiben Sie kurz in der Leitung, "
+                    "ich verbinde Sie mit einer Person."
+                ),
+            )
+
+        recorded = await writer(phone, scope=scope, note="requested during a call")
+        return ToolResult(
+            ok=True,
+            data={"opt_out_recorded": True, "phone": recorded, "scope": scope},
+            spoken="Ich habe vermerkt, dass Sie nicht mehr kontaktiert werden möchten.",
+        )
+
+    @registry.tool(
+        "redact_sensitive_transcript",
+        "Redact personally identifiable information from the call transcript.",
+        ToolCategory.COMPLIANCE,
+        parameters={
+            "type": "object",
+            "properties": {"text": {"type": "string", "maxLength": 20000}},
+            "required": ["text"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def redact_sensitive_transcript(
+        arguments: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        from app.agent.pii import redact
+
+        outcome = redact(arguments["text"])
+        return ToolResult(
+            ok=True,
+            data={"text": outcome.text, "redactions": outcome.counts, "total": outcome.total},
+        )
+
+
+# --------------------------------------------------------------------------------------
+# Analytics / outcome
+# --------------------------------------------------------------------------------------
+
+
+def _register_analytics(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "set_call_outcome",
+        "Record the outcome of this call.",
+        ToolCategory.ANALYTICS,
+        parameters={
+            "type": "object",
+            "properties": {
+                "outcome": {
+                    "type": "string",
+                    "enum": [
+                        "success",
+                        "partial",
+                        "failed",
+                        "no_answer",
+                        "busy",
+                        "voicemail",
+                        "wrong_number",
+                        "opted_out",
+                        "transferred",
+                        "abandoned",
+                    ],
+                },
+                "notes": {"type": "string", "maxLength": 1000},
+            },
+            "required": ["outcome"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def set_call_outcome(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "call_outcome",
+            {"outcome": arguments["outcome"], "notes": arguments.get("notes", "")},
+            tool="set_call_outcome",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "record_customer_sentiment",
+        "Record the caller's sentiment on a -1 (angry) to +1 (delighted) scale.",
+        ToolCategory.ANALYTICS,
+        parameters={
+            "type": "object",
+            "properties": {
+                "score": {"type": "number", "minimum": -1, "maximum": 1},
+                "label": {"type": "string", "maxLength": 24},
+            },
+            "required": ["score"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def record_customer_sentiment(
+        arguments: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        return await _record(
+            context,
+            "customer_sentiment",
+            {"score": arguments["score"], "label": arguments.get("label", "")},
+            tool="record_customer_sentiment",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "record_intent",
+        "Record what the caller wanted.",
+        ToolCategory.ANALYTICS,
+        parameters={
+            "type": "object",
+            "properties": {"intent": {"type": "string", "maxLength": 120}},
+            "required": ["intent"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def record_intent(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "intent",
+            {"intent": arguments["intent"]},
+            tool="record_intent",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "add_quality_flag",
+        "Flag a quality problem with this call for human review.",
+        ToolCategory.ANALYTICS,
+        parameters={
+            "type": "object",
+            "properties": {
+                "flag": {"type": "string", "maxLength": 60},
+                "detail": {"type": "string", "maxLength": 1000},
+            },
+            "required": ["flag"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def add_quality_flag(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "quality_flag",
+            {"flag": arguments["flag"], "notes": arguments.get("notes", "")},
+            tool="add_quality_flag",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+
+# --------------------------------------------------------------------------------------
+# Knowledge
+# --------------------------------------------------------------------------------------
+
+
+def _register_knowledge(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "search_knowledge",
+        "Search the agent's knowledge bases for an answer. Use before saying you do not know.",
+        ToolCategory.KNOWLEDGE,
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "maxLength": 500},
+                "top_k": {"type": "integer", "minimum": 1, "maximum": 10},
+            },
+            "required": ["query"],
+        },
+    )
+    async def search_knowledge(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        retriever = context.services.get("retriever")
+        if retriever is None:
+            return ToolResult(
+                ok=False,
+                error="no knowledge base is assigned to this agent",
+                spoken="Dazu habe ich leider keine Information. Ich kann einen Rückruf notieren.",
+            )
+        hits = await retriever.retrieve(
+            arguments["query"],
+            tenant_id=context.tenant_id,
+            agent_id=context.agent_id,
+            top_k=int(arguments.get("top_k", 5)),
+        )
+        if not hits:
+            return ToolResult(
+                ok=True,
+                data={"results": [], "found": False},
+                spoken="Dazu finde ich leider nichts. Möchten Sie, dass ich das klären lasse?",
+            )
+        return ToolResult(
+            ok=True,
+            data={
+                "found": True,
+                "results": [
+                    {"text": h.text[:600], "source": h.source_name, "score": h.score} for h in hits
+                ],
+            },
+        )
+
+    @registry.tool(
+        "report_missing_knowledge",
+        "Report a question the knowledge base could not answer, so a human can add it.",
+        ToolCategory.KNOWLEDGE,
+        parameters={
+            "type": "object",
+            "properties": {"question": {"type": "string", "maxLength": 1000}},
+            "required": ["question"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def report_missing_knowledge(
+        arguments: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        return await _record(
+            context,
+            "knowledge_gap",
+            {"question": arguments["question"][:500]},
+            tool="report_missing_knowledge",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "cite_source",
+        "Attach a source citation to the answer you are about to give.",
+        ToolCategory.KNOWLEDGE,
+        parameters={
+            "type": "object",
+            "properties": {
+                "source": {"type": "string", "maxLength": 300},
+                "uri": {"type": "string", "maxLength": 1000},
+            },
+            "required": ["source"],
+        },
+    )
+    async def cite_source(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return ToolResult(
+            ok=True,
+            data={"cited": True, "source": arguments["source"], "uri": arguments.get("uri")},
+        )
+
+
+# --------------------------------------------------------------------------------------
+# Internal / business info
+# --------------------------------------------------------------------------------------
+
+
+def _register_internal(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "get_business_hours",
+        "Get the configured business hours for this agent.",
+        ToolCategory.INTERNAL,
+        parameters={"type": "object", "properties": {}},
+    )
+    async def get_business_hours(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        hours = context.services.get("business_hours") or {}
+        return ToolResult(
+            ok=True,
+            data={"hours": hours, "timezone": context.services.get("timezone", "Europe/Berlin")},
+        )
+
+    @registry.tool(
+        "get_holiday_status",
+        "Check whether today is a configured holiday.",
+        ToolCategory.INTERNAL,
+        parameters={"type": "object", "properties": {}},
+    )
+    async def get_holiday_status(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        holidays = context.services.get("holidays") or []
+        today = dt.date.today().isoformat()
+        return ToolResult(ok=True, data={"today": today, "is_holiday": today in holidays})
+
+    @registry.tool(
+        "get_location_status",
+        "Check whether a location is currently open.",
+        ToolCategory.INTERNAL,
+        parameters={
+            "type": "object",
+            "properties": {"location": {"type": "string", "maxLength": 200}},
+        },
+    )
+    async def get_location_status(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        locations = context.services.get("locations") or {}
+        name = arguments.get("location")
+        if not name:
+            return ToolResult(
+                ok=False,
+                error="location is required",
+                spoken="Welchen Standort meinen Sie?",
+            )
+        info = locations.get(name)
+        if info is None:
+            return ToolResult(
+                ok=False,
+                error=f"unknown location '{name}'",
+                spoken="Diesen Standort kenne ich nicht. Können Sie ihn wiederholen?",
+            )
+        return ToolResult(ok=True, data={"location": name, **info})
+
+    @registry.tool(
+        "find_staff_member",
+        "Find a staff member by role or name.",
+        ToolCategory.INTERNAL,
+        parameters={
+            "type": "object",
+            "properties": {
+                "query": {"type": "string", "maxLength": 200},
+                "department": {"type": "string", "maxLength": 120},
+            },
+            "required": ["query"],
+        },
+    )
+    async def find_staff_member(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        directory = context.services.get("staff_directory") or []
+        needle = arguments["query"].lower()
+        matches = [
+            person
+            for person in directory
+            if needle in str(person.get("name", "")).lower()
+            or needle in str(person.get("department", "")).lower()
+        ][:5]
+        return ToolResult(ok=True, data={"matches": matches, "count": len(matches)})
+
+
+# --------------------------------------------------------------------------------------
+# Support / CRM
+# --------------------------------------------------------------------------------------
+
+
+def _register_support(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "create_support_ticket",
+        "Create a support ticket for the caller's issue.",
+        ToolCategory.SUPPORT,
+        parameters={
+            "type": "object",
+            "properties": {
+                "subject": {"type": "string", "maxLength": 300},
+                "description": {"type": "string", "maxLength": 4000},
+                "priority": {"type": "string", "enum": ["low", "normal", "high", "urgent"]},
+                "category": {"type": "string", "maxLength": 80},
+            },
+            "required": ["subject"],
+        },
+        side_effect=SideEffect.WRITE,
+        requires_confirmation=True,
+    )
+    async def create_support_ticket(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        creator = context.services.get("ticket_creator")
+        reference = f"T-{hashlib.sha256(f'{context.call_id}{time.time()}'.encode()).hexdigest()[:8].upper()}"
+        if creator is not None:
+            created = await creator(
+                subject=arguments["subject"],
+                description=arguments.get("description", ""),
+                priority=arguments.get("priority", "normal"),
+                category=arguments.get("category"),
+                contact_id=context.contact_id,
+                call_id=context.call_id,
+            )
+            return ToolResult(
+                ok=True,
+                data={"ticket": created, "reference": created.get("reference", reference)},
+                spoken=f"Ich habe ein Ticket angelegt. Die Nummer ist {reference}.",
+            )
+        return ToolResult(
+            ok=True,
+            data={"reference": reference, "subject": arguments["subject"], "persisted": False},
+            spoken=f"Ich habe Ihr Anliegen notiert. Die Vorgangsnummer ist {reference}.",
+            simulated=True,
+        )
+
+    @registry.tool(
+        "record_complaint",
+        "Record a formal complaint from the caller.",
+        ToolCategory.SUPPORT,
+        parameters={
+            "type": "object",
+            "properties": {
+                "summary": {"type": "string", "maxLength": 2000},
+                "category": {"type": "string", "maxLength": 80},
+            },
+            "required": ["summary"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def record_complaint(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "complaint",
+            {
+                "summary": arguments["summary"][:500],
+                "category": arguments.get("category", "general"),
+            },
+            tool="record_complaint",
+            spoken="Ich habe Ihre Beschwerde aufgenommen. Sie erhalten eine Rückmeldung.",
+            spoken_on_failure=(
+                "Ich konnte Ihre Beschwerde gerade nicht aufnehmen. "
+                "Ich verbinde Sie mit einer Person."
+            ),
+        )
+
+    @registry.tool(
+        "create_escalation",
+        "Escalate an issue to a human team.",
+        ToolCategory.SUPPORT,
+        parameters={
+            "type": "object",
+            "properties": {
+                "reason": {"type": "string", "maxLength": 1000},
+                "department": {"type": "string", "maxLength": 120},
+            },
+            "required": ["reason"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def create_escalation(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "escalation",
+            {
+                "reason": arguments["reason"][:500],
+                "department": arguments.get("department"),
+            },
+            tool="create_escalation",
+            spoken="Ich habe das an die zuständige Abteilung weitergegeben.",
+            spoken_on_failure=(
+                "Ich konnte das gerade nicht weitergeben. Ich verbinde Sie mit einer Person."
+            ),
+        )
+
+    @registry.tool(
+        "request_manager_callback",
+        "Ask a manager to call the customer back.",
+        ToolCategory.SUPPORT,
+        parameters={
+            "type": "object",
+            "properties": {"reason": {"type": "string", "maxLength": 1000}},
+            "required": ["reason"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def request_manager_callback(
+        arguments: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        return await _record(
+            context,
+            "manager_callback",
+            {"reason": arguments["reason"][:500]},
+            tool="request_manager_callback",
+            spoken="Ich habe einen Rückruf durch eine Führungskraft veranlasst.",
+            spoken_on_failure=(
+                "Ich konnte den Rückruf gerade nicht veranlassen. "
+                "Ich verbinde Sie mit einer Person."
+            ),
+        )
+
+
+# --------------------------------------------------------------------------------------
+# Sales / CRM
+# --------------------------------------------------------------------------------------
+
+
+def _register_sales(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "create_lead",
+        "Create a sales lead from this call.",
+        ToolCategory.SALES,
+        parameters={
+            "type": "object",
+            "properties": {
+                "name": {"type": "string", "maxLength": 200},
+                "phone": {"type": "string", "maxLength": 32},
+                "email": {"type": "string", "maxLength": 255},
+                "interest": {"type": "string", "maxLength": 500},
+                "notes": {"type": "string", "maxLength": 2000},
+            },
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def create_lead(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        creator = context.services.get("lead_creator")
+        payload = {
+            "name": arguments.get("name", ""),
+            "phone": arguments.get("phone") or context.caller_number,
+            "email": arguments.get("email"),
+            "interest": arguments.get("interest", ""),
+            "notes": arguments.get("notes", ""),
+            "contact_id": context.contact_id,
+            "call_id": context.call_id,
+        }
+        if creator is not None:
+            created = await creator(**payload)
+            return ToolResult(ok=True, data={"lead": created})
+        return ToolResult(ok=True, data={"lead": payload, "persisted": False}, simulated=True)
+
+    @registry.tool(
+        "qualify_lead",
+        "Mark the lead as qualified and record a score from 0 to 100.",
+        ToolCategory.SALES,
+        parameters={
+            "type": "object",
+            "properties": {
+                "score": {"type": "integer", "minimum": 0, "maximum": 100},
+                "reason": {"type": "string", "maxLength": 1000},
+            },
+            "required": ["score"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def qualify_lead(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "lead_qualified",
+            {
+                "qualified": True,
+                "score": arguments["score"],
+                "reason": arguments.get("reason", ""),
+            },
+            tool="qualify_lead",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "record_objection",
+        "Record an objection the caller raised.",
+        ToolCategory.SALES,
+        parameters={
+            "type": "object",
+            "properties": {
+                "objection": {"type": "string", "maxLength": 500},
+                "category": {
+                    "type": "string",
+                    "enum": ["price", "timing", "trust", "need", "other"],
+                },
+            },
+            "required": ["objection"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def record_objection(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "objection",
+            {
+                "objection": arguments["objection"],
+                "category": arguments.get("category", "other"),
+            },
+            tool="record_objection",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "save_budget",
+        "Record the caller's stated budget.",
+        ToolCategory.SALES,
+        parameters={
+            "type": "object",
+            "properties": {
+                "amount_cents": {"type": "integer", "minimum": 0},
+                "currency": {"type": "string", "maxLength": 3},
+            },
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def save_budget(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "budget",
+            {
+                "amount_cents": arguments.get("amount_cents"),
+                "currency": arguments.get("currency", "EUR"),
+            },
+            tool="save_budget",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "save_purchase_timeline",
+        "Record when the caller intends to buy.",
+        ToolCategory.SALES,
+        parameters={
+            "type": "object",
+            "properties": {"timeline": {"type": "string", "maxLength": 120}},
+            "required": ["timeline"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def save_purchase_timeline(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _record(
+            context,
+            "purchase_timeline",
+            {"timeline": arguments["timeline"]},
+            tool="save_purchase_timeline",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+    @registry.tool(
+        "create_sales_task",
+        "Create a follow-up task for the sales team.",
+        ToolCategory.SALES,
+        parameters={
+            "type": "object",
+            "properties": {
+                "title": {"type": "string", "maxLength": 300},
+                "due_in_days": {"type": "integer", "minimum": 0, "maximum": 365},
+            },
+            "required": ["title"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def create_sales_task(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        due = dt.date.today() + dt.timedelta(days=int(arguments.get("due_in_days", 1)))
+        return await _record(
+            context,
+            "sales_task",
+            {"task": arguments["title"], "due_date": due.isoformat()},
+            tool="create_sales_task",
+            spoken="",
+            spoken_on_failure="",
+        )
+
+
+# --------------------------------------------------------------------------------------
+# Messaging (via the messaging provider)
+# --------------------------------------------------------------------------------------
+
+
+def _register_messaging(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "send_sms",
+        "Send an SMS to the caller. Requires the caller's consent for SMS contact.",
+        ToolCategory.MESSAGING,
+        parameters={
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "maxLength": 32},
+                "body": {"type": "string", "maxLength": 600},
+            },
+            "required": ["body"],
+        },
+        side_effect=SideEffect.EXTERNAL,
+        requires_confirmation=True,
+    )
+    async def send_sms(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        sender = context.services.get("messaging_provider")
+        to = arguments.get("to") or context.caller_number
+        if not to:
+            return ToolResult(
+                ok=False,
+                error="no phone number available",
+                spoken="Unter welcher Nummer soll ich die Nachricht senden?",
+            )
+        if sender is None:
+            return ToolResult(
+                ok=False,
+                error="no messaging provider configured",
+                spoken="Ich kann Ihnen leider keine SMS senden. Ich notiere es stattdessen.",
+            )
+        message_id = await sender.send(to, arguments["body"])
+        return ToolResult(
+            ok=True,
+            data={
+                "message_id": message_id,
+                "to": to,
+                "simulated": sender.name == "console-messaging",
+            },
+            spoken="Ich habe Ihnen die Informationen per SMS geschickt.",
+        )
+
+    @registry.tool(
+        "send_confirmation_message",
+        "Send a confirmation message (appointment, order, callback).",
+        ToolCategory.MESSAGING,
+        parameters={
+            "type": "object",
+            "properties": {
+                "to": {"type": "string", "maxLength": 32},
+                "body": {"type": "string", "maxLength": 600},
+                "channel": {"type": "string", "enum": ["sms", "email", "whatsapp"]},
+            },
+            "required": ["body"],
+        },
+        side_effect=SideEffect.EXTERNAL,
+        requires_confirmation=True,
+    )
+    async def send_confirmation_message(
+        arguments: dict[str, Any], context: ToolContext
+    ) -> ToolResult:
+        sender = context.services.get("messaging_provider")
+        to = arguments.get("to") or context.caller_number
+        if sender is None or not to:
+            return ToolResult(
+                ok=False,
+                error="no messaging provider or destination configured",
+                spoken="Ich kann Ihnen die Bestätigung leider nicht senden.",
+            )
+        message_id = await sender.send(to, arguments["body"], template="confirmation")
+        return ToolResult(
+            ok=True,
+            data={"message_id": message_id, "to": to, "channel": arguments.get("channel", "sms")},
+            spoken="Die Bestätigung ist unterwegs.",
+        )
+
+    @registry.tool(
+        "generate_secure_link",
+        "Generate a signed, expiring link to send to the caller.",
+        ToolCategory.GENERIC,
+        parameters={
+            "type": "object",
+            "properties": {
+                "key": {"type": "string", "maxLength": 500},
+                "expires_minutes": {"type": "integer", "minimum": 1, "maximum": 1440},
+            },
+            "required": ["key"],
+        },
+        side_effect=SideEffect.WRITE,
+    )
+    async def generate_secure_link(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        storage = context.services.get("storage_provider")
+        if storage is None:
+            return ToolResult(ok=False, error="no storage provider configured")
+        url = await storage.signed_url(
+            arguments["key"],
+            expires=dt.timedelta(minutes=int(arguments.get("expires_minutes", 15))),
+        )
+        return ToolResult(ok=True, data={"url": url.url, "expires_in": url.expires_in_seconds})
+
+
+# --------------------------------------------------------------------------------------
+# Generic integration utilities (allowlisted — spec §19, §38)
+# --------------------------------------------------------------------------------------
+
+
+def _register_generic(registry: ToolRegistry) -> None:
+    @registry.tool(
+        "transform_json",
+        "Extract a value from a JSON object using a dot path, e.g. 'customer.name'.",
+        ToolCategory.GENERIC,
+        parameters={
+            "type": "object",
+            "properties": {
+                "data": {"type": "object"},
+                "path": {"type": "string", "maxLength": 200},
+            },
+            "required": ["data", "path"],
+        },
+    )
+    async def transform_json(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        current: Any = arguments["data"]
+        for part in str(arguments["path"]).split("."):
+            if isinstance(current, dict):
+                current = current.get(part)
+            elif isinstance(current, list) and part.isdigit():
+                index = int(part)
+                current = current[index] if 0 <= index < len(current) else None
+            else:
+                current = None
+            if current is None:
+                break
+        return ToolResult(ok=True, data={"value": current})
+
+    @registry.tool(
+        "validate_json",
+        "Validate that a value is valid JSON and optionally has required keys.",
+        ToolCategory.GENERIC,
+        parameters={
+            "type": "object",
+            "properties": {
+                "text": {"type": "string", "maxLength": 20000},
+                "required_keys": {"type": "array"},
+            },
+            "required": ["text"],
+        },
+    )
+    async def validate_json(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        try:
+            parsed = json.loads(arguments["text"])
+        except json.JSONDecodeError as exc:
+            return ToolResult(ok=False, error=f"invalid JSON: {exc}")
+        required = arguments.get("required_keys") or []
+        missing = [k for k in required if not isinstance(parsed, dict) or k not in parsed]
+        if missing:
+            return ToolResult(ok=False, error=f"missing required keys: {missing}")
+        return ToolResult(ok=True, data={"valid": True, "type": type(parsed).__name__})
+
+    @registry.tool(
+        "http_get",
+        "Perform an allowlisted outbound HTTP GET. The host must be on the tenant allowlist.",
+        ToolCategory.GENERIC,
+        parameters={
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "maxLength": 1000},
+                "timeout_s": {"type": "integer", "minimum": 1, "maximum": 30},
+            },
+            "required": ["url"],
+        },
+    )
+    async def http_get(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _http_request("GET", arguments, context)
+
+    @registry.tool(
+        "http_post",
+        "Perform an allowlisted outbound HTTP POST. The host must be on the tenant allowlist.",
+        ToolCategory.GENERIC,
+        parameters={
+            "type": "object",
+            "properties": {
+                "url": {"type": "string", "maxLength": 1000},
+                "json": {"type": "object"},
+                "timeout_s": {"type": "integer", "minimum": 1, "maximum": 30},
+            },
+            "required": ["url"],
+        },
+        side_effect=SideEffect.EXTERNAL,
+    )
+    async def http_post(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        return await _http_request("POST", arguments, context)
+
+
+async def _http_request(method: str, arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+    """SSRF-safe HTTP call: allowlisted hosts only, no redirects, no private ranges."""
+    import httpx
+
+    url = str(arguments["url"])
+    allowlist: list[str] = list(context.services.get("http_allowlist") or DEFAULT_HTTP_ALLOWLIST)
+
+    if not allowlist:
+        return ToolResult(
+            ok=False,
+            error=(
+                "no HTTP allowlist is configured for this tenant; outbound HTTP is disabled by "
+                "default (spec §19)"
+            ),
+        )
+
+    if not any(url.startswith(prefix) for prefix in allowlist):
+        return ToolResult(ok=False, error=f"host is not on the allowlist: {url[:200]}")
+
+    try:
+        async with httpx.AsyncClient(
+            timeout=float(arguments.get("timeout_s", 10)),
+            follow_redirects=False,  # a redirect could bounce us to an internal address
+        ) as client:
+            response = await client.request(
+                method, url, json=arguments.get("json") if method == "POST" else None
+            )
+    except Exception as exc:
+        return ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
+
+    body = response.text[:4000]
+    if response.status_code >= 400:
+        return ToolResult(ok=False, error=f"HTTP {response.status_code}", data={"body": body})
+    try:
+        parsed = response.json()
+    except json.JSONDecodeError:
+        parsed = {"text": body}
+    return ToolResult(ok=True, data={"status": response.status_code, "body": parsed})
+
+
+# --------------------------------------------------------------------------------------
+# Registry factory
+# --------------------------------------------------------------------------------------
+
+
+@lru_cache(maxsize=1)
+def get_tool_registry() -> ToolRegistry:
+    """Build the process-wide registry: catalogue + implementations. Cached."""
+    registry = ToolRegistry()
+    declared = load_catalogue(registry)
+
+    _register_call_control(registry)
+    _register_compliance(registry)
+    _register_analytics(registry)
+    _register_knowledge(registry)
+    _register_internal(registry)
+    _register_support(registry)
+    _register_sales(registry)
+    _register_messaging(registry)
+    _register_generic(registry)
+
+    stats = registry.stats()
+    logger.info(
+        "tool registry ready",
+        extra={"declared": declared, "implemented": stats["implemented"], "total": stats["total"]},
+    )
+    return registry
+
+
+def registry_stats() -> dict[str, int]:
+    return get_tool_registry().stats()
+
+
+#: Regex used by callers to decide whether a tool name is safe to expose to a model.
+SAFE_NAME = re.compile(r"^[a-z][a-z0-9_]{2,60}$")

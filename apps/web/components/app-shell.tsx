@@ -1,0 +1,141 @@
+/**
+ * The application shell: sidebar navigation, header and sign-out.
+ *
+ * Server Component. Sign-out is a `<form>` posting directly to a Server Action, so it works with
+ * JavaScript disabled — appropriate for an operations tool where an operator may need to get out
+ * of a stuck session.
+ */
+
+import Link from "next/link";
+import type { ReactNode } from "react";
+
+import { logoutAction } from "@/app/actions/session";
+import { LocaleSwitcher } from "@/components/locale-switcher";
+import { NavLink } from "@/components/nav-link";
+import { Pill } from "@/components/ui";
+import { apiBaseUrl } from "@/lib/api";
+import type { AppContext } from "@/lib/context";
+
+interface NavItem {
+  href: string;
+  label: string;
+}
+
+/**
+ * No counts are shown next to nav entries.
+ *
+ * That is a deliberate choice, not an omission: the shell renders on every route, so putting list
+ * totals here would add an API round trip to every navigation and would make the whole sidebar
+ * fail whenever one of those endpoints is slow. Counts belong on the page that owns the data.
+ */
+export function AppShell({ ctx, children }: { ctx: AppContext; children: ReactNode }) {
+  const { t, me, meError, locale } = ctx;
+
+  const groups: { heading: string; items: NavItem[] }[] = [
+    {
+      heading: t("nav.section.operate"),
+      items: [
+        { href: "/", label: t("nav.overview") },
+        { href: "/calls", label: t("nav.calls") },
+        { href: "/contacts", label: t("nav.contacts") },
+      ],
+    },
+    {
+      heading: t("nav.section.configure"),
+      items: [
+        { href: "/agents", label: t("nav.agents") },
+        { href: "/knowledge", label: t("nav.knowledge") },
+        { href: "/providers", label: t("nav.providers") },
+        { href: "/tools", label: t("nav.tools") },
+      ],
+    },
+    {
+      heading: t("nav.section.administer"),
+      items: [{ href: "/system", label: t("nav.system") }],
+    },
+  ];
+
+  return (
+    <div className="flex min-h-screen">
+      <aside className="hidden w-60 shrink-0 flex-col border-r border-line-subtle bg-surface-raised lg:flex">
+        <div className="border-b border-line-subtle px-4 py-4">
+          <Link href="/" className="block">
+            <span className="block text-sm font-semibold tracking-tight text-ink-primary">
+              {t("app.name")}
+            </span>
+            <span className="mt-0.5 block text-[11px] text-ink-muted">{t("app.tagline")}</span>
+          </Link>
+        </div>
+
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
+          {groups.map((group) => (
+            <div key={group.heading}>
+              <p className="px-3 pb-1.5 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
+                {group.heading}
+              </p>
+              <div className="space-y-0.5">
+                {group.items.map((item) => (
+                  <NavLink key={item.href} href={item.href} label={item.label} />
+                ))}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="border-t border-line-subtle px-4 py-3">
+          <p className="text-[10px] tracking-wide text-ink-muted uppercase">{t("system.apiBase")}</p>
+          <p className="mt-0.5 truncate font-mono text-[11px] text-ink-secondary" title={apiBaseUrl}>
+            {apiBaseUrl}
+          </p>
+        </div>
+      </aside>
+
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle bg-surface-raised px-4 py-3 lg:px-6">
+          <div className="flex min-w-0 items-center gap-3">
+            <Link href="/" className="text-sm font-semibold text-ink-primary lg:hidden">
+              {t("app.name")}
+            </Link>
+            {me ? (
+              <div className="hidden min-w-0 items-center gap-2 sm:flex">
+                <span className="truncate text-sm text-ink-secondary">{me.user.full_name}</span>
+                <span className="truncate text-xs text-ink-muted">{me.user.email}</span>
+                {me.role ? <Pill tone="accent">{me.role}</Pill> : null}
+                {me.user.is_superadmin ? <Pill tone="info">superadmin</Pill> : null}
+              </div>
+            ) : (
+              <Pill tone="danger">{t("state.error")}</Pill>
+            )}
+          </div>
+
+          <div className="flex items-center gap-3">
+            <LocaleSwitcher current={locale} />
+            <form action={logoutAction}>
+              <button
+                type="submit"
+                className="rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary"
+              >
+                {t("action.signOut")}
+              </button>
+            </form>
+          </div>
+        </header>
+
+        {meError ? (
+          <div className="border-b border-danger/30 bg-danger-soft px-4 py-2.5 lg:px-6">
+            <p className="text-xs text-ink-secondary">
+              <span className="font-medium text-danger">{t("state.error")}: </span>
+              {meError.message}
+            </p>
+          </div>
+        ) : null}
+
+        <main className="flex-1 px-4 py-6 lg:px-6">{children}</main>
+
+        <footer className="border-t border-line-subtle px-4 py-4 lg:px-6">
+          <p className="text-[11px] text-ink-muted">{t("footer.builtFor")}</p>
+        </footer>
+      </div>
+    </div>
+  );
+}

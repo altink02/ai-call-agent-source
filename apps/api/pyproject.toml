@@ -1,0 +1,60 @@
+[project]
+name = "agent-platform-api"
+version = "0.1.0"
+description = "FastAPI control plane for the AI call-agent platform"
+requires-python = ">=3.12,<3.14"
+dependencies = [
+    "fastapi>=0.115",
+    "uvicorn[standard]>=0.32",
+    "pydantic>=2.9",
+    "pydantic-settings>=2.6",
+    "sqlalchemy[asyncio]>=2.0.36",
+    "alembic>=1.14",
+    "aiosqlite>=0.20",
+    "asyncpg>=0.30",
+    "python-multipart>=0.0.12",
+    # NOTE: passlib is deliberately NOT a dependency. passlib 1.7.4 imports the stdlib `crypt`
+    # module, which was removed in Python 3.13, and it is unnecessary because argon2-cffi is used
+    # directly (see app.core.security).
+    "argon2-cffi>=23.1",
+    "pyjwt>=2.9",
+    "cryptography>=43.0",
+    "httpx>=0.27",
+    "structlog>=24.4",
+    "slowapi>=0.1.9",
+    "email-validator>=2.2",
+    # Required on Windows and on slim container images: zoneinfo has no system tz database there,
+    # and the compliance engine needs real time zones for calling-hour checks.
+    "tzdata>=2024.1",
+    "provider-sdk",
+]
+
+[project.optional-dependencies]
+# Heavy / native dependencies. Install with `uv sync --extra native`.
+# The API is fully functional without them (text-mode + heuristic fallbacks).
+native = [
+    "faster-whisper>=1.0",
+    "onnxruntime>=1.19",
+    "numpy>=1.26",
+    "soundfile>=0.12",
+]
+rag = [
+    "pgvector>=0.3",
+    "trafilatura>=2.0",
+    "pypdf>=5.1",
+    "python-docx>=1.1",
+    "openpyxl>=3.1",
+    "beautifulsoup4>=4.12",
+]
+# Carrier-grade phone number validation (Apache-2.0). The platform ships a built-in heuristic for
+# the targeted regions and uses this when it is present.
+telephony = [
+    "phonenumbers>=8.13",
+]
+
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[tool.hatch.build.targets.wheel]
+packages = ["app"]

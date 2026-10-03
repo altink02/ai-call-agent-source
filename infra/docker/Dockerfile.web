@@ -1,0 +1,64 @@
+# Dashboard image (Next.js standalone output).
+#
+# Build from the repository root:
+#   docker build -f infra/docker/Dockerfile.web -t aica-web .
+#
+# NOTE: this image requires `apps/web` to build with `output: "standalone"` in next.config. If that
+# is not set, the final stage will not find `.next/standalone` and the build fails loudly rather
+# than producing an image that starts and then serves nothing.
+
+# ---------------------------------------------------------------------------------------------
+# Stage 1 — dependencies
+# ---------------------------------------------------------------------------------------------
+FROM node:22-alpine AS deps
+
+WORKDIR /build
+
+COPY apps/web/package.json apps/web/package-lock.json* ./
+# `npm ci` requires a lockfile; fall back to `npm install` so a fresh checkout without a committed
+# lockfile still builds instead of failing with an unhelpful error.
+RUN if [ -f package-lock.json ]; then npm ci; else npm install; fi
+
+# ---------------------------------------------------------------------------------------------
+# Stage 2 — build
+# ---------------------------------------------------------------------------------------------
+FROM node:22-alpine AS builder
+
+WORKDIR /build
+
+COPY --from=deps /build/node_modules ./node_modules
+COPY apps/web ./
+
+# Public variables are inlined at build time, so this must be the browser-reachable URL.
+ARG NEXT_PUBLIC_API_URL=http://localhost:8000
+ENV NEXT_PUBLIC_API_URL=$NEXT_PUBLIC_API_URL
+ENV NEXT_TELEMETRY_DISABLED=1
+
+RUN npm run build
+
+# ---------------------------------------------------------------------------------------------
+# Stage 3 — runtime
+# ---------------------------------------------------------------------------------------------
+FROM node:22-alpine AS runtime
+
+RUN addgroup --system --gid 1001 nodejs \
+    && adduser --system --uid 1001 nextjs
+
+WORKDIR /app
+
+ENV NODE_ENV=production \
+    NEXT_TELEMETRY_DISABLED=1 \
+    PORT=3000
+
+COPY --from=builder --chown=nextjs:nodejs /build/public ./public
+COPY --from=builder --chown=nextjs:nodejs /build/.next/standalone ./
+COPY --from=builder --chown=nextjs:nodejs /build/.next/static ./.next/static
+
+USER nextjs
+
+EXPOSE 3000
+
+HEALTHCHECK --interval=30s --timeout=8s --start-period=30s --retries=3 \
+    CMD node -e "fetch('http://127.0.0.1:3000/').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
+
+CMD ["node", "server.js"]

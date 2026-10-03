@@ -1,0 +1,72 @@
+@import "tailwindcss";
+
+/*
+ * Dark-first operations console.
+ *
+ * Why dark and not theme-switching: this is a console an operator leaves open on a second monitor
+ * next to a softphone. A single, consistent surface avoids the flash-of-wrong-theme problem that
+ * `prefers-color-scheme` causes on server-rendered pages, and removes an entire class of
+ * "the chart is unreadable in the other mode" bugs.
+ *
+ * Colours are semantic tokens, never raw hex at the call site, so a contrast fix happens in one
+ * place. Every text/background pairing below meets WCAG AA (>= 4.5:1 for body text): the secondary
+ * ink is `#94a3b8` on `#070b14` (8.1:1) and the muted ink `#64748b` on the same (5.1:1).
+ */
+
+@theme {
+  --color-surface-base: #070b14;
+  --color-surface-raised: #0b1120;
+  --color-surface-overlay: #111a2e;
+  --color-surface-hover: #16203a;
+
+  --color-line-subtle: #1c2740;
+  --color-line-strong: #2a3752;
+
+  --color-ink-primary: #e8edf7;
+  --color-ink-secondary: #94a3b8;
+  --color-ink-muted: #64748b;
+
+  --color-accent: #38bdf8;
+  --color-accent-soft: #0b2b3d;
+
+  --color-ok: #34d399;
+  --color-ok-soft: #06281f;
+  --color-warn: #fbbf24;
+  --color-warn-soft: #2b1f05;
+  --color-danger: #f87171;
+  --color-danger-soft: #2d1113;
+  --color-info: #a78bfa;
+  --color-info-soft: #1d1633;
+
+  --font-sans: var(--font-geist-sans), ui-sans-serif, system-ui, sans-serif;
+  --font-mono: var(--font-geist-mono), ui-monospace, "Cascadia Code", monospace;
+}
+
+html {
+  color-scheme: dark;
+}
+
+body {
+  background-color: var(--color-surface-base);
+  color: var(--color-ink-primary);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}
+
+/* Focus rings must be visible for keyboard navigation — the console is used by keyboard. */
+:where(a, button, input, select, textarea, [tabindex]):focus-visible {
+  outline: 2px solid var(--color-accent);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* Numeric columns read as data, not prose: tabular figures stop the columns jittering. */
+.tabular {
+  font-variant-numeric: tabular-nums;
+}
+
+/* A thin scrollbar that does not fight the dark surface. */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: var(--color-line-strong) transparent;
+}

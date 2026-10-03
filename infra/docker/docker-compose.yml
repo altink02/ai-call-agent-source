@@ -1,0 +1,262 @@
+# Container stack for the AI Call Agent platform.
+#
+# READ THIS FIRST
+# ---------------
+# This stack is for a **real server**, not for the development laptop. The reference machine for
+# this project (2 cores / 4 threads, 7.7 GB RAM, no CUDA) cannot run local LLM/STT/TTS at
+# conversational latency, and no amount of Docker changes that. On that machine use the dev-lite
+# profile instead (`python scripts/dev.py migrate && python scripts/dev.py dev`), which needs no
+# containers at all.
+#
+# Image tags below were resolved against the live registries, not guessed:
+#   livekit/livekit-server v1.13.7 | livekit/sip v1.15.0 | pgvector/pgvector 0.8.6-pg17-trixie
+#   valkey/valkey 8.1-alpine       | coturn/coturn 4.18.0-r0
+# They are pinned exactly so an upstream `latest` cannot change your production database engine
+# under you.
+#
+# PROFILES
+# --------
+#   (default)  postgres                      — the production database, always safe to run
+#   cache      valkey                        — rate limits, job queue, LiveKit room state
+#   voice      livekit, coturn               — WebRTC transport
+#   sip        livekit-sip                   — inbound/outbound PSTN (needs a carrier trunk)
+#   app        api, worker, web              — the application itself
+#   gpu        ollama                        — local LLM inference (needs an NVIDIA GPU)
+#
+#   docker compose -f infra/docker/docker-compose.yml up -d                    # postgres only
+#   docker compose -f infra/docker/docker-compose.yml --profile voice up -d    # + WebRTC
+#   docker compose -f infra/docker/docker-compose.yml --profile app up -d      # + app
+
+name: ai-call-agent
+
+x-logging: &default-logging
+  driver: json-file
+  options:
+    max-size: "10m"
+    max-file: "3"
+
+services:
+  # ------------------------------------------------------------------------------------
+  # Database — PostgreSQL + pgvector
+  # ------------------------------------------------------------------------------------
+  postgres:
+    image: pgvector/pgvector:0.8.6-pg17-trixie
+    container_name: aica-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-aica}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?set POSTGRES_PASSWORD in infra/docker/.env}
+      POSTGRES_DB: ${POSTGRES_DB:-aica}
+      # Deterministic collation: German and Albanian sort correctly without a locale rebuild.
+      POSTGRES_INITDB_ARGS: "--encoding=UTF8 --locale=C"
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+      - ./initdb:/docker-entrypoint-initdb.d:ro
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aica} -d ${POSTGRES_DB:-aica}"]
+      interval: 10s
+      timeout: 5s
+      retries: 10
+      start_period: 20s
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # Cache / queue — Valkey (BSD-3-Clause, the licence-clean Redis fork)
+  # ------------------------------------------------------------------------------------
+  valkey:
+    image: valkey/valkey:8.1-alpine
+    container_name: aica-valkey
+    profiles: ["cache", "voice", "app"]
+    restart: unless-stopped
+    command:
+      - valkey-server
+      - --appendonly
+      - "yes"
+      - --maxmemory
+      - "${VALKEY_MAXMEMORY:-512mb}"
+      - --maxmemory-policy
+      - "noeviction"   # a job queue must not silently drop work under memory pressure
+    volumes:
+      - valkey-data:/data
+    ports:
+      - "${VALKEY_PORT:-6379}:6379"
+    healthcheck:
+      test: ["CMD", "valkey-cli", "ping"]
+      interval: 10s
+      timeout: 3s
+      retries: 10
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # WebRTC transport — LiveKit (Apache-2.0)
+  # ------------------------------------------------------------------------------------
+  livekit:
+    image: livekit/livekit-server:v1.13.7
+    container_name: aica-livekit
+    # "sip" is listed because the SIP gateway cannot run without a signalling server. Without it,
+    # `--profile sip` resolves to an empty service set and the command silently does nothing.
+    profiles: ["voice", "sip", "app"]
+    restart: unless-stopped
+    command: ["--config", "/etc/livekit.yaml"]
+    volumes:
+      - ./livekit.yaml:/etc/livekit.yaml:ro
+    ports:
+      - "${LIVEKIT_PORT:-7880}:7880"        # HTTP / WebSocket signalling
+      - "${LIVEKIT_RTC_TCP:-7881}:7881"     # ICE over TCP
+      - "${LIVEKIT_RTC_UDP:-7882}:7882/udp" # ICE over UDP
+    healthcheck:
+      # LiveKit exposes a health endpoint on the signalling port.
+      test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7880/ >/dev/null 2>&1 || exit 1"]
+      interval: 15s
+      timeout: 5s
+      retries: 6
+      start_period: 15s
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # SIP gateway — inbound and outbound PSTN (Apache-2.0)
+  # ------------------------------------------------------------------------------------
+  livekit-sip:
+    image: livekit/sip:v1.15.0
+    container_name: aica-livekit-sip
+    profiles: ["sip"]
+    restart: unless-stopped
+    # NOTE: this service starts and listens, but it cannot place a call until a carrier trunk is
+    # configured. `GET /api/v1/telephony/status` reports exactly that instead of pretending.
+    command:
+      - "--config"
+      - "/etc/livekit-sip.yaml"
+    volumes:
+      - ./livekit-sip.yaml:/etc/livekit-sip.yaml:ro
+    ports:
+      - "${SIP_UDP_PORT:-5060}:5060/udp"
+      - "${SIP_TCP_PORT:-5060}:5060/tcp"
+    depends_on:
+      livekit:
+        condition: service_started
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # TURN relay — required for callers behind symmetric NAT
+  # ------------------------------------------------------------------------------------
+  coturn:
+    image: coturn/coturn:4.18.0-r0
+    container_name: aica-coturn
+    profiles: ["voice"]
+    restart: unless-stopped
+    network_mode: host   # TURN must see the real client addresses to allocate relays
+    command:
+      - --config=/etc/coturn/turnserver.conf
+    volumes:
+      - ./turnserver.conf:/etc/coturn/turnserver.conf:ro
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # Application — API
+  # ------------------------------------------------------------------------------------
+  api:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    container_name: aica-api
+    profiles: ["app"]
+    restart: unless-stopped
+    env_file:
+      - ./app.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aica}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aica}
+      VALKEY_URL: redis://valkey:6379/0
+      LIVEKIT_URL: ws://livekit:7880
+      ENVIRONMENT: production
+      # Migrations are run explicitly (`docker compose run --rm api alembic upgrade head`), never
+      # automatically at boot: two replicas starting at once would race on the same migration.
+      RUN_MIGRATIONS: "false"
+    ports:
+      - "${API_PORT:-8000}:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD-SHELL", "python -c \"import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8000/healthz', timeout=4).status==200 else 1)\""]
+      interval: 20s
+      timeout: 8s
+      retries: 5
+      start_period: 40s
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # Application — background worker (retention, webhook retries, campaign pacing)
+  # ------------------------------------------------------------------------------------
+  worker:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.api
+    container_name: aica-worker
+    profiles: ["app"]
+    restart: unless-stopped
+    env_file:
+      - ./app.env
+    environment:
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-aica}:${POSTGRES_PASSWORD}@postgres:5432/${POSTGRES_DB:-aica}
+      VALKEY_URL: redis://valkey:6379/0
+      ENVIRONMENT: production
+      RUN_MIGRATIONS: "false"
+    command: ["python", "-m", "app.worker"]
+    depends_on:
+      postgres:
+        condition: service_healthy
+      valkey:
+        condition: service_healthy
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # Application — dashboard
+  # ------------------------------------------------------------------------------------
+  web:
+    build:
+      context: ../..
+      dockerfile: infra/docker/Dockerfile.web
+    container_name: aica-web
+    profiles: ["app"]
+    restart: unless-stopped
+    environment:
+      # Server-side rendering talks to the API over the compose network; the browser uses the
+      # public URL. These are deliberately different.
+      API_INTERNAL_URL: http://api:8000
+      NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
+    ports:
+      - "${WEB_PORT:-3000}:3000"
+    depends_on:
+      api:
+        condition: service_started
+    logging: *default-logging
+
+  # ------------------------------------------------------------------------------------
+  # Optional local LLM — only useful with an NVIDIA GPU
+  # ------------------------------------------------------------------------------------
+  ollama:
+    image: ollama/ollama:latest
+    container_name: aica-ollama
+    profiles: ["gpu"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - "${OLLAMA_PORT:-11434}:11434"
+    deploy:
+      resources:
+        reservations:
+          devices:
+            - driver: nvidia
+              count: all
+              capabilities: [gpu]
+    logging: *default-logging
+
+volumes:
+  postgres-data:
+  valkey-data:
+  ollama-models:

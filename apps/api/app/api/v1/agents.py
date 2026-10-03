@@ -1,0 +1,746 @@
+"""Agent CRUD, prompt versioning, templates and the test console (spec §17, §18, §68)."""
+
+from __future__ import annotations
+
+import enum
+import hashlib
+import uuid
+from datetime import datetime
+
+from fastapi import APIRouter, Query, Request, status
+from sqlalchemy import func, select
+
+from app.agent.conversation import (
+    AgentSession,
+    AgentSessionConfig,
+    InMemoryRetriever,
+)
+from app.agent.prompt import PromptInputs, build_system_prompt
+from app.agent.templates import get_template, list_templates, render
+from app.api.deps import DbSession, PaginationParams, TenantPrincipal
+from app.core.errors import Conflict, Forbidden, NotFound
+from app.core.hardware import check_model_fit, detect_hardware
+from app.core.licensing import assert_commercial_ok, is_rejected
+from app.core.logging import get_logger
+from app.db.types import utcnow
+from app.models.agent import (
+    Agent,
+    AgentStatus,
+    AgentToolBinding,
+    AgentVersion,
+)
+from app.models.audit import AuditAction
+from app.schemas.agent import (
+    AgentCreate,
+    AgentDetail,
+    AgentPublic,
+    AgentUpdate,
+    AgentVersionPublic,
+    PublishRequest,
+    RollbackRequest,
+    TemplateInfo,
+    TestMessageRequest,
+    TestMessageResponse,
+)
+from app.schemas.common import Message, Page
+from app.services import audit
+from app.services.provider_manager import build_router_for_tenant
+from app.services.tool_services import build_tool_services
+
+router = APIRouter(prefix="/agents", tags=["agents"])
+logger = get_logger(__name__)
+
+#: In-memory test-console sessions. Deliberately not persisted: the console is a scratchpad, and
+#: keeping it in memory means a restart clears it rather than accumulating junk.
+_console_sessions: dict[str, AgentSession] = {}
+_MAX_CONSOLE_SESSIONS = 50
+
+
+def _prompt_hash(agent: Agent) -> str:
+    material = f"{agent.system_prompt}|{agent.greeting}|{agent.company_facts}|{agent.temperature}"
+    return hashlib.sha256(material.encode("utf-8")).hexdigest()
+
+
+def _json_safe(value: object) -> object:
+    """Convert a model attribute into something a JSON column can store.
+
+    The version snapshot is built by walking the public schema's fields, which includes
+    ``datetime`` and ``UUID`` values. Those are not JSON-serialisable, and SQLite's JSON column
+    raises on them at INSERT time — so the conversion has to happen here, explicitly.
+    """
+    if value is None or isinstance(value, (str, int, float, bool)):
+        return value
+    if isinstance(value, uuid.UUID):
+        return str(value)
+    if isinstance(value, datetime):
+        return value.isoformat()
+    if isinstance(value, dict):
+        return {str(key): _json_safe(item) for key, item in value.items()}
+    if isinstance(value, (list, tuple, set, frozenset)):
+        return [_json_safe(item) for item in value]
+    if isinstance(value, enum.Enum):
+        return value.value
+    return str(value)
+
+
+async def _load_agent(db: DbSession, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> Agent:
+    agent = (
+        await db.execute(
+            select(Agent).where(
+                Agent.id == agent_id,
+                Agent.tenant_id == tenant_id,
+                Agent.deleted_at.is_(None),
+            )
+        )
+    ).scalar_one_or_none()
+    if agent is None:
+        raise NotFound("agent not found")
+    return agent
+
+
+# --------------------------------------------------------------------------------------
+# Templates
+# --------------------------------------------------------------------------------------
+
+
+@router.get("/templates", response_model=list[TemplateInfo])
+async def list_agent_templates() -> list[TemplateInfo]:
+    """Public within a tenant — the onboarding wizard needs this before an agent exists."""
+    return [
+        TemplateInfo(
+            key=template.key.value,
+            name=template.name_de,
+            description=template.description,
+            direction=template.direction.value,
+            default_language=template.default_language,
+            suggested_tools=list(template.suggested_tools),
+            greeting_de=template.greeting_de,
+            greeting_sq=template.greeting_sq,
+            greeting_en=template.greeting_en,
+            system_prompt_de=template.system_prompt_de,
+        )
+        for template in list_templates()
+    ]
+
+
+# --------------------------------------------------------------------------------------
+# CRUD
+# --------------------------------------------------------------------------------------
+
+
+@router.get("", response_model=Page[AgentPublic])
+async def list_agents(
+    principal: TenantPrincipal,
+    db: DbSession,
+    pagination: PaginationParams,
+    status_filter: AgentStatus | None = Query(default=None, alias="status"),
+    search: str | None = Query(default=None, max_length=200),
+) -> Page[AgentPublic]:
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+
+    conditions = [Agent.tenant_id == principal.tenant_id, Agent.deleted_at.is_(None)]
+    if status_filter is not None:
+        conditions.append(Agent.status == status_filter)
+    if search:
+        conditions.append(Agent.name.ilike(f"%{search}%"))
+
+    total = (
+        await db.execute(select(func.count()).select_from(Agent).where(*conditions))
+    ).scalar_one()
+    rows = (
+        (
+            await db.execute(
+                select(Agent)
+                .where(*conditions)
+                .order_by(Agent.created_at.desc())
+                .limit(pagination.limit)
+                .offset(pagination.offset)
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    return Page[AgentPublic](
+        items=[AgentPublic.model_validate(row) for row in rows],
+        total=total,
+        limit=pagination.limit,
+        offset=pagination.offset,
+    )
+
+
+@router.post("", response_model=AgentDetail, status_code=status.HTTP_201_CREATED)
+async def create_agent(
+    payload: AgentCreate, principal: TenantPrincipal, db: DbSession, request: Request
+) -> AgentDetail:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+
+    if is_rejected(payload.llm_model_key or ""):
+        raise Forbidden(f"model '{payload.llm_model_key}' is blocked by the licence denylist")
+    if payload.llm_model_key:
+        assert_commercial_ok(payload.llm_model_key, commercial_mode=principal.tenant_id is not None)
+
+    existing = (
+        await db.execute(
+            select(Agent).where(Agent.tenant_id == principal.tenant_id, Agent.name == payload.name)
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise Conflict(f"an agent named '{payload.name}' already exists")
+
+    template = get_template(payload.template)
+    data = payload.model_dump()
+    # Seed from the template where the caller did not supply their own text.
+    if not data.get("greeting"):
+        data["greeting"] = render(
+            {
+                "de": template.greeting_de,
+                "sq": template.greeting_sq,
+                "en": template.greeting_en,
+            }.get(payload.default_language, template.greeting_de),
+            {
+                "company": principal.tenant.name if principal.tenant else "unserem Unternehmen",
+                "date": "{date}",
+                "time": "{time}",
+                "offer": "{offer}",
+            },
+        )
+    if not data.get("system_prompt"):
+        data["system_prompt"] = template.system_prompt_de
+
+    agent = Agent(tenant_id=principal.tenant_id, **data)
+    db.add(agent)
+    await db.flush()
+
+    # Bind the template's suggested tools that actually exist.
+    if principal.permissions:
+        from app.services.tool_catalogue import get_tool_registry
+
+        registry = get_tool_registry()
+        for tool_name in template.suggested_tools:
+            if tool_name in registry.names():
+                db.add(
+                    AgentToolBinding(
+                        agent_id=agent.id,
+                        tenant_id=principal.tenant_id,
+                        tool_name=tool_name,
+                        enabled=True,
+                    )
+                )
+
+    await audit.record(
+        db,
+        action=AuditAction.CREATE,
+        resource_type="agent",
+        resource_id=agent.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        actor_email=principal.user.email if principal.user else None,
+        description=f"created agent '{agent.name}' from template '{template.key.value}'",
+        ip_address=request.client.host if request.client else None,
+    )
+    await db.commit()
+    return AgentDetail.model_validate(agent)
+
+
+@router.get("/{agent_id}", response_model=AgentDetail)
+async def get_agent(agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession) -> AgentDetail:
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+    return AgentDetail.model_validate(agent)
+
+
+@router.patch("/{agent_id}", response_model=AgentDetail)
+async def update_agent(
+    agent_id: uuid.UUID,
+    payload: AgentUpdate,
+    principal: TenantPrincipal,
+    db: DbSession,
+    request: Request,
+) -> AgentDetail:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+    before = {k: getattr(agent, k) for k in payload.model_fields_set if hasattr(agent, k)}
+
+    updates = payload.model_dump(exclude_unset=True)
+    if updates.get("llm_model_key"):
+        if is_rejected(updates["llm_model_key"]):
+            raise Forbidden(
+                f"model '{updates['llm_model_key']}' is blocked by the licence denylist"
+            )
+        assert_commercial_ok(
+            updates["llm_model_key"], commercial_mode=principal.tenant_id is not None
+        )
+
+    # Warn (do not block) when the chosen model will not fit this machine.
+    hardware_warnings: list[str] = []
+    for key in ("llm_model_key", "stt_model_key", "tts_model_key"):
+        model_key = updates.get(key)
+        if not model_key:
+            continue
+        fit = check_model_fit(model_key=model_key)
+        if not fit.fits:
+            hardware_warnings.append(f"{key}: {fit.reason}")
+
+    for field, value in updates.items():
+        setattr(agent, field, value)
+
+    after = {k: getattr(agent, k) for k in payload.model_fields_set if hasattr(agent, k)}
+
+    await audit.record(
+        db,
+        action=AuditAction.UPDATE,
+        resource_type="agent",
+        resource_id=agent.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"updated agent '{agent.name}'",
+        changes=audit.diff(before, after),
+        ip_address=request.client.host if request.client else None,
+    )
+    await db.commit()
+
+    detail = AgentDetail.model_validate(agent)
+    if hardware_warnings:
+        logger.warning(
+            "agent model does not fit hardware",
+            extra={"agent_id": str(agent.id), "warnings": hardware_warnings},
+        )
+    return detail
+
+
+@router.delete("/{agent_id}", status_code=status.HTTP_204_NO_CONTENT)
+async def delete_agent(agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession) -> None:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+    agent.soft_delete()
+    await audit.record(
+        db,
+        action=AuditAction.DELETE,
+        resource_type="agent",
+        resource_id=agent.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"archived agent '{agent.name}'",
+    )
+
+
+@router.post("/{agent_id}/clone", response_model=AgentDetail, status_code=status.HTTP_201_CREATED)
+async def clone_agent(
+    agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> AgentDetail:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    source = await _load_agent(db, principal.tenant_id, agent_id)
+
+    clone = Agent(
+        tenant_id=principal.tenant_id,
+        name=f"{source.name} (Kopie)",
+        description=source.description,
+        template=source.template,
+        status=AgentStatus.DRAFT,
+        direction=source.direction,
+        default_language=source.default_language,
+        supported_languages=list(source.supported_languages),
+        language_priority=list(source.language_priority),
+        language_switch_enabled=source.language_switch_enabled,
+        albanian_variant=source.albanian_variant,
+        address_form=source.address_form,
+        llm_model_key=source.llm_model_key,
+        stt_model_key=source.stt_model_key,
+        tts_model_key=source.tts_model_key,
+        embedding_model_key=source.embedding_model_key,
+        voice_id=source.voice_id,
+        fallback_provider_order=list(source.fallback_provider_order),
+        system_prompt=source.system_prompt,
+        company_facts=source.company_facts,
+        greeting=source.greeting,
+        ending=source.ending,
+        temperature=source.temperature,
+        max_tokens=source.max_tokens,
+        speaking_speed=source.speaking_speed,
+        response_style=source.response_style,
+        sentiment_behavior=source.sentiment_behavior,
+        interruption_sensitivity=source.interruption_sensitivity,
+        backchannels_enabled=source.backchannels_enabled,
+        adaptive_verbosity=source.adaptive_verbosity,
+        max_call_seconds=source.max_call_seconds,
+        silence_timeout_seconds=source.silence_timeout_seconds,
+        max_retries=source.max_retries,
+        disclosure_required=source.disclosure_required,
+        disclosure_text=source.disclosure_text,
+        recording_notice_text=source.recording_notice_text,
+        recording_mode=source.recording_mode,
+        transfer_rules=dict(source.transfer_rules),
+        voicemail_rules=dict(source.voicemail_rules),
+        business_hours=dict(source.business_hours),
+        timezone=source.timezone,
+        post_call_workflow=dict(source.post_call_workflow),
+        summary_template=source.summary_template,
+        custom_vocabulary=list(source.custom_vocabulary),
+        pronunciation_lexicon=dict(source.pronunciation_lexicon),
+    )
+    db.add(clone)
+    await db.flush()
+
+    bindings = (
+        (await db.execute(select(AgentToolBinding).where(AgentToolBinding.agent_id == source.id)))
+        .scalars()
+        .all()
+    )
+    for binding in bindings:
+        db.add(
+            AgentToolBinding(
+                agent_id=clone.id,
+                tenant_id=principal.tenant_id,
+                tool_name=binding.tool_name,
+                enabled=binding.enabled,
+                config=dict(binding.config),
+                requires_confirmation=binding.requires_confirmation,
+            )
+        )
+
+    await audit.record(
+        db,
+        action=AuditAction.CREATE,
+        resource_type="agent",
+        resource_id=clone.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"cloned agent '{source.name}' to '{clone.name}'",
+    )
+    await db.commit()
+    return AgentDetail.model_validate(clone)
+
+
+# --------------------------------------------------------------------------------------
+# Prompt versioning
+# --------------------------------------------------------------------------------------
+
+
+@router.get("/{agent_id}/versions", response_model=list[AgentVersionPublic])
+async def list_versions(
+    agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> list[AgentVersionPublic]:
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    await _load_agent(db, principal.tenant_id, agent_id)
+    rows = (
+        (
+            await db.execute(
+                select(AgentVersion)
+                .where(AgentVersion.agent_id == agent_id)
+                .order_by(AgentVersion.version_number.desc())
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [AgentVersionPublic.model_validate(row) for row in rows]
+
+
+@router.post("/{agent_id}/publish", response_model=AgentVersionPublic)
+async def publish_agent(
+    agent_id: uuid.UUID,
+    payload: PublishRequest,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> AgentVersionPublic:
+    """Snapshot the current configuration and mark it live (spec §17)."""
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+
+    # Licence gate: a non-commercial model must never reach a published agent.
+    for key in (agent.llm_model_key, agent.stt_model_key, agent.tts_model_key):
+        if key:
+            assert_commercial_ok(key, commercial_mode=principal.tenant_id is not None)
+            if is_rejected(key):
+                raise Forbidden(f"model '{key}' is blocked by the licence denylist")
+
+    if not agent.system_prompt.strip():
+        raise Conflict("cannot publish an agent with an empty system prompt")
+
+    next_number = (
+        await db.execute(
+            select(func.coalesce(func.max(AgentVersion.version_number), 0)).where(
+                AgentVersion.agent_id == agent_id
+            )
+        )
+    ).scalar_one() + 1
+
+    snapshot = {
+        field: _json_safe(getattr(agent, field))
+        for field in AgentDetail.model_fields
+        if hasattr(agent, field)
+    }
+
+    version = AgentVersion(
+        agent_id=agent.id,
+        tenant_id=principal.tenant_id,
+        version_number=next_number,
+        label=payload.label or f"v{next_number}",
+        changelog=payload.changelog,
+        config=snapshot,
+        prompt_hash=_prompt_hash(agent),
+        is_published=True,
+        published_at=utcnow(),
+        created_by_id=principal.user_id,
+    )
+    db.add(version)
+    await db.flush()
+
+    agent.current_version_id = version.id
+    agent.status = AgentStatus.PUBLISHED
+    agent.published_at = utcnow()
+
+    await audit.record(
+        db,
+        action=AuditAction.PUBLISH,
+        resource_type="agent",
+        resource_id=agent.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"published agent '{agent.name}' as v{next_number}",
+        changes={"version": next_number, "prompt_hash": version.prompt_hash},
+    )
+    await db.commit()
+    return AgentVersionPublic.model_validate(version)
+
+
+@router.post("/{agent_id}/rollback", response_model=AgentDetail)
+async def rollback_agent(
+    agent_id: uuid.UUID,
+    payload: RollbackRequest,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> AgentDetail:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+
+    version = (
+        await db.execute(
+            select(AgentVersion).where(
+                AgentVersion.id == payload.version_id, AgentVersion.agent_id == agent_id
+            )
+        )
+    ).scalar_one_or_none()
+    if version is None:
+        raise NotFound("agent version not found")
+
+    for field, value in (version.config or {}).items():
+        if field in AgentDetail.model_fields and hasattr(agent, field):
+            setattr(agent, field, value)
+    agent.status = AgentStatus.DRAFT
+
+    await audit.record(
+        db,
+        action=AuditAction.ROLLBACK,
+        resource_type="agent",
+        resource_id=agent.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"rolled agent '{agent.name}' back to v{version.version_number}",
+    )
+    await db.commit()
+    return AgentDetail.model_validate(agent)
+
+
+@router.get("/{agent_id}/prompt-preview")
+async def prompt_preview(
+    agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> dict[str, str]:
+    """Show the exact system prompt that will be sent — Prompt Lab (spec §22)."""
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+
+    inputs = PromptInputs(
+        agent_name=agent.name,
+        company_facts=agent.company_facts,
+        custom_system_prompt=agent.system_prompt,
+        default_language=agent.default_language,
+        supported_languages=list(agent.supported_languages),
+        address_form=agent.address_form,
+        albanian_variant=agent.albanian_variant,
+        response_style=agent.response_style,
+        max_tokens=agent.max_tokens,
+        disclosure_required=agent.disclosure_required,
+        disclosure_text=agent.disclosure_text,
+        recording_notice_text=agent.recording_notice_text,
+        is_recording=agent.recording_mode != "off",
+        custom_vocabulary=list(agent.custom_vocabulary),
+        timezone=agent.timezone,
+    )
+    prompt = build_system_prompt(inputs)
+    return {
+        "system_prompt": prompt,
+        "prompt_hash": _prompt_hash(agent),
+        "estimated_tokens": str(len(prompt) // 4),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# Test console (spec §68) — text mode
+# --------------------------------------------------------------------------------------
+
+
+@router.post("/{agent_id}/test", response_model=TestMessageResponse)
+async def test_agent(
+    agent_id: uuid.UUID,
+    payload: TestMessageRequest,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> TestMessageResponse:
+    """Text-mode conversation against the real agent configuration.
+
+    This is the honest path to exercising the agent on a machine with no audio: it uses the same
+    prompt, the same tools, the same provider router and the same state machine as a real call.
+    If the LLM provider is a simulated one, the response says so.
+    """
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+
+    agent = await _load_agent(db, principal.tenant_id, agent_id)
+
+    bindings = (
+        (
+            await db.execute(
+                select(AgentToolBinding).where(
+                    AgentToolBinding.agent_id == agent_id, AgentToolBinding.enabled.is_(True)
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    from app.services.tool_catalogue import get_tool_registry
+
+    registry = get_tool_registry()
+
+    config = AgentSessionConfig(
+        agent_id=str(agent.id),
+        agent_name=agent.name,
+        tenant_id=str(principal.tenant_id),
+        system_prompt=agent.system_prompt,
+        company_facts=agent.company_facts,
+        greeting=agent.greeting,
+        ending=agent.ending,
+        default_language=agent.default_language,
+        supported_languages=list(agent.supported_languages),
+        address_form=agent.address_form,
+        albanian_variant=agent.albanian_variant,
+        response_style=agent.response_style,
+        temperature=agent.temperature,
+        max_tokens=agent.max_tokens,
+        max_call_seconds=agent.max_call_seconds,
+        silence_timeout_seconds=agent.silence_timeout_seconds,
+        disclosure_required=agent.disclosure_required,
+        disclosure_text=agent.disclosure_text,
+        recording_notice_text=agent.recording_notice_text,
+        is_recording=agent.recording_mode != "off",
+        custom_vocabulary=list(agent.custom_vocabulary),
+        pronunciation_lexicon=dict(agent.pronunciation_lexicon),
+        timezone=agent.timezone,
+        enabled_tools=[b.tool_name for b in bindings],
+        permissions=frozenset({f"tool:{b.tool_name}" for b in bindings}) | principal.permissions,
+    )
+
+    built = await build_router_for_tenant(db, principal.tenant_id)
+
+    session_id = payload.session_id or str(uuid.uuid4())
+    session = _console_sessions.get(session_id)
+    if session is None:
+        session = AgentSession(
+            config,
+            router=built.router,
+            tools=registry,
+            retriever=InMemoryRetriever([]),
+            commercial_mode=principal.tenant_id is not None,
+            # Without this every tool that needs to read or write outside itself takes its
+            # degraded path — which is how an opt-out request came to be acknowledged without
+            # being recorded. See app/services/tool_services.py.
+            tool_services=build_tool_services(
+                db, principal.tenant_id, actor_user_id=principal.user_id
+            ),
+        )
+        session.start()
+        if len(_console_sessions) >= _MAX_CONSOLE_SESSIONS:
+            _console_sessions.pop(next(iter(_console_sessions)))
+        _console_sessions[session_id] = session
+
+    result = await session.respond(payload.message, language=payload.language)
+
+    return TestMessageResponse(
+        session_id=session_id,
+        reply=result.reply,
+        language=result.language,
+        tool_calls=[
+            {
+                "name": execution.name,
+                "arguments": execution.arguments,
+                "ok": execution.ok,
+                "error": execution.error,
+                "duration_ms": execution.duration_ms,
+            }
+            for execution in result.tool_executions
+        ],
+        retrieved=result.retrieved,
+        latency={k: round(v, 2) for k, v in result.latency.items()},
+        provider=result.provider,
+        model=result.model,
+        simulated=result.simulated,
+        blocked_reason=result.blocked_reason,
+    )
+
+
+@router.delete("/test/sessions/{session_id}", response_model=Message)
+async def reset_console_session(session_id: str, principal: TenantPrincipal) -> Message:
+    _console_sessions.pop(session_id, None)
+    return Message(message="session cleared")
+
+
+# --------------------------------------------------------------------------------------
+# Hardware-aware model guidance for the agent editor
+# --------------------------------------------------------------------------------------
+
+
+@router.get("/{agent_id}/model-recommendations")
+async def model_recommendations(
+    agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> dict[str, object]:
+    """Tell the editor which models actually fit this machine (spec §4, ADR-008)."""
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    await _load_agent(db, principal.tenant_id, agent_id)
+
+    hardware = detect_hardware()
+    candidates = {
+        "llm": ["qwen3", "mistral-small-3", "phi-4", "tinyllama-1.1b"],
+        "stt": ["whisper", "faster-whisper", "sherpa-onnx"],
+        "tts": ["chatterbox", "piper1-gpl", "sherpa-onnx"],
+        "embedding": ["bge-m3", "multilingual-e5"],
+    }
+    fits: dict[str, list[dict[str, object]]] = {}
+    for kind, keys in candidates.items():
+        fits[kind] = []
+        for key in keys:
+            fit = check_model_fit(model_key=key, report=hardware)
+            fits[kind].append({"model_key": key, "fits": fit.fits, "reason": fit.reason})
+
+    return {
+        "profile": hardware.profile.value,
+        "summary": f"{hardware.cpu_name}, {hardware.ram_total_gb:.1f} GB RAM, "
+        f"{hardware.recommended_concurrent_calls} concurrent call(s)",
+        "warnings": hardware.warnings,
+        "recommendations": fits,
+    }
