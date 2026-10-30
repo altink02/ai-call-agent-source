@@ -34,9 +34,9 @@ built and tested. Read §3 before touching them.
 
 | What | Where |
 |---|---|
-| **Public portfolio repo** (case study, screenshots, demo page) | https://github.com/ulasmango-cmd/ai-call-agent |
-| **Live demo page** (GitHub Pages) | https://ulasmango-cmd.github.io/ai-call-agent/ |
-| **Private source repo** (this codebase) | https://github.com/ulasmango-cmd/ai-call-agent-source |
+| **Public portfolio repo** (case study, screenshots, demo page) | https://github.com/altink02/ai-call-agent |
+| **Live demo page** (GitHub Pages) | https://altink02.github.io/ai-call-agent/ |
+| **Private source repo** (this codebase) | https://github.com/altink02/ai-call-agent-source |
 
 The public repo is a **case study only** — it holds no source code. It is the counterpart of the
 private one, following the same split used for this account's other projects (a public
