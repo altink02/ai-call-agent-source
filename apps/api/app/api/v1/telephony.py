@@ -488,7 +488,7 @@ async def create_number(
 
     row = PhoneNumber(
         tenant_id=principal.tenant_id,
-        **payload.model_dump(exclude={"number"}),
+        **payload.model_dump(exclude={"number", "country_code"}),
         number=normalized.e164,
         country_code=payload.country_code or normalized.region,
     )

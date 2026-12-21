@@ -390,7 +390,7 @@ lic = audit_report(settings.commercial_mode)
 
 print(json.dumps({
     'profile': hw.profile.value if hasattr(hw.profile, 'value') else str(hw.profile),
-    'hardware': summary_line(hw),
+    'hardware': summary_line(),
     'tools_total': reg['total'],
     'tools_implemented': reg['implemented'],
     'tools_declared_only': reg['declared'],

@@ -2,7 +2,8 @@
 
 import { useActionState, useState } from "react";
 
-import { EMPTY_VOICE_STATE, type VoiceTalkState, voiceTalkAction } from "@/app/actions/voice";
+import { voiceTalkAction } from "@/app/actions/voice";
+import { EMPTY_VOICE_STATE, type VoiceTalkState } from "@/lib/voice-state";
 import { Field, FormError, SubmitButton, inputClass } from "@/components/form-controls";
 import { Pill } from "@/components/ui";
 import { type Locale, translator } from "@/lib/dictionaries";

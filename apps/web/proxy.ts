@@ -25,6 +25,7 @@ import { NextResponse, type NextRequest } from "next/server";
 const ACCESS_COOKIE = "aca_at";
 const REFRESH_COOKIE = "aca_rt";
 const EXPIRES_COOKIE = "aca_exp";
+const TENANT_COOKIE = "aca_tenant";
 
 /** Matches `REFRESH_SKEW_SECONDS` in `lib/session.ts`. */
 const REFRESH_SKEW_SECONDS = 60;
@@ -64,8 +65,11 @@ export async function proxy(request: NextRequest) {
 
   if (!refreshToken) {
     // Expired with nothing to refresh from: send the operator to sign in rather than letting the
-    // page render a 401 that looks like an application fault.
-    return NextResponse.redirect(loginUrl(request));
+    // page render a 401 that looks like an application fault. Clear the dead cookies too — leaving
+    // them in place is what turned a stale session into a redirect loop.
+    const response = NextResponse.redirect(loginUrl(request));
+    clearAuthCookies(response);
+    return response;
   }
 
   const refreshed = await tryRefresh(refreshToken);
@@ -182,7 +186,7 @@ function applySession(
 }
 
 function clearAuthCookies(response: NextResponse): void {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, EXPIRES_COOKIE]) {
+  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, EXPIRES_COOKIE, TENANT_COOKIE]) {
     response.cookies.delete(name);
   }
 }

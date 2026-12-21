@@ -542,7 +542,22 @@ async def rollback_agent(
     if version is None:
         raise NotFound("agent version not found")
 
+    # The snapshot is JSON, so UUID and timestamp columns come back as strings. Restoring those
+    # onto the ORM object raises on flush ('str' object has no attribute 'hex'). Identity and
+    # lifecycle fields are owned by the server, never by a version snapshot.
+    system_fields = {
+        "id",
+        "tenant_id",
+        "status",
+        "current_version_id",
+        "published_at",
+        "last_tested_at",
+        "created_at",
+        "updated_at",
+    }
     for field, value in (version.config or {}).items():
+        if field in system_fields:
+            continue
         if field in AgentDetail.model_fields and hasattr(agent, field):
             setattr(agent, field, value)
     agent.status = AgentStatus.DRAFT

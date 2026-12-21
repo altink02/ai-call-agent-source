@@ -11,37 +11,13 @@
 
 import { apiPost } from "@/lib/api";
 import { getActionContext } from "@/lib/context";
+import {
+  EMPTY_VOICE_STATE,
+  type VoiceEngineState,
+  type VoiceTalkState,
+} from "@/lib/voice-state";
 
-export interface VoiceEngineState {
-  engine: string;
-  version: string | null;
-  voice: string | null;
-  licence: string;
-  quality: string;
-  available: boolean;
-  reason: string | null;
-}
-
-export interface VoiceTalkState {
-  error: string | null;
-  reply: string | null;
-  language: string | null;
-  simulated: boolean;
-  sessionId: string | null;
-  audioB64: string | null;
-  voice: VoiceEngineState | null;
-}
-
-/** Initial state for `useActionState` — exported so components need no local copy. */
-export const EMPTY_VOICE_STATE: VoiceTalkState = {
-  error: null,
-  reply: null,
-  language: null,
-  simulated: false,
-  sessionId: null,
-  audioB64: null,
-  voice: null,
-};
+export type { VoiceEngineState, VoiceTalkState } from "@/lib/voice-state";
 
 interface VoiceTalkResponse {
   session_id: string;

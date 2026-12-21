@@ -8,6 +8,7 @@ voice test is never a pass).
 
 from __future__ import annotations
 
+import sys
 from pathlib import Path
 
 import pytest
@@ -38,8 +39,16 @@ def fake_espeak(tmp_path: Path, monkeypatch: pytest.MonkeyPatch) -> Path:
     script = tmp_path / "espeak-ng"
     script.write_text(FAKE_ESPEAK)
     script.chmod(0o755)
-    monkeypatch.setattr(voice, "find_espeak", lambda: str(script))
-    return script
+    target = script
+    if sys.platform == "win32":
+        # Windows cannot execute a shebang script directly (WinError 193), so a tiny .cmd
+        # launcher hands the same fake to the interpreter. The production subprocess path is
+        # still what runs.
+        launcher = tmp_path / "espeak-ng.cmd"
+        launcher.write_text(f'@"{sys.executable}" "{script}" %*\r\n')
+        target = launcher
+    monkeypatch.setattr(voice, "find_espeak", lambda: str(target))
+    return target
 
 
 def test_voice_talk_replies_and_speaks(

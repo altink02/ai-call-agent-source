@@ -5,7 +5,7 @@ import { Card, CardBody, CardHeader, ErrorPanel, Pill } from "@/components/ui";
 import { anonymous, apiBaseUrl, apiGet } from "@/lib/api";
 import { getTranslator } from "@/lib/i18n";
 import { getSession } from "@/lib/session";
-import type { SetupStatusResponse } from "@/lib/types";
+import type { MeResponse, SetupStatusResponse } from "@/lib/types";
 
 /**
  * Sign-in and first-run setup.
@@ -18,13 +18,24 @@ export default async function LoginPage(props: PageProps<"/login">) {
   const params = await props.searchParams;
   const { locale, t } = await getTranslator();
 
-  // Already signed in? Nothing to do here.
+  // Already signed in? Only redirect when the API still accepts the token. A cookie that merely
+  // exists is not a session: a stale cookie (for example from an older database) would otherwise
+  // bounce between `/` (API says 401 -> redirect to /login) and `/login` (cookie exists -> redirect
+  // to /) forever — the ERR_TOO_MANY_REDIRECTS loop.
   const session = await getSession();
-  if (session) redirect("/");
+  const sessionValid = session
+    ? (
+        await apiGet<MeResponse>("/auth/me", {
+          accessToken: session.accessToken,
+          tenantId: session.tenantId,
+        })
+      ).ok
+    : false;
+  if (sessionValid) redirect("/");
 
   const nextParam = params.next;
   const next = typeof nextParam === "string" && nextParam.startsWith("/") ? nextParam : "/";
-  const expired = params.reason === "expired";
+  const expired = params.reason === "expired" || (session !== null && !sessionValid);
 
   const status = await apiGet<SetupStatusResponse>("/auth/setup-status", anonymous);
 

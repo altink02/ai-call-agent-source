@@ -170,6 +170,20 @@ async def list_live_calls(principal: TenantPrincipal, db: DbSession) -> list[Liv
     return result
 
 
+@router.get("/webrtc-status")
+async def webrtc_status(principal: TenantPrincipal) -> dict:
+    """Whether the browser test console can actually connect."""
+    status = await webrtc.probe_transport()
+    return {
+        "livekit_configured": status.livekit_configured,
+        "livekit_reachable": status.livekit_reachable,
+        "livekit_detail": status.livekit_detail,
+        "sip_configured": status.sip_configured,
+        "can_connect": status.can_do_webrtc,
+        "degraded_reasons": status.reasons,
+    }
+
+
 @router.get("/{call_id}", response_model=CallDetail)
 async def get_call(call_id: uuid.UUID, principal: TenantPrincipal, db: DbSession) -> CallDetail:
     if not principal.can("call:read"):
@@ -791,20 +805,6 @@ async def webrtc_token(
         simulated=bundle.simulated,
         detail=bundle.detail,
     )
-
-
-@router.get("/webrtc-status")
-async def webrtc_status(principal: TenantPrincipal) -> dict:
-    """Whether the browser test console can actually connect."""
-    status = await webrtc.probe_transport()
-    return {
-        "livekit_configured": status.livekit_configured,
-        "livekit_reachable": status.livekit_reachable,
-        "livekit_detail": status.livekit_detail,
-        "sip_configured": status.sip_configured,
-        "can_connect": status.can_do_webrtc,
-        "degraded_reasons": status.reasons,
-    }
 
 
 # --------------------------------------------------------------------------------------
