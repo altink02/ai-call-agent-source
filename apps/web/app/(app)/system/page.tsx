@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import {
   Card,
   CardBody,
@@ -61,7 +63,18 @@ export default async function SystemPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("system.title")} subtitle={t("system.subtitle")} />
+      <PageHeader
+        title={t("system.title")}
+        subtitle={t("system.subtitle")}
+        action={
+          <Link
+            href="/system/evidence"
+            className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink-secondary hover:bg-surface-overlay"
+          >
+            {t("evidence.open")}
+          </Link>
+        }
+      />
 
       <Card>
         <CardHeader

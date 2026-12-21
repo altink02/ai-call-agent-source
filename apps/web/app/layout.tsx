@@ -1,12 +1,17 @@
 import type { Metadata, Viewport } from "next";
-import { Geist, Geist_Mono } from "next/font/google";
+// Self-hosted via the `geist` package (next/font/local) rather than next/font/google:
+// fetching from fonts.googleapis.com at build time made `next build` depend on reaching
+// Google's CDN — it failed outright behind a proxy or offline, for a font we could ship
+// in the repo's own dependency tree instead. Same typeface, same CSS variables.
+import { GeistMono } from "geist/font/mono";
+import { GeistSans } from "geist/font/sans";
 
 import { resolveLocale } from "@/lib/i18n";
 
 import "./globals.css";
 
-const geistSans = Geist({ variable: "--font-geist-sans", subsets: ["latin"] });
-const geistMono = Geist_Mono({ variable: "--font-geist-mono", subsets: ["latin"] });
+const geistSans = GeistSans;
+const geistMono = GeistMono;
 
 export const metadata: Metadata = {
   title: "AI Call Agent",

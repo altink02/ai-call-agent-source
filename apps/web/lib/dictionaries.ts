@@ -42,6 +42,7 @@ const en = {
   "nav.providers": "Providers",
   "nav.tools": "Tools",
   "nav.system": "System",
+  "nav.menu": "Menu",
   "nav.section.operate": "Operate",
   "nav.section.configure": "Configure",
   "nav.section.administer": "Administer",
@@ -323,6 +324,18 @@ const en = {
   "honesty.noVoice":
     "No voice calls have been placed. Text-mode behaviour is measured; voice latency is not.",
 
+  "evidence.title": "Verification evidence",
+  "evidence.subtitle": "Module verification matrix — what was tested, how, and what is blocked.",
+  "evidence.open": "Open evidence view",
+  "evidence.back": "Back to system",
+  "evidence.generated": "Matrix snapshot",
+  "evidence.rows": "Matrix entries",
+  "evidence.module": "Module",
+  "evidence.command": "Command",
+  "evidence.evidence": "Evidence",
+  "evidence.gap": "Gap / blocker",
+  "evidence.commit": "Commit",
+
   "footer.builtFor": "Self-hosted. No paid AI API is used unless an administrator configures one.",
 } as const;
 
@@ -341,6 +354,7 @@ const de: Dictionary = {
   "nav.providers": "Anbieter",
   "nav.tools": "Werkzeuge",
   "nav.system": "System",
+  "nav.menu": "Menü",
   "nav.section.operate": "Betrieb",
   "nav.section.configure": "Konfiguration",
   "nav.section.administer": "Verwaltung",
@@ -623,6 +637,19 @@ const de: Dictionary = {
   "honesty.noVoice":
     "Es wurden keine Sprachanrufe geführt. Textverhalten ist gemessen, Sprachlatenz nicht.",
 
+  "evidence.title": "Verifikationsnachweis",
+  "evidence.subtitle":
+    "Modul-Verifikationsmatrix — was getestet wurde, wie, und was blockiert ist.",
+  "evidence.open": "Nachweisansicht öffnen",
+  "evidence.back": "Zurück zu System",
+  "evidence.generated": "Matrix-Snapshot",
+  "evidence.rows": "Matrix-Einträge",
+  "evidence.module": "Modul",
+  "evidence.command": "Befehl",
+  "evidence.evidence": "Nachweis",
+  "evidence.gap": "Lücke / Blocker",
+  "evidence.commit": "Commit",
+
   "footer.builtFor":
     "Selbst gehostet. Es wird keine kostenpflichtige KI-API genutzt, sofern kein Administrator eine konfiguriert.",
 };
@@ -639,6 +666,7 @@ const sq: Dictionary = {
   "nav.providers": "Ofruesit",
   "nav.tools": "Veglat",
   "nav.system": "Sistemi",
+  "nav.menu": "Meny",
   "nav.section.operate": "Operimi",
   "nav.section.configure": "Konfigurimi",
   "nav.section.administer": "Administrimi",
@@ -920,6 +948,19 @@ const sq: Dictionary = {
     "Komponent i simuluar. Rezultatet janë reale, por prodhohen nga një zëvendësues i skriptuar, jo nga një model i trajnuar.",
   "honesty.noVoice":
     "Nuk janë kryer telefonata zanore. Sjellja në modalitetin tekst është matur; vonesa zanore jo.",
+
+  "evidence.title": "Dëshmi verifikimi",
+  "evidence.subtitle":
+    "Matrica e verifikimit të moduleve — çfarë u testua, si, dhe çfarë është bllokuar.",
+  "evidence.open": "Hap pamjen e dëshmive",
+  "evidence.back": "Kthehu te sistemi",
+  "evidence.generated": "Momentmatës i matricës",
+  "evidence.rows": "Zërat e matricës",
+  "evidence.module": "Moduli",
+  "evidence.command": "Komanda",
+  "evidence.evidence": "Dëshmia",
+  "evidence.gap": "Boshllëk / bllokim",
+  "evidence.commit": "Commit",
 
   "footer.builtFor":
     "Vetë-hostuar. Nuk përdoret asnjë API e paguar e AI-së, përveç nëse një administrator konfiguron një të tillë.",

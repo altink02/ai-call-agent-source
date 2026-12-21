@@ -141,6 +141,11 @@ export interface HardwareResponse {
   degraded_reasons: string[];
 }
 
+export interface ChannelReadiness {
+  ready: boolean;
+  detail: string;
+}
+
 export interface CapabilitiesResponse {
   profile: string;
   degraded: boolean;
@@ -151,6 +156,7 @@ export interface CapabilitiesResponse {
   livekit_enabled: boolean;
   sip_enabled: boolean;
   local_models_installed: string[];
+  channels: Record<string, ChannelReadiness>;
 }
 
 export interface DashboardSummary {

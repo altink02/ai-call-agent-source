@@ -55,6 +55,24 @@ export function AppShell({ ctx, children }: { ctx: AppContext; children: ReactNo
     },
   ];
 
+  /** The nav itself, shared by the desktop sidebar and the mobile drawer. */
+  const navGroups = (
+    <>
+      {groups.map((group) => (
+        <div key={group.heading}>
+          <p className="px-3 pb-1.5 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
+            {group.heading}
+          </p>
+          <div className="space-y-0.5">
+            {group.items.map((item) => (
+              <NavLink key={item.href} href={item.href} label={item.label} />
+            ))}
+          </div>
+        </div>
+      ))}
+    </>
+  );
+
   return (
     <div className="flex min-h-screen">
       <aside className="hidden w-60 shrink-0 flex-col border-r border-line-subtle bg-surface-raised lg:flex">
@@ -67,19 +85,8 @@ export function AppShell({ ctx, children }: { ctx: AppContext; children: ReactNo
           </Link>
         </div>
 
-        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4">
-          {groups.map((group) => (
-            <div key={group.heading}>
-              <p className="px-3 pb-1.5 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
-                {group.heading}
-              </p>
-              <div className="space-y-0.5">
-                {group.items.map((item) => (
-                  <NavLink key={item.href} href={item.href} label={item.label} />
-                ))}
-              </div>
-            </div>
-          ))}
+        <nav className="flex-1 space-y-5 overflow-y-auto px-3 py-4" aria-label={t("nav.menu")}>
+          {navGroups}
         </nav>
 
         <div className="border-t border-line-subtle px-4 py-3">
@@ -93,6 +100,35 @@ export function AppShell({ ctx, children }: { ctx: AppContext; children: ReactNo
       <div className="flex min-w-0 flex-1 flex-col">
         <header className="flex flex-wrap items-center justify-between gap-3 border-b border-line-subtle bg-surface-raised px-4 py-3 lg:px-6">
           <div className="flex min-w-0 items-center gap-3">
+            {/*
+              Mobile navigation. The sidebar is `hidden lg:flex`, so below `lg` this drawer is
+              the ONLY way to reach any page — without it the dashboard is a dead end on a
+              phone. It is a native `<details>` element rather than a client component: the
+              shell stays a Server Component, the toggle works with JavaScript disabled, and
+              the browser handles Escape/blur semantics for free.
+            */}
+            <details className="group relative lg:hidden">
+              <summary
+                className="flex cursor-pointer list-none items-center gap-2 rounded-md border border-line-strong bg-surface-overlay px-2.5 py-1.5 text-xs font-medium text-ink-secondary transition-colors hover:bg-surface-hover hover:text-ink-primary [&::-webkit-details-marker]:hidden"
+                aria-label={t("nav.menu")}
+              >
+                <svg
+                  aria-hidden="true"
+                  viewBox="0 0 16 16"
+                  className="h-3.5 w-3.5"
+                  fill="currentColor"
+                >
+                  <path d="M2 4h12v1.6H2V4zm0 3.2h12v1.6H2V7.2zm0 3.2h12V12H2v-1.6z" />
+                </svg>
+                {t("nav.menu")}
+              </summary>
+              <div className="absolute left-0 top-full z-50 mt-2 w-60 rounded-lg border border-line-subtle bg-surface-raised p-3 shadow-lg">
+                <nav className="space-y-5" aria-label={t("nav.menu")}>
+                  {navGroups}
+                </nav>
+              </div>
+            </details>
+
             <Link href="/" className="text-sm font-semibold text-ink-primary lg:hidden">
               {t("app.name")}
             </Link>
