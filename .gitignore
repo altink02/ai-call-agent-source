@@ -50,7 +50,10 @@ data/recordings/*
 data/uploads/*
 !data/recordings/.gitkeep
 !data/uploads/.gitkeep
-models/
+# Root-level model weights only. This rule was previously `models/` (no leading slash), which
+# also swallowed `apps/api/app/models/` — the ORM package — and is why that directory never
+# made it into git. Keep it anchored to the repository root.
+/models/
 *.gguf
 *.onnx
 *.bin
