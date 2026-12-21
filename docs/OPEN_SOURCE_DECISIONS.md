@@ -143,3 +143,37 @@ recorded here as a decision change.
   (`kokoro-shqip`, `cosyvoice3-albanian-llm`) stay **BLOCKED until their
   repositories are found and audited** — absence of a repo is never PASS.
 * Model weights are never committed to the repository (gitignore `/models/`).
+
+## 4. Local TTS — espeak-ng 1.52.0 (Phase B voice slice)
+
+**Decision: ADOPTED as the Phase B text-to-speech engine, invoked only as an
+unmodified out-of-process CLI.**
+
+| Item | Value |
+|---|---|
+| Project | [espeak-ng/espeak-ng](https://github.com/espeak-ng/espeak-ng) |
+| Version | **1.52.0** (release tag; source via codeload — release *assets* are unreachable from this environment) |
+| Licence | **GPL-3.0-or-later** |
+| Invocation | `subprocess.run([binary, "-v", voice, "-w", tmp, "--stdin"], …)` — fixed argv, no shell, stdin text |
+| Voices verified | `de`, `sq` (Albanian), `en-us` against `espeak-ng --voices` for the installed build |
+| Build | CMake (bundled `CMakeLists.txt`; the release tarball ships autotools sources **without** a generated `configure`, and autoconf is unavailable here). `-DUSE_AUDIO=NONE`, install prefix `~/.local`. |
+
+**Why out-of-process matters (licence rationale).** GPL code linked *into* the
+product would make the combined work a derivative work — the same class of risk
+that put `piper1-gpl` and `kokoro-shqip` on the denylist. A separate OS
+process, running an unmodified upstream binary, is the established pattern for
+shipping GPL services alongside permissive code (the same reasoning by which
+GPL Asterisk/Kamailio can front a permissive application). The product
+repository contains **no espeak source or binary**; the integration is a
+subprocess contract with aRIFF/WAVE output gate, and the UI labels the engine
+`GPL-3.0-or-later (out-of-process CLI, unmodified)`.
+
+**Rejected alternative.** `espeakng_loader` (PyPI, ctypes wrapper exposing the
+GPL library for in-process loading) — in-process linkage is exactly the
+derivative-work trap above.
+
+**Honesty labels.** espeak-ng formant speech is **robotic by design**: quality
+`experimental` in the API response, and the UI says so next to every play
+button. Higher-quality voices need model weights; Hugging Face and GitHub
+release-asset hosts are unreachable from this environment (B-11), so no
+quality upgrade is claimed.

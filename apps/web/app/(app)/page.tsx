@@ -1,3 +1,4 @@
+import { VoiceTest } from "@/components/voice-test";
 import {
   Card,
   CardBody,
@@ -12,28 +13,41 @@ import {
 import { load, requireSession } from "@/lib/context";
 import { EMPTY, formatCents, formatDuration, formatInteger, formatMs, formatNumber, formatPercent } from "@/lib/format";
 import type {
+  AgentPublic,
   CapabilitiesResponse,
   DashboardSummary,
   HardwareResponse,
   HealthResponse,
+  Page,
 } from "@/lib/types";
 
 /**
  * Overview: the page an operator opens first.
  *
- * Four endpoints are fetched in parallel. Each one is allowed to fail independently — if the
- * hardware probe fails the health panel still renders, because they answer different questions and
- * coupling them would turn one failure into a blank page.
+ * Five endpoints are fetched in parallel. Each one is allowed to fail
+ * independently — if the hardware probe fails the health panel still renders,
+ * because they answer different questions and coupling them would turn one
+ * failure into a blank page.
  */
 export default async function OverviewPage() {
   const { api, t, locale } = await requireSession();
 
-  const [summary, health, hardware, capabilities] = await Promise.all([
+  const [summary, health, hardware, capabilities, agents] = await Promise.all([
     load<DashboardSummary>("/system/dashboard", api),
     load<HealthResponse>("/system/health", api),
     load<HardwareResponse>("/system/hardware", api),
     load<CapabilitiesResponse>("/system/capabilities", api),
+    load<Page<AgentPublic>>("/agents", api, { limit: 100 }),
   ]);
+
+  // Published agents first — the voice test should offer the ones that work.
+  const voiceAgents = agents.ok
+    ? [...agents.data.items]
+        .sort((a, b) =>
+          a.status === b.status ? 0 : a.status === "published" ? -1 : 1,
+        )
+        .map((agent) => ({ id: agent.id, name: agent.name }))
+    : [];
 
   return (
     <div className="space-y-6">
@@ -140,6 +154,22 @@ export default async function OverviewPage() {
               hint={`${formatInteger(summary.data.failures, locale)} ${t("label.no").toLowerCase()} · ${formatInteger(summary.data.transfers, locale)} transfers`}
             />
           </Grid>
+
+          {/*
+            The voice test — the shortest path from "can my agent talk?" to
+            hearing an actual reply. It uses the real console endpoint plus
+            local TTS; both honesty states (scripted stand-in, missing engine)
+            are rendered by the component itself.
+          */}
+          <Card>
+            <CardHeader
+              title={t("voiceTest.title")}
+              subtitle={t("voiceTest.subtitle")}
+            />
+            <CardBody>
+              <VoiceTest locale={locale} agents={voiceAgents} />
+            </CardBody>
+          </Card>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>

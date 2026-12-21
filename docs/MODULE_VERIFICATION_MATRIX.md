@@ -58,18 +58,22 @@ command above unless another is named.
 | 30b | Runtime selection (§3) — live media prototype | Real ringing/answer/media over WhatsApp | **BLOCKED** | — | — | B-01, B-02 |
 | 31 | Voice worker implementation | Pipeline code present (not scaffold) | **SKIPPED** | guard: `find apps/voice-worker -name '*.py' -size 0` → **6 of 6 empty** | `benchmarks/run_benchmark.py` size>0 guard ("scaffold only"); `README.md` line "SCAFFOLD ONLY" | Phase B; hardware B-03 |
 | 32 | GPU / SIP / load suites | `-m gpu`, `-m sip`, `-m load` suites | **SKIPPED** | verify runs `-m not voice and not sip and not gpu and not load` | Marker definitions in `pyproject.toml`; `tests/sip/` empty | B-06; load tests Phase D |
+| 33 | Voice test — type a message, hear the reply (Phase B slice) | Real console reply + local TTS audio; per-language voice; honest simulated/engine states | **PASS** | `pytest tests/integration/test_voice.py` → 0 · 3/3; live HTTP matrix en/de/sq → valid RIFF/WAVE (201–245 KB each); full suite → 0 · 162 | `apps/api/app/api/v1/voice.py` (`POST /voice/talk`); `tests/integration/test_voice.py` (fake engine, missing-engine honesty, real-CLI skip); `docs/OPEN_SOURCE_DECISIONS.md` §4 | Scripted stand-in labels itself; robotic quality declared experimental; quality-voice weights blocked (B-11) |
+| 34 | Contacts — create from the UI | Create affordance in the page, server-side validation, API error shown verbatim | **PASS** | `npm run build` → 0; `npx vitest run` → 0 · 5/5; suite → 0 (API POST /contacts covered) | `components/contact-form.tsx`; `app/actions/contacts.ts`; contacts page renders form (opens by default when list empty) | — |
+| 35 | Campaigns module — create, start, pause, cancel with confirmation | UI controls + durable API + worker dispatch | **PASS** (UI + worker); **NOT_RUN** (HTTP-level control tests) | `npm run build` → 0 (routes incl. `/campaigns`); suite → 0 (`test_worker.py` campaign_tick 3) | `app/(app)/campaigns/page.tsx`; `components/campaign-{form,actions}.tsx`; `app/actions/campaigns.ts` | HTTP-level start/pause/cancel assertions → next test addition (no blocker); real dispatch stays behind transport gate (B-01/B-02) |
+| 36 | Six-group navigation (owner decision) | Overview · Agents · Conversations · Contacts · Campaigns · Settings; no dead links | **PASS** | `npx vitest run` → 0 · 5/5 (sidebar↔drawer parity pins the six hrefs) | `components/app-shell.tsx`; `app-shell.test.tsx` `EXPECTED_HREFS`; new `/settings` landing page; sub-pages one level down (knowledge under Agents, providers/tools/system under Settings) | Full keyboard/contrast audit still B-08 |
 
 ## Summary
 
 | Status | Count (rows) |
 |---|---|
-| PASS | 11 |
+| PASS | 15 |
 | FAIL | 0 |
 | BLOCKED | 6 |
 | NOT_RUN | 13 |
 | SKIPPED | 2 |
 | DISABLED | 1 |
-| **Total** | **33** |
+| **Total** | **37** |
 
 No row is PASS without an executed command and evidence path. No FAIL remains
 open (preexisting failures and their repairs: `docs/AVENCALL_BASELINE.md` §1).

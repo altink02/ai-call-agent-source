@@ -1,0 +1,56 @@
+"""Voice test schemas: type a message, hear the agent answer.
+
+The response deliberately separates three honesty questions that a combined
+"it talked" flag would blur: what the *agent* said (reply), whether the reply
+came from a real model or the scripted stand-in (simulated), and whether the
+*audio* was actually produced by a local TTS engine (voice.available).
+"""
+
+from __future__ import annotations
+
+import uuid
+
+from pydantic import BaseModel, Field
+
+
+class VoiceTalkRequest(BaseModel):
+    """One turn of the text-to-speech test console."""
+
+    message: str = Field(min_length=1, max_length=4000)
+    #: Pick the tenant's agent when omitted (first published, else first created).
+    agent_id: uuid.UUID | None = None
+    language: str | None = None
+    #: Continue an existing console session; omit to start a new one.
+    session_id: str | None = None
+
+
+class VoiceEngineInfo(BaseModel):
+    """What produced (or failed to produce) the audio — never invented."""
+
+    engine: str = "espeak-ng"
+    version: str | None = None
+    #: The espeak voice code actually used, e.g. ``de``, ``sq``, ``en-us``.
+    voice: str | None = None
+    #: GPL-3.0-or-later, invoked as an unmodified out-of-process CLI — see
+    #: docs/OPEN_SOURCE_DECISIONS.md for why that aggregation is acceptable
+    #: here (same posture as the audit's out-of-process GPL softswitch note).
+    licence: str = "GPL-3.0-or-later (out-of-process CLI, unmodified)"
+    #: Robotic formant synthesis: honest quality label, never "natural".
+    quality: str = "experimental"
+    available: bool = False
+    #: Populated only when available is False (binary missing, synth failed...).
+    reason: str | None = None
+
+
+class VoiceTalkResponse(BaseModel):
+    session_id: str
+    reply: str
+    language: str
+    simulated: bool = False
+    latency: dict = Field(default_factory=dict)
+    provider: str | None = None
+    model: str | None = None
+    #: Base64 WAV of the reply, or None when synthesis was unavailable.
+    audio_b64: str | None = None
+    audio_mime: str = "audio/wav"
+    voice: VoiceEngineInfo

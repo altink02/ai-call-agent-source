@@ -206,8 +206,8 @@ const en = {
   "form.search": "Search",
   "form.filter": "Filter",
 
-  "calls.title": "Calls",
-  "calls.subtitle": "Call history, transcripts and measured latency.",
+  "calls.title": "Conversations",
+  "calls.subtitle": "Conversation history, transcripts and measured latency.",
   "calls.from": "From",
   "calls.to": "To",
   "calls.started": "Started",
@@ -335,6 +335,74 @@ const en = {
   "evidence.evidence": "Evidence",
   "evidence.gap": "Gap / blocker",
   "evidence.commit": "Commit",
+
+  "nav.conversations": "Conversations",
+  "nav.campaigns": "Campaigns",
+  "nav.settings": "Settings",
+
+  "contacts.new": "New contact",
+  "contacts.formTitle": "Add a contact",
+  "contacts.form.first": "First name",
+  "contacts.form.last": "Last name",
+  "contacts.form.phone": "Phone number",
+  "contacts.form.phoneHint": "International format, e.g. +49 170 1234567.",
+  "contacts.form.language": "Language",
+  "contacts.form.company": "Company",
+  "contacts.form.submit": "Create contact",
+  "contacts.created": "Contact created.",
+
+  "campaigns.title": "Campaigns",
+  "campaigns.subtitle": "Durable outbound campaigns with consent checks, calling windows and retries.",
+  "campaigns.empty": "No campaigns yet",
+  "campaigns.emptyHint": "Create a campaign, add contacts, then start it — new campaigns begin paused.",
+  "campaigns.new": "New campaign",
+  "campaigns.formTitle": "Create a campaign",
+  "campaigns.name": "Name",
+  "campaigns.agent": "Agent",
+  "campaigns.status": "Status",
+  "campaigns.progress": "Progress",
+  "campaigns.total": "Selected",
+  "campaigns.completed": "Completed",
+  "campaigns.failed": "Failed",
+  "campaigns.window": "Calling window",
+  "campaigns.actions": "Actions",
+  "campaigns.start": "Start",
+  "campaigns.pause": "Pause",
+  "campaigns.cancel": "Cancel",
+  "campaigns.create": "Create campaign",
+  "campaigns.created": "Campaign created — review it, then start.",
+  "campaigns.confirmStart":
+    "Start this campaign? The worker will begin dispatching attempts within the calling window. Consent and DNC rules stay enforced.",
+  "campaigns.confirmPause": "Pause this campaign? Queued contacts stop being attempted.",
+  "campaigns.confirmCancel":
+    "Cancel this campaign? Queued contacts are cancelled; this cannot be undone.",
+  "campaigns.noAgents": "Create an agent first — a campaign needs one.",
+
+  "voiceTest.title": "Talk to your agent",
+  "voiceTest.subtitle":
+    "Type a message, get the agent's reply, and hear it spoken aloud by the local voice engine.",
+  "voiceTest.message": "Your message",
+  "voiceTest.placeholder": "Type what you would say on a call…",
+  "voiceTest.send": "Send & listen",
+  "voiceTest.thinking": "Thinking…",
+  "voiceTest.reply": "Agent reply",
+  "voiceTest.simulated": "Scripted stand-in",
+  "voiceTest.engine": "Voice engine",
+  "voiceTest.unavailable": "Voice unavailable",
+  "voiceTest.note":
+    "Replies run through the real agent console; a scripted stand-in always labels itself. Audio is local espeak-ng (robotic by design) — quality voices need model downloads this machine cannot reach.",
+  "voiceTest.noAgents": "Create an agent first — the test console needs one.",
+
+  "settings.title": "Settings",
+  "settings.subtitle": "System state, providers and tools for this organisation.",
+  "settings.system": "System",
+  "settings.systemHint": "Hardware, organisation, members, audit log and verification evidence.",
+  "settings.providers": "Providers",
+  "settings.providersHint": "LLM, speech and embedding providers. External AI stays off by default.",
+  "settings.tools": "Tools",
+  "settings.toolsHint": "Tool registry: what agents are allowed to call.",
+  "settings.knowledge": "Knowledge",
+  "settings.knowledgeHint": "Sources and retrieval used to ground agent answers.",
 
   "footer.builtFor": "Self-hosted. No paid AI API is used unless an administrator configures one.",
 } as const;
@@ -519,8 +587,8 @@ const de: Dictionary = {
   "form.search": "Suchen",
   "form.filter": "Filtern",
 
-  "calls.title": "Anrufe",
-  "calls.subtitle": "Anrufverlauf, Transkripte und gemessene Latenz.",
+  "calls.title": "Konversationen",
+  "calls.subtitle": "Konversationsverlauf, Transkripte und gemessene Latenz.",
   "calls.from": "Von",
   "calls.to": "An",
   "calls.started": "Begonnen",
@@ -649,6 +717,80 @@ const de: Dictionary = {
   "evidence.evidence": "Nachweis",
   "evidence.gap": "Lücke / Blocker",
   "evidence.commit": "Commit",
+
+  "nav.conversations": "Konversationen",
+  "nav.campaigns": "Kampagnen",
+  "nav.settings": "Einstellungen",
+
+  "contacts.new": "Neuer Kontakt",
+  "contacts.formTitle": "Kontakt anlegen",
+  "contacts.form.first": "Vorname",
+  "contacts.form.last": "Nachname",
+  "contacts.form.phone": "Telefonnummer",
+  "contacts.form.phoneHint": "International, z. B. +49 170 1234567.",
+  "contacts.form.language": "Sprache",
+  "contacts.form.company": "Unternehmen",
+  "contacts.form.submit": "Kontakt erstellen",
+  "contacts.created": "Kontakt erstellt.",
+
+  "campaigns.title": "Kampagnen",
+  "campaigns.subtitle":
+    "Dauerhafte Outbound-Kampagnen mit Einwilligungsprüfung, Anruffenstern und Wiederholungen.",
+  "campaigns.empty": "Noch keine Kampagnen",
+  "campaigns.emptyHint":
+    "Kampagne anlegen, Kontakte hinzufügen, dann starten — neue Kampagnen starten pausiert.",
+  "campaigns.new": "Neue Kampagne",
+  "campaigns.formTitle": "Kampagne anlegen",
+  "campaigns.name": "Name",
+  "campaigns.agent": "Agent",
+  "campaigns.status": "Status",
+  "campaigns.progress": "Fortschritt",
+  "campaigns.total": "Ausgewählt",
+  "campaigns.completed": "Abgeschlossen",
+  "campaigns.failed": "Fehlgeschlagen",
+  "campaigns.window": "Anruffenster",
+  "campaigns.actions": "Aktionen",
+  "campaigns.start": "Starten",
+  "campaigns.pause": "Pausieren",
+  "campaigns.cancel": "Abbrechen",
+  "campaigns.create": "Kampagne erstellen",
+  "campaigns.created": "Kampagne erstellt — prüfen, dann starten.",
+  "campaigns.confirmStart":
+    "Diese Kampagne starten? Der Worker beginnt im Anruffenster mit den Versuchen. Einwilligung und DNC-Regeln bleiben erzwungen.",
+  "campaigns.confirmPause":
+    "Diese Kampagne pausieren? Wartende Kontakte werden nicht mehr angerufen.",
+  "campaigns.confirmCancel":
+    "Diese Kampagne abbrechen? Wartende Kontakte werden storniert — nicht widerrufbar.",
+  "campaigns.noAgents": "Zuerst einen Agenten anlegen — eine Kampagne braucht einen.",
+
+  "voiceTest.title": "Mit deinem Agenten sprechen",
+  "voiceTest.subtitle":
+    "Nachricht eingeben, Antwort erhalten und sie von der lokalen Sprachengine vorlesen lassen.",
+  "voiceTest.message": "Deine Nachricht",
+  "voiceTest.placeholder": "Schreiben Sie, was Sie im Gespräch sagen würden …",
+  "voiceTest.send": "Senden & anhören",
+  "voiceTest.thinking": "Denke …",
+  "voiceTest.reply": "Agentenantwort",
+  "voiceTest.simulated": "Skript-Ersatz",
+  "voiceTest.engine": "Sprachengine",
+  "voiceTest.unavailable": "Sprache nicht verfügbar",
+  "voiceTest.note":
+    "Antworten laufen über die echte Agenten-Konsole; ein Skript-Ersatz kennzeichnet sich immer. Audio ist lokales espeak-ng (bewusst robotrig) — Qualitätsstimmen erfordern Modell-Downloads, die diese Maschine nicht erreicht.",
+  "voiceTest.noAgents": "Zuerst einen Agenten anlegen — die Konsole braucht einen.",
+
+  "settings.title": "Einstellungen",
+  "settings.subtitle": "Systemstatus, Provider und Tools dieser Organisation.",
+  "settings.system": "System",
+  "settings.systemHint":
+    "Hardware, Organisation, Mitglieder, Audit-Log und Verifikationsnachweise.",
+  "settings.providers": "Provider",
+  "settings.providersHint":
+    "LLM-, Sprach- und Embedding-Provider. Externe KI bleibt standardmäßig aus.",
+  "settings.tools": "Tools",
+  "settings.toolsHint": "Tool-Registry: was Agenten aufrufen dürfen.",
+  "settings.knowledge": "Wissen",
+  "settings.knowledgeHint":
+    "Quellen und Retrieval für fundierte Agentenantworten.",
 
   "footer.builtFor":
     "Selbst gehostet. Es wird keine kostenpflichtige KI-API genutzt, sofern kein Administrator eine konfiguriert.",
@@ -831,8 +973,8 @@ const sq: Dictionary = {
   "form.search": "Kërko",
   "form.filter": "Filtro",
 
-  "calls.title": "Telefonatat",
-  "calls.subtitle": "Historiku i telefonatave, transkriptet dhe vonesa e matur.",
+  "calls.title": "Bisedat",
+  "calls.subtitle": "Historiku i bisedave, transkriptet dhe vonesa e matur.",
   "calls.from": "Nga",
   "calls.to": "Tek",
   "calls.started": "Filloi",
@@ -961,6 +1103,80 @@ const sq: Dictionary = {
   "evidence.evidence": "Dëshmia",
   "evidence.gap": "Boshllëk / bllokim",
   "evidence.commit": "Commit",
+
+  "nav.conversations": "Bisedat",
+  "nav.campaigns": "Fushatat",
+  "nav.settings": "Cilësimet",
+
+  "contacts.new": "Kontakt i ri",
+  "contacts.formTitle": "Shto një kontakt",
+  "contacts.form.first": "Emri",
+  "contacts.form.last": "Mbiemri",
+  "contacts.form.phone": "Numri i telefonit",
+  "contacts.form.phoneHint": "Format ndërkombëtar, p.sh. +49 170 1234567.",
+  "contacts.form.language": "Gjuha",
+  "contacts.form.company": "Kompania",
+  "contacts.form.submit": "Krijo kontaktin",
+  "contacts.created": "Kontakti u krijua.",
+
+  "campaigns.title": "Fushatat",
+  "campaigns.subtitle":
+    "Fushata dalëse të qëndrueshme me kontroll pëlqimi, dritare telefonimi dhe riprojtime.",
+  "campaigns.empty": "Ende pa fushata",
+  "campaigns.emptyHint":
+    "Krijo një fushatë, shto kontakte, pastaj starto — të reja nisin të pauzuara.",
+  "campaigns.new": "Fushatë e re",
+  "campaigns.formTitle": "Krijo një fushatë",
+  "campaigns.name": "Emri",
+  "campaigns.agent": "Agjenti",
+  "campaigns.status": "Statusi",
+  "campaigns.progress": "Progresi",
+  "campaigns.total": "Të zgjedhur",
+  "campaigns.completed": "Përfunduar",
+  "campaigns.failed": "Dështuar",
+  "campaigns.window": "Dritarja e telefonimit",
+  "campaigns.actions": "Veprimet",
+  "campaigns.start": "Starto",
+  "campaigns.pause": "Pauzo",
+  "campaigns.cancel": "Anulo",
+  "campaigns.create": "Krijo fushatën",
+  "campaigns.created": "Fushata u krijua — shqyrtoje, pastaj starto.",
+  "campaigns.confirmStart":
+    "Ta nisësh këtë fushatë? Punonjësi do të dërgojë përpjekjet brenda dritares së telefonimit. Pëlqimi dhe rregullat DNC mbeten të zbatuara.",
+  "campaigns.confirmPause":
+    "Ta pauzosh këtë fushatë? Kontaktet në pritje nuk telefonohen më.",
+  "campaigns.confirmCancel":
+    "Ta anulosh këtë fushatë? Kontaktet në pritje anulohen — nuk kthehet mbrapsht.",
+  "campaigns.noAgents": "Krijo më parë një agjent — fushata ka nevojë për të.",
+
+  "voiceTest.title": "Flit me agjentin tënd",
+  "voiceTest.subtitle":
+    "Shkruaj një mesazh, merr përgjigjen dhe dëgjoje të lexuar nga motori lokal i zërit.",
+  "voiceTest.message": "Mesazhi yt",
+  "voiceTest.placeholder": "Shkruaj çfarë do të thoje në një telefonatë…",
+  "voiceTest.send": "Dërgo & dëgjo",
+  "voiceTest.thinking": "Duke menduar…",
+  "voiceTest.reply": "Përgjigja e agjentit",
+  "voiceTest.simulated": "Zëvendësues skripti",
+  "voiceTest.engine": "Motori i zërit",
+  "voiceTest.unavailable": "Zëri i padisponueshëm",
+  "voiceTest.note":
+    "Përgjigjet kalojnë përmes konsolës reale të agjentit; një zëvendësues skripti gjithmonë vetëdeklarohet. Audio është espeak-ng lokale (robotike me qëllim) — zëra me cilësi kërkojnë shkarkime modelesh që kjo makinë nuk arrin.",
+  "voiceTest.noAgents": "Krijo më parë një agjent — konsola ka nevojë për të.",
+
+  "settings.title": "Cilësimet",
+  "settings.subtitle": "Shteti i sistemit, ofruesit dhe mjetet e kësaj organizate.",
+  "settings.system": "Sistemi",
+  "settings.systemHint":
+    "Hardware, organizata, anëtarët, regjistri i auditimit dhe dëshmitë e verifikimit.",
+  "settings.providers": "Ofruesit",
+  "settings.providersHint":
+    "Ofrues LLM, zëri dhe embedding. IA e jashtme mbetet e fikur si parazgjedhje.",
+  "settings.tools": "Mjetet",
+  "settings.toolsHint": "Regjistri i mjeteve: çfarë lejohet të thërrasë agjenti.",
+  "settings.knowledge": "Njohuria",
+  "settings.knowledgeHint":
+    "Burimet dhe kthimi që bazojnë përgjigjet e agjentit.",
 
   "footer.builtFor":
     "Vetë-hostuar. Nuk përdoret asnjë API e paguar e AI-së, përveç nëse një administrator konfiguron një të tillë.",

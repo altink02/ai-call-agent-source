@@ -31,6 +31,7 @@ export default async function AgentsPage() {
                 {formatInteger(agents.data.total, locale)} {t("label.total").toLowerCase()}
               </Pill>
             ) : null}
+            <LinkButton href="/knowledge">{t("nav.knowledge")}</LinkButton>
             <LinkButton href="/agents/new">+ {t("agents.new")}</LinkButton>
           </div>
         }

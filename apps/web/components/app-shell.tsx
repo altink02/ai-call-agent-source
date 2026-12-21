@@ -31,45 +31,33 @@ interface NavItem {
 export function AppShell({ ctx, children }: { ctx: AppContext; children: ReactNode }) {
   const { t, me, meError, locale } = ctx;
 
-  const groups: { heading: string; items: NavItem[] }[] = [
-    {
-      heading: t("nav.section.operate"),
-      items: [
-        { href: "/", label: t("nav.overview") },
-        { href: "/calls", label: t("nav.calls") },
-        { href: "/contacts", label: t("nav.contacts") },
-      ],
-    },
-    {
-      heading: t("nav.section.configure"),
-      items: [
-        { href: "/agents", label: t("nav.agents") },
-        { href: "/knowledge", label: t("nav.knowledge") },
-        { href: "/providers", label: t("nav.providers") },
-        { href: "/tools", label: t("nav.tools") },
-      ],
-    },
-    {
-      heading: t("nav.section.administer"),
-      items: [{ href: "/system", label: t("nav.system") }],
-    },
+  /**
+   * Exactly the six owner-decided navigation groups, in order:
+   * Overview | Agents | Conversations | Contacts | Campaigns | Settings.
+   *
+   * Sub-pages live one level down and are linked from their group's landing
+   * page (knowledge under Agents; providers/tools/system under Settings) so the
+   * sidebar never offers a dead link. This flat six is pinned by the tests.
+   */
+  const items: NavItem[] = [
+    { href: "/", label: t("nav.overview") },
+    { href: "/agents", label: t("nav.agents") },
+    { href: "/calls", label: t("nav.conversations") },
+    { href: "/contacts", label: t("nav.contacts") },
+    { href: "/campaigns", label: t("nav.campaigns") },
+    { href: "/settings", label: t("nav.settings") },
   ];
 
   /** The nav itself, shared by the desktop sidebar and the mobile drawer. */
   const navGroups = (
     <>
-      {groups.map((group) => (
-        <div key={group.heading}>
-          <p className="px-3 pb-1.5 text-[10px] font-semibold tracking-wider text-ink-muted uppercase">
-            {group.heading}
-          </p>
-          <div className="space-y-0.5">
-            {group.items.map((item) => (
-              <NavLink key={item.href} href={item.href} label={item.label} />
-            ))}
-          </div>
+      <div>
+        <div className="space-y-0.5">
+          {items.map((item) => (
+            <NavLink key={item.href} href={item.href} label={item.label} />
+          ))}
         </div>
-      ))}
+      </div>
     </>
   );
 

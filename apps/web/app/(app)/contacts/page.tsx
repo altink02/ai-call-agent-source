@@ -1,3 +1,4 @@
+import { ContactForm } from "@/components/contact-form";
 import {
   Card,
   CardBody,
@@ -41,6 +42,8 @@ export default async function ContactsPage() {
           ) : undefined
         }
       />
+
+      <ContactForm locale={locale} initiallyOpen={contacts.ok && contacts.data.total === 0} />
 
       {!contacts.ok ? (
         <ErrorPanel

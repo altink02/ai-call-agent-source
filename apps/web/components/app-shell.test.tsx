@@ -64,15 +64,18 @@ function makeCtx(): AppContext {
   } as unknown as AppContext;
 }
 
+/**
+ * The six owner-decided navigation groups, in order. Sub-pages (knowledge,
+ * providers, tools, system) are intentionally NOT here — they moved one level
+ * down and are linked from their group's landing page.
+ */
 const EXPECTED_HREFS = [
   "/",
+  "/agents",
   "/calls",
   "/contacts",
-  "/agents",
-  "/knowledge",
-  "/providers",
-  "/tools",
-  "/system",
+  "/campaigns",
+  "/settings",
 ];
 
 describe("AppShell navigation", () => {
