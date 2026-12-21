@@ -522,7 +522,7 @@ async def start_outbound_call(
             raise NotFound("phone number not found")
         from_number = number_row.number
 
-    call = await call_service.create_outbound_call(
+    call = await call_service.reserve_outbound_call(
         db,
         tenant=principal.tenant,
         agent=agent,
@@ -535,6 +535,35 @@ async def start_outbound_call(
         language=payload.language,
         variables=payload.variables,
     )
+    if call is None:
+        # The ceiling check inside the reservation is authoritative: the compliance engine's
+        # earlier count was a snapshot, and between it and here another placement may have
+        # taken the last slot. Refuse honestly rather than overshoot.
+        detail = (
+            f"the tenant is already at its concurrent-call ceiling "
+            f"({principal.tenant.max_concurrent_calls} active)"
+        )
+        await audit.record(
+            db,
+            action=AuditAction.UPDATE,
+            resource_type="call",
+            resource_id=None,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=f"outbound call refused: {detail}",
+            changes={"to_number": evaluation.e164, "blocked_reason": "concurrency_limit"},
+            success=False,
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        return OutboundCallResponse(
+            accepted=False,
+            state="at_capacity",
+            detail=detail,
+            blocked_reason="concurrency_limit",
+            compliance=evaluation.context,
+            simulated=False,
+        )
 
     await audit.record(
         db,

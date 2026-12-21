@@ -48,9 +48,11 @@ from app.schemas.provider import (
     VoicePublic,
 )
 from app.services import audit
+from app.services.feature_flags import is_enabled as flag_enabled
 from app.services.provider_manager import (
     build_router_for_tenant,
     default_router,
+    is_external_ai,
     license_summary,
 )
 
@@ -184,6 +186,20 @@ async def create_provider(
     if meta.get("needs_api_key") and not payload.api_key:
         raise Conflict(f"provider type '{payload.provider_type}' requires an api_key")
 
+    # External AI is OFF by default and enforced here, not just in the UI: the flag is the
+    # owner's spend gate, so the write path itself must refuse while it is off.
+    row_is_local = payload.is_local or bool(meta.get("local", False))
+    external_ai_allowed = await flag_enabled(
+        db, "external_ai", tenant_id=principal.tenant_id, default=False
+    )
+    if not external_ai_allowed and is_external_ai(
+        payload.provider_type, is_local=row_is_local
+    ):
+        raise Forbidden(
+            "external AI is disabled: the 'external_ai' feature flag is off for this "
+            "organisation. Local and scripted providers remain available."
+        )
+
     credential_id = None
     if payload.api_key:
         # Named `new_credential`, not `credential`: the response below re-reads the credential from
@@ -217,7 +233,7 @@ async def create_provider(
         timeout_s=payload.timeout_s,
         max_concurrency=payload.max_concurrency,
         max_cost_cents_per_day=payload.max_cost_cents_per_day,
-        is_local=payload.is_local or bool(meta.get("local", False)),
+        is_local=row_is_local,
         model_path=payload.model_path,
         extra=payload.extra,
     )
@@ -368,6 +384,23 @@ async def test_provider(
         raise Forbidden("missing permission provider:read")
 
     row = await _load_provider(db, principal.tenant_id, provider_id)
+
+    # Testing an external provider is a real call to a real API — with the flag off it must
+    # not happen, or the spend gate would leak through the health-check button.
+    external_ai_allowed = await flag_enabled(
+        db, "external_ai", tenant_id=principal.tenant_id, default=False
+    )
+    if not external_ai_allowed and is_external_ai(
+        row.provider_type, is_local=row.is_local
+    ):
+        return ProviderTestResult(
+            ok=False,
+            provider=row.display_name,
+            detail=(
+                "external AI is disabled (feature flag 'external_ai' is off); "
+                "the provider was not called"
+            ),
+        )
 
     from app.core.crypto import decrypt_secret
 

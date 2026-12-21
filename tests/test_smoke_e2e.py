@@ -701,3 +701,35 @@ def test_an_existing_user_can_be_invited_to_a_second_organisation(client, admin_
     )
     assert me.status_code == 200
     assert me.json()["user"]["email"] == shared_email
+
+
+def test_capabilities_report_readiness_per_channel(client, admin_session):
+    """Each channel answers for itself: text is ready even when every voice transport is off.
+
+    Readiness used to be one global verdict driven by LiveKit and SIP, which made the text
+    console, knowledge search, campaigns and evaluations look unavailable whenever audio
+    transport was missing. The per-channel view is what lets the UI disable exactly the
+    channel that cannot work — and nothing else.
+    """
+    response = client.get("/api/v1/system/capabilities", headers=admin_session)
+    assert response.status_code == 200
+    body = response.json()
+
+    channels = body["channels"]
+    assert channels, "capabilities must expose per-channel readiness"
+
+    # The text channel never depends on LiveKit or SIP.
+    assert channels["text"]["ready"] is True
+
+    # Voice channels report their own state with an actionable reason.
+    assert channels["browser_voice"]["ready"] is False
+    assert "LiveKit" in channels["browser_voice"]["detail"]
+    assert channels["pstn_voice"]["ready"] is False
+    assert "SIP" in channels["pstn_voice"]["detail"]
+
+    # WhatsApp is honest about not being connected yet — never claimed as ready.
+    assert channels["whatsapp"]["ready"] is False
+    assert channels["whatsapp"]["detail"]
+
+    # The global verdict stays honest too: this machine has no voice transport.
+    assert body["degraded"] is True

@@ -141,8 +141,12 @@ def test_provider_credentials_are_encrypted_at_rest(client, admin_session, tmp_r
         headers=admin_session,
         json={
             "kind": "llm",
-            # deepseek carries a default base_url, so it needs only the credential.
-            "provider_type": "deepseek",
+            # Local provider type: external AI is rejected with 403 while the
+            # 'external_ai' feature flag is off (the owner-mandated default), and
+            # this test is about credential encryption, which is type-agnostic.
+            # llamacpp carries a default base_url, so it needs only the credential
+            # — the same minimal shape the deepseek payload used before the gate.
+            "provider_type": "llamacpp",
             "display_name": f"Canary {uuid.uuid4().hex[:6]}",
             "api_key": marker,
             "enabled": False,

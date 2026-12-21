@@ -48,6 +48,43 @@ KIND_MAP: dict[ProviderKindEnum, ProviderKind] = {
 }
 
 
+#: Kinds whose inference can run off-host — the surface the external-AI gate covers.
+#: Storage, messaging, telephony, VAD and turn detection are infrastructure, not AI
+#: inference, and are never gated by the ``external_ai`` flag.
+AI_INFERENCE_KINDS: frozenset[ProviderKind] = frozenset(
+    {
+        ProviderKind.LLM,
+        ProviderKind.STT,
+        ProviderKind.TTS,
+        ProviderKind.EMBEDDING,
+        ProviderKind.RERANKER,
+    }
+)
+
+
+def is_external_ai(provider_type: str, *, is_local: bool) -> bool:
+    """True when a provider configuration would send AI inference off this host.
+
+    Two ways in, both deliberate:
+
+    * the type is one of the curated paid APIs (``external: True`` in the SDK catalogue —
+      OpenAI, DeepSeek, Mistral), which is external regardless of what the row claims; or
+    * the kind is AI inference and the operator declared the endpoint ``is_local=False``
+      (an OpenAI-compatible URL that is not running on this machine).
+
+    Local models, scripted stand-ins, hashing embeddings, VAD heuristics and every
+    non-AI kind answer False — the flag must not block the zero-configuration path.
+    """
+    meta = PROVIDER_TYPES.get(canonical_type(provider_type))
+    if meta is None:
+        return False
+    if meta.get("kind") not in AI_INFERENCE_KINDS:
+        return False
+    if meta.get("external"):
+        return True
+    return not is_local
+
+
 @dataclass(slots=True)
 class BuiltRouter:
     router: ProviderRouter
@@ -118,6 +155,15 @@ async def build_router_for_tenant(
     routes: dict[ProviderKind, list[str]] = {}
     failures: list[str] = []
 
+    # The external-AI gate is enforced here as well as at the write path: rows may exist
+    # from before the flag was turned off (or seeded by a fixture), and none of them may
+    # route a single token to a paid API while the flag is off.
+    from app.services.feature_flags import is_enabled as flag_enabled
+
+    external_ai_allowed = await flag_enabled(
+        db, "external_ai", tenant_id=tenant_id, default=False
+    )
+
     if tenant_id is not None:
         rows = (
             (
@@ -152,6 +198,15 @@ async def build_router_for_tenant(
         meta = PROVIDER_TYPES.get(provider_type)
         if meta is None:
             failures.append(f"{row.display_name}: unknown provider type '{row.provider_type}'")
+            continue
+
+        if not external_ai_allowed and is_external_ai(
+            provider_type, is_local=row.is_local
+        ):
+            failures.append(
+                f"{row.display_name}: external AI is disabled (feature flag "
+                "'external_ai' is off); provider not registered"
+            )
             continue
 
         api_key: str | None = None

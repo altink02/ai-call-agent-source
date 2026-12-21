@@ -377,3 +377,327 @@ async def test_stale_call_reaper_closes_abandoned_calls(db_session, tenant_id):
     # Without this the ACTIVE call would count against the tenant's concurrency ceiling and change
     # what other tests observe from the outbound endpoint.
     await _cleanup_calls(db_session, [stale.id, recent.id])
+
+
+# --------------------------------------------------------------------------------------
+# campaign.tick / callback.dispatch / knowledge.reindex
+# --------------------------------------------------------------------------------------
+#
+# These three job types used to be registered as handle_noop — declared, visible, and doing
+# nothing. The tests below pin the behaviour that replaced the no-op: deferral without a
+# transport (nothing is dialled, nothing burns an attempt, the reason is visible on the
+# row), reconciliation of finished calls back into campaign/callback state, and a reindex
+# that either refreshes, honestly skips, or advances its next due time instead of hot-
+# looping the queue.
+
+
+def _open_window_campaign_kwargs() -> dict:
+    """Campaign settings that never gate on weekday/time, so tests are day-independent."""
+    return {
+        "allowed_weekdays": [0, 1, 2, 3, 4, 5, 6],
+        "calling_window": [],
+        "require_consent": False,
+        "max_concurrency": 2,
+        "max_retries": 1,
+        "retry_spacing_minutes": 60,
+    }
+
+
+async def _published_agent(db_session, tenant: str):
+    from app.models.agent import Agent, AgentDirection, AgentStatus
+
+    agent = Agent(
+        tenant_id=uuid.UUID(tenant),
+        name=f"worker-test-{uuid.uuid4().hex[:8]}",
+        status=AgentStatus.PUBLISHED,
+        direction=AgentDirection.BOTH,
+    )
+    db_session.add(agent)
+    await db_session.flush()
+    return agent
+
+
+async def test_campaign_tick_defers_queued_rows_without_transport(db_session, tenant_id):
+    """No transport ⇒ nothing is dialled, no attempt is consumed, the reason is on the row."""
+    from app.models.campaign import Campaign, CampaignContact, CampaignStatus, ContactState
+    from app.worker import handle_campaign_tick
+
+    agent = await _published_agent(db_session, tenant_id)
+    campaign = Campaign(
+        tenant_id=uuid.UUID(tenant_id),
+        agent_id=agent.id,
+        name=f"tick-{uuid.uuid4().hex[:8]}",
+        status=CampaignStatus.RUNNING,
+        **_open_window_campaign_kwargs(),
+    )
+    db_session.add(campaign)
+    await db_session.flush()
+
+    row = CampaignContact(
+        tenant_id=uuid.UUID(tenant_id),
+        campaign_id=campaign.id,
+        phone="+493055501001",
+        state=ContactState.QUEUED,
+        next_attempt_at=utcnow() - timedelta(seconds=30),
+    )
+    db_session.add(row)
+    await db_session.commit()
+
+    job = await _make_job(db_session, job_type="campaign.tick")
+    result = await handle_campaign_tick(db_session, job)
+
+    await db_session.refresh(row)
+    assert result["dispatched"] == 0, "no call may be placed without a transport"
+    assert row.state == ContactState.QUEUED, "a deferred row must stay queued"
+    assert (row.attempts or 0) == 0, "deferral must not consume an attempt"
+    assert row.skip_reason and "SIP is not configured" in row.skip_reason
+    assert row.next_attempt_at is not None and row.next_attempt_at > utcnow()
+
+    # Cleanup: contacts cascade with the campaign. Flush between deletes — there is no
+    # relationship() between Campaign and Agent, so the unit-of-work cannot order them,
+    # and campaigns.agent_id is RESTRICT (agent must go last).
+    await db_session.delete(campaign)
+    await db_session.flush()
+    await db_session.delete(agent)
+    await db_session.commit()
+
+
+async def test_campaign_tick_finalises_a_finished_successful_call(db_session, tenant_id):
+    from app.models.call import Call, CallDirection, CallOutcomeEnum, CallState
+    from app.models.campaign import Campaign, CampaignContact, CampaignStatus, ContactState
+    from app.worker import handle_campaign_tick
+
+    agent = await _published_agent(db_session, tenant_id)
+    campaign = Campaign(
+        tenant_id=uuid.UUID(tenant_id),
+        agent_id=agent.id,
+        name=f"fin-{uuid.uuid4().hex[:8]}",
+        status=CampaignStatus.RUNNING,
+        **_open_window_campaign_kwargs(),
+    )
+    db_session.add(campaign)
+    await db_session.flush()
+
+    now = utcnow()
+    call = Call(
+        tenant_id=uuid.UUID(tenant_id),
+        agent_id=agent.id,
+        campaign_id=campaign.id,
+        direction=CallDirection.OUTBOUND,
+        state=CallState.COMPLETED,
+        outcome=CallOutcomeEnum.SUCCESS,
+        started_at=now - timedelta(minutes=2),
+        ended_at=now - timedelta(minutes=1),
+        to_number="+493055501002",
+    )
+    db_session.add(call)
+    await db_session.flush()
+
+    row = CampaignContact(
+        tenant_id=uuid.UUID(tenant_id),
+        campaign_id=campaign.id,
+        phone="+493055501002",
+        state=ContactState.ATTEMPTING,
+        call_id=call.id,
+        attempts=1,
+    )
+    db_session.add(row)
+    await db_session.commit()
+
+    job = await _make_job(db_session, job_type="campaign.tick")
+    result = await handle_campaign_tick(db_session, job)
+
+    await db_session.refresh(row)
+    await db_session.refresh(campaign)
+    assert row.state == ContactState.COMPLETED, "a successful call must complete its contact"
+    assert campaign.completed_contacts >= 1
+    assert result["finalized"] >= 1
+
+    await db_session.delete(campaign)
+    await db_session.flush()
+    await db_session.delete(call)
+    await db_session.flush()
+    await db_session.delete(agent)
+    await db_session.commit()
+
+
+async def test_campaign_tick_requeues_a_failed_attempt_within_the_retry_limit(
+    db_session, tenant_id
+):
+    from app.models.call import Call, CallDirection, CallState
+    from app.models.campaign import Campaign, CampaignContact, CampaignStatus, ContactState
+    from app.worker import handle_campaign_tick
+
+    agent = await _published_agent(db_session, tenant_id)
+    campaign = Campaign(
+        tenant_id=uuid.UUID(tenant_id),
+        agent_id=agent.id,
+        name=f"retry-{uuid.uuid4().hex[:8]}",
+        status=CampaignStatus.RUNNING,
+        **_open_window_campaign_kwargs(),
+    )
+    db_session.add(campaign)
+    await db_session.flush()
+
+    now = utcnow()
+    call = Call(
+        tenant_id=uuid.UUID(tenant_id),
+        agent_id=agent.id,
+        campaign_id=campaign.id,
+        direction=CallDirection.OUTBOUND,
+        state=CallState.FAILED,
+        failure_reason="carrier rejected the call",
+        started_at=now - timedelta(minutes=2),
+        ended_at=now - timedelta(minutes=1),
+        to_number="+493055501003",
+    )
+    db_session.add(call)
+    await db_session.flush()
+
+    row = CampaignContact(
+        tenant_id=uuid.UUID(tenant_id),
+        campaign_id=campaign.id,
+        phone="+493055501003",
+        state=ContactState.ATTEMPTING,
+        call_id=call.id,
+        attempts=1,  # campaign.max_retries is 1... need headroom → set max_retries=2 below
+    )
+    campaign.max_retries = 2
+    db_session.add(row)
+    await db_session.commit()
+
+    job = await _make_job(db_session, job_type="campaign.tick")
+    result = await handle_campaign_tick(db_session, job)
+
+    await db_session.refresh(row)
+    assert row.state == ContactState.QUEUED, "a failed attempt within the limit must requeue"
+    assert row.next_attempt_at is not None and row.next_attempt_at > utcnow()
+    assert row.skip_reason and "carrier rejected" in row.skip_reason
+    assert result["retried"] >= 1
+
+    await db_session.delete(campaign)
+    await db_session.flush()
+    await db_session.delete(call)
+    await db_session.flush()
+    await db_session.delete(agent)
+    await db_session.commit()
+
+
+async def test_callback_dispatch_reconciles_and_defers_without_transport(db_session, tenant_id):
+    """A finished call completes its callback; a due one defers with attempts counted."""
+    from app.models.call import Call, CallDirection, CallOutcomeEnum, CallState
+    from app.models.contact import Callback, CallbackStatus
+    from app.worker import handle_callback_dispatch
+
+    now = utcnow()
+
+    finished_call = Call(
+        tenant_id=uuid.UUID(tenant_id),
+        direction=CallDirection.OUTBOUND,
+        state=CallState.COMPLETED,
+        outcome=CallOutcomeEnum.SUCCESS,
+        started_at=now - timedelta(minutes=3),
+        ended_at=now - timedelta(minutes=2),
+        to_number="+493055502001",
+    )
+    db_session.add(finished_call)
+    await db_session.flush()
+
+    settled = Callback(
+        tenant_id=uuid.UUID(tenant_id),
+        phone="+493055502001",
+        status=CallbackStatus.IN_PROGRESS,
+        call_id=finished_call.id,
+        attempts=1,
+        scheduled_at=now - timedelta(minutes=10),
+    )
+    due = Callback(
+        tenant_id=uuid.UUID(tenant_id),
+        phone="+493055502002",
+        status=CallbackStatus.PENDING,
+        scheduled_at=now - timedelta(minutes=1),
+        attempts=0,
+    )
+    db_session.add_all([settled, due])
+    await db_session.commit()
+
+    job = await _make_job(db_session, job_type="callback.dispatch")
+    result = await handle_callback_dispatch(db_session, job)
+
+    await db_session.refresh(settled)
+    await db_session.refresh(due)
+    assert settled.status == CallbackStatus.COMPLETED, "a successful call must settle its callback"
+    assert settled.completed_at is not None
+    assert result["completed"] >= 1
+    assert due.status == CallbackStatus.PENDING, "without transport the callback stays pending"
+    assert (due.attempts or 0) == 1, "deferral must count the attempt visibly"
+    assert result["deferred"] >= 1
+
+    await db_session.delete(settled)
+    await db_session.delete(due)
+    await db_session.delete(finished_call)
+    await db_session.commit()
+
+
+async def test_knowledge_reindex_refreshes_and_advances_stale_sources(db_session, tenant_id):
+    """A stale fetchable source is re-ingested (honestly failing without content); an
+    unsupported one is skipped — both must advance next_refresh_at so neither hot-loops."""
+    from app.models.knowledge import (
+        IngestionStatus,
+        KnowledgeBase,
+        KnowledgeSource,
+        SourceType,
+    )
+    from app.worker import handle_knowledge_reindex
+
+    base = KnowledgeBase(
+        tenant_id=uuid.UUID(tenant_id),
+        name=f"kb-{uuid.uuid4().hex[:8]}",
+    )
+    db_session.add(base)
+    await db_session.flush()
+
+    stale_past = utcnow() - timedelta(hours=1)
+    txt = KnowledgeSource(
+        tenant_id=uuid.UUID(tenant_id),
+        knowledge_base_id=base.id,
+        name="stale txt",
+        source_type=SourceType.TXT,
+        uri=None,  # nothing to fetch: ingestion must fail honestly, not pretend
+        next_refresh_at=stale_past,
+        refresh_interval_hours=6,
+    )
+    web = KnowledgeSource(
+        tenant_id=uuid.UUID(tenant_id),
+        knowledge_base_id=base.id,
+        name="stale website",
+        source_type=SourceType.WEBSITE,
+        uri="https://example.invalid/page",
+        next_refresh_at=stale_past,
+        refresh_interval_hours=6,
+    )
+    db_session.add_all([txt, web])
+    await db_session.commit()
+
+    job = await _make_job(db_session, job_type="knowledge.reindex")
+    result = await handle_knowledge_reindex(db_session, job)
+
+    await db_session.refresh(txt)
+    await db_session.refresh(web)
+    assert result["due"] >= 2
+    assert result["failed"] >= 1, "a source with no content must report a failed refresh"
+    assert txt.status == IngestionStatus.FAILED
+    assert txt.error, "the failure must carry a reason"
+    assert result["skipped"] >= 1, "a website source has no crawler and must be skipped"
+    assert txt.next_refresh_at is not None and txt.next_refresh_at > utcnow(), (
+        "a failed refresh must advance next_refresh_at or the queue would hot-loop"
+    )
+    assert web.next_refresh_at is not None and web.next_refresh_at > utcnow()
+
+    # Children first: the ORM has no relationship() from KnowledgeBase to its sources, so
+    # the unit-of-work cannot order these (sources also cascade at the DB level).
+    await db_session.delete(web)
+    await db_session.delete(txt)
+    await db_session.flush()
+    await db_session.delete(base)
+    await db_session.commit()

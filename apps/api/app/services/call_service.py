@@ -20,7 +20,7 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.conversation import AgentSession, AgentSessionConfig
@@ -33,6 +33,7 @@ from app.compliance.engine import (
 )
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.db.session import get_engine
 from app.db.types import utcnow
 from app.models.agent import Agent, AgentToolBinding
 from app.models.call import (
@@ -298,11 +299,11 @@ async def transport_ready() -> tuple[bool, str]:
 # --------------------------------------------------------------------------------------
 
 
-async def create_outbound_call(
+async def reserve_outbound_call(
     db: AsyncSession,
     *,
     tenant: Any,
-    agent: Agent,
+    agent: Agent | None,
     to_number: str,
     evaluation: OutboundEvaluation,
     from_number: str | None = None,
@@ -312,47 +313,105 @@ async def create_outbound_call(
     campaign_id: uuid.UUID | None = None,
     language: str | None = None,
     variables: dict[str, Any] | None = None,
-) -> Call:
-    """Persist a queued outbound call. Caller must have verified the transport is ready."""
-    call = Call(
-        tenant_id=tenant.id,
-        agent_id=agent.id,
-        agent_version_id=agent.current_version_id,
-        contact_id=contact_id,
-        campaign_id=campaign_id,
-        phone_number_id=phone_number_id,
-        direction=CallDirection.OUTBOUND,
-        state=CallState.INITIALIZING,
-        from_number=from_number,
-        to_number=evaluation.e164 or to_number,
-        language=language or agent.default_language,
-        prompt_hash=None,
-        llm_model=agent.llm_model_key,
-        stt_model=agent.stt_model_key,
-        tts_model=agent.tts_model_key,
-        voice_id=agent.voice_id,
-        metadata_json={
-            "compliance": evaluation.context,
-            "variables": variables or {},
-            "simulated": False,
-        },
-    )
-    db.add(call)
-    await db.flush()
+) -> Call | None:
+    """Atomically check the tenant's concurrency ceiling and insert the call — or refuse.
 
-    db.add(
-        CallEvent(
-            call_id=call.id,
-            tenant_id=tenant.id,
-            event_type="queued",
-            offset_ms=0,
-            payload={
-                "to_number": call.to_number,
-                "agent_id": str(agent.id),
-                "compliance": evaluation.context,
-            },
-        )
-    )
+    The count and the insert happen in a single ``BEGIN IMMEDIATE`` transaction on a
+    dedicated connection. That is what closes the read-then-create race: two placements
+    racing each other cannot both observe free capacity and both insert, because the
+    immediate transaction serialises them and the second one's count sees the first
+    one's committed row. A plain read-then-insert (the previous shape) passes the check
+    twice under concurrency and overshoots the ceiling.
+
+    Returns ``None`` when the ceiling is already reached; the caller reports
+    ``concurrency_limit``. The caller's session must not be holding SQLite's write lock
+    when this runs — the worker's claim transaction, for example — because the immediate
+    transaction would then wait on the caller's own lock until the busy timeout. Commit
+    first.
+
+    ``agent`` may be ``None`` (a callback with no assigned agent still has to be able to
+    place its call); the agent-derived columns are then left null and the language comes
+    from the caller.
+
+    ``trunk_id`` is accepted for signature compatibility with the route payload; SIP is
+    out of scope, so it is not persisted (``calls`` has no trunk column).
+    """
+    limit = int(getattr(tenant, "max_concurrent_calls", 0) or 1)
+    engine = get_engine()
+    call_id: uuid.UUID | None = None
+
+    async with engine.connect() as conn:
+        # BEGIN IMMEDIATE takes SQLite's write lock before the count, so check-and-insert
+        # is one indivisible unit with respect to every other reserver.
+        await conn.exec_driver_sql("BEGIN IMMEDIATE")
+        try:
+            active = (
+                await conn.execute(
+                    select(func.count())
+                    .select_from(Call)
+                    .where(
+                        Call.tenant_id == tenant.id,
+                        Call.state.in_(
+                            [CallState.INITIALIZING, CallState.RINGING, CallState.ACTIVE]
+                        ),
+                    )
+                )
+            ).scalar_one()
+            if active >= limit:
+                await conn.rollback()
+                return None
+
+            queued = await conn.execute(
+                insert(Call).values(
+                    tenant_id=tenant.id,
+                    agent_id=agent.id if agent is not None else None,
+                    agent_version_id=agent.current_version_id if agent is not None else None,
+                    contact_id=contact_id,
+                    campaign_id=campaign_id,
+                    phone_number_id=phone_number_id,
+                    direction=CallDirection.OUTBOUND,
+                    state=CallState.INITIALIZING,
+                    from_number=from_number,
+                    to_number=evaluation.e164 or to_number,
+                    language=language or (agent.default_language if agent else None),
+                    prompt_hash=None,
+                    llm_model=agent.llm_model_key if agent else None,
+                    stt_model=agent.stt_model_key if agent else None,
+                    tts_model=agent.tts_model_key if agent else None,
+                    voice_id=agent.voice_id if agent else None,
+                    metadata_json={
+                        "compliance": evaluation.context,
+                        "variables": variables or {},
+                        "simulated": False,
+                    },
+                )
+            )
+            primary_key = queued.inserted_primary_key
+            if not primary_key:
+                raise RuntimeError("reservation inserted no call row")
+            call_id = primary_key[0]
+            await conn.execute(
+                insert(CallEvent).values(
+                    call_id=call_id,
+                    tenant_id=tenant.id,
+                    event_type="queued",
+                    offset_ms=0,
+                    payload={
+                        "to_number": evaluation.e164 or to_number,
+                        "agent_id": str(agent.id) if agent is not None else None,
+                        "compliance": evaluation.context,
+                    },
+                )
+            )
+            await conn.commit()
+        except BaseException:
+            await conn.rollback()
+            raise
+
+    # Re-read through the caller's session so the route gets a live ORM object. This read
+    # runs in autocommit (pysqlite opens no transaction for SELECTs), so it observes the
+    # row the reservation just committed without holding any lock.
+    call = (await db.execute(select(Call).where(Call.id == call_id))).scalar_one()
     return call
 
 
