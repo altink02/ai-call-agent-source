@@ -299,16 +299,37 @@ def task_migrate(args: argparse.Namespace) -> int:
 
 
 def task_migration(args: argparse.Namespace) -> int:
-    """Autogenerate a migration. Requires `--message`.
+    """Autogenerate a migration against a throwaway database. Requires `--message`.
 
-    Autogenerate always runs against a throwaway empty database. Running it against a database that
-    already has tables produces a diff of *differences from that database* rather than the full
-    schema, which is how a migration ends up silently containing one column instead of 65 tables.
+    The scratch database is created empty and **brought to head first**, then autogenerate
+    diffs the models against it. Two things this avoids:
+
+    * Diffing against a live developer database, whose tables may have drifted (or been
+      reconciled column-by-column) — that produces a migration describing *that machine*
+      rather than the schema the models declare.
+    * Autogenerating against a database that is not at head. Alembic 1.15+ refuses that
+      outright ("Target database is not up to date"), which is why the previous version of
+      this task — which pointed autogenerate at a brand-new empty file — could never
+      complete: an empty database is, by definition, not at head.
+
+    With the models unchanged the generated file contains an empty upgrade (that is the
+    correct answer: there is nothing to migrate); review it before committing either way.
     """
     message = args.message or "change"
     scratch = REPO_ROOT / "data" / "_autogen_scratch.db"
     if scratch.exists():
         scratch.unlink()
+    scratch_env = {"DATABASE_URL": f"sqlite+aiosqlite:///{scratch.as_posix()}"}
+    bring_up = run(
+        [str(venv_python()), "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"],
+        check=False,
+        env=scratch_env,
+    )
+    if bring_up != 0:
+        print("could not bring the scratch database to head; aborting autogenerate")
+        if scratch.exists():
+            scratch.unlink()
+        return bring_up
     code = run(
         [
             str(venv_python()),
@@ -322,7 +343,7 @@ def task_migration(args: argparse.Namespace) -> int:
             message,
         ],
         check=False,
-        env={"DATABASE_URL": f"sqlite+aiosqlite:///{scratch.as_posix()}"},
+        env=scratch_env,
     )
     if scratch.exists():
         scratch.unlink()
@@ -515,6 +536,13 @@ def task_verify(args: argparse.Namespace) -> int:
     ]
     failures: list[str] = []
     for name, cmd in steps:
+        if name == "tests":
+            # Remove any previous report BEFORE pytest starts. Without this, a run that dies
+            # before writing its own XML (collection crash, sandbox kill) would inherit the
+            # previous run's green report and be overridden to PASS — a stale JUnit file
+            # silently vetoing a real failure. After the unlink, any report that exists was
+            # written by *this* run, so reading it is evidence rather than an assumption.
+            PYTEST_JUNIT.unlink(missing_ok=True)
         started = time.time()
         code = run(cmd, check=False)
         elapsed = time.time() - started

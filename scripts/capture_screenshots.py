@@ -58,6 +58,7 @@ def find_node() -> Path | None:
     found = shutil.which("node")
     return Path(found) if found else None
 
+
 # Each entry: output filename, route, and a marker asserted against the rendered text. The marker is
 # what stops a screenshot from silently capturing an error page or a login redirect and shipping.
 #

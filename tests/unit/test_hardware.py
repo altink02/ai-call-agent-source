@@ -40,17 +40,26 @@ def test_detected_core_count_is_propagated(monkeypatch):
     The only reliable way is to inject a known probe result and assert it is propagated, which is
     what this test does.
 
-    ``(2, True)`` is deliberately distinctive: the host reports 4 logical processors, so a
-    hardcoded ``os.cpu_count()`` cannot accidentally produce 2.
+    ``(2, True)`` is deliberately distinctive, and the logical count is pinned to 4 alongside
+    it: the assertion must hold on *every* host, not only machines that happen to have a
+    non-2-thread CPU. The original ``cpu_threads != 2`` was unsatisfiable on a 2-thread
+    machine — where the logical count legitimately is 2 — so correct code failed there while
+    the bug this test exists to catch was still caught only by luck of the host. Pinning
+    both inputs makes the expected pair exact: cores 2, threads 4. If the original bug were
+    reintroduced (``cpu_threads`` copied from the probe), threads would come back as 2 and
+    this assertion would fail on any machine.
     """
     monkeypatch.setattr(hw, "_physical_cores", lambda logical: (2, True))
+    # detect_hardware reads os.cpu_count() for the logical count; pin it so the test does
+    # not depend on how many processors this particular host has.
+    monkeypatch.setattr(hw.os, "cpu_count", lambda: 4)
 
     report = hw.detect_hardware()
 
     assert report.cpu_cores == 2, "the probe result was not propagated to cpu_cores"
     assert report.cpu_cores_exact is True
-    assert report.cpu_threads != 2, (
-        "cpu_threads must remain the logical count, not the probe result"
+    assert report.cpu_threads == 4, (
+        "cpu_threads must remain the logical count (4), not the probe result (2)"
     )
 
 
