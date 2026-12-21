@@ -83,4 +83,7 @@ HEALTHCHECK --interval=20s --timeout=8s --start-period=40s --retries=5 \
     CMD curl -fsS http://127.0.0.1:8000/healthz || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
+ARG BUILD_REVISION=
+ENV BUILD_REVISION=$BUILD_REVISION
+
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "apps/api"]

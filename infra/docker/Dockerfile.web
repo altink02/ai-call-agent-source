@@ -46,7 +46,9 @@ RUN addgroup --system --gid 1001 nodejs \
 
 WORKDIR /app
 
-ENV NODE_ENV=production \
+ARG BUILD_REVISION=
+ENV BUILD_REVISION=$BUILD_REVISION \
+    NODE_ENV=production \
     NEXT_TELEMETRY_DISABLED=1 \
     PORT=3000
 

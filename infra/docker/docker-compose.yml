@@ -21,11 +21,22 @@
 #   voice      livekit, coturn               — WebRTC transport
 #   sip        livekit-sip                   — inbound/outbound PSTN (needs a carrier trunk)
 #   app        api, worker, web              — the application itself
+#   local      ollama-cpu                    — local LLM inference, CPU-only (no GPU needed)
 #   gpu        ollama                        — local LLM inference (needs an NVIDIA GPU)
+#
+#   The owner's confirmed hardware is 16 GB RAM / no GPU — use `local`, never `gpu`.
+#   `local` and `gpu` are mutually exclusive (same host port); both share the
+#   `ollama-models` volume so model weights are downloaded once and survive rebuilds.
+#
+#   # Phase-1 local start (recommended for the owner's machine):
+#   docker compose -f infra/docker/docker-compose.yml --profile local --profile app up -d --build
 #
 #   docker compose -f infra/docker/docker-compose.yml up -d                    # postgres only
 #   docker compose -f infra/docker/docker-compose.yml --profile voice up -d    # + WebRTC
 #   docker compose -f infra/docker/docker-compose.yml --profile app up -d      # + app
+#
+#   All published ports bind to 127.0.0.1 by default (BIND_ADDRESS). To expose a
+#   service on the LAN, set BIND_ADDRESS=0.0.0.0 explicitly — never by accident.
 
 name: ai-call-agent
 
@@ -53,7 +64,7 @@ services:
       - postgres-data:/var/lib/postgresql/data
       - ./initdb:/docker-entrypoint-initdb.d:ro
     ports:
-      - "${POSTGRES_PORT:-5432}:5432"
+      - "${BIND_ADDRESS:-127.0.0.1}:${POSTGRES_PORT:-5432}:5432"
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER:-aica} -d ${POSTGRES_DB:-aica}"]
       interval: 10s
@@ -81,7 +92,7 @@ services:
     volumes:
       - valkey-data:/data
     ports:
-      - "${VALKEY_PORT:-6379}:6379"
+      - "${BIND_ADDRESS:-127.0.0.1}:${VALKEY_PORT:-6379}:6379"
     healthcheck:
       test: ["CMD", "valkey-cli", "ping"]
       interval: 10s
@@ -103,9 +114,9 @@ services:
     volumes:
       - ./livekit.yaml:/etc/livekit.yaml:ro
     ports:
-      - "${LIVEKIT_PORT:-7880}:7880"        # HTTP / WebSocket signalling
-      - "${LIVEKIT_RTC_TCP:-7881}:7881"     # ICE over TCP
-      - "${LIVEKIT_RTC_UDP:-7882}:7882/udp" # ICE over UDP
+      - "${BIND_ADDRESS:-127.0.0.1}:${LIVEKIT_PORT:-7880}:7880"  # HTTP / WebSocket signalling
+      - "${BIND_ADDRESS:-127.0.0.1}:${LIVEKIT_RTC_TCP:-7881}:7881"  # ICE over TCP
+      - "${BIND_ADDRESS:-127.0.0.1}:${LIVEKIT_RTC_UDP:-7882}:7882/udp"  # ICE over UDP
     healthcheck:
       # LiveKit exposes a health endpoint on the signalling port.
       test: ["CMD-SHELL", "wget -qO- http://127.0.0.1:7880/ >/dev/null 2>&1 || exit 1"]
@@ -131,8 +142,8 @@ services:
     volumes:
       - ./livekit-sip.yaml:/etc/livekit-sip.yaml:ro
     ports:
-      - "${SIP_UDP_PORT:-5060}:5060/udp"
-      - "${SIP_TCP_PORT:-5060}:5060/tcp"
+      - "${BIND_ADDRESS:-127.0.0.1}:${SIP_UDP_PORT:-5060}:5060/udp"
+      - "${BIND_ADDRESS:-127.0.0.1}:${SIP_TCP_PORT:-5060}:5060/tcp"
     depends_on:
       livekit:
         condition: service_started
@@ -160,6 +171,10 @@ services:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.api
+      args:
+        # Set by scripts/docker/start.sh from `git rev-parse HEAD` so GET /api/v1/version
+        # reports which commit a *running image* was built from (restart ≠ rebuild).
+        BUILD_REVISION: ${BUILD_REVISION:-}
     container_name: aica-api
     profiles: ["app"]
     restart: unless-stopped
@@ -174,7 +189,7 @@ services:
       # automatically at boot: two replicas starting at once would race on the same migration.
       RUN_MIGRATIONS: "false"
     ports:
-      - "${API_PORT:-8000}:8000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
     depends_on:
       postgres:
         condition: service_healthy
@@ -195,6 +210,8 @@ services:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.api
+      args:
+        BUILD_REVISION: ${BUILD_REVISION:-}
     container_name: aica-worker
     profiles: ["app"]
     restart: unless-stopped
@@ -220,33 +237,47 @@ services:
     build:
       context: ../..
       dockerfile: infra/docker/Dockerfile.web
+      args:
+        BUILD_REVISION: ${BUILD_REVISION:-}
     container_name: aica-web
     profiles: ["app"]
     restart: unless-stopped
     environment:
       # Server-side rendering talks to the API over the compose network; the browser uses the
       # public URL. These are deliberately different.
+      # API_BASE_URL is what `lib/api.ts` and `proxy.ts` read (see `lib/api-url.ts`).
+      # API_INTERNAL_URL is kept as an alias for older tooling; both must stay in sync.
+      API_BASE_URL: http://api:8000
       API_INTERNAL_URL: http://api:8000
       NEXT_PUBLIC_API_URL: ${NEXT_PUBLIC_API_URL:-http://localhost:8000}
     ports:
-      - "${WEB_PORT:-3000}:3000"
+      - "${BIND_ADDRESS:-127.0.0.1}:${WEB_PORT:-3000}:3000"
     depends_on:
       api:
         condition: service_started
     logging: *default-logging
 
   # ------------------------------------------------------------------------------------
-  # Optional local LLM — only useful with an NVIDIA GPU
+  # Optional local LLM — two mutually exclusive ways to run the same Ollama
+  #
+  # `ollama`   (profile gpu)   — NVIDIA only; keeps the device reservation it always had.
+  # `ollama-cpu` (profile local) — the owner's confirmed 16 GB / no-GPU machine.
+  # Both mount the SAME `ollama-models` volume and publish the same host port, so:
+  #   * weights are downloaded once and survive rebuilds (no duplicate ~2.5 GB pulls),
+  #   * enabling both profiles at once fails loudly on the port instead of silently
+  #     splitting models across two stores.
+  # OLLAMA_IMAGE lets the owner pin an exact release after the first pull
+  # (`docker image inspect ollama/ollama:latest --format '{{.RepoDigests}}'`).
   # ------------------------------------------------------------------------------------
   ollama:
-    image: ollama/ollama:latest
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
     container_name: aica-ollama
     profiles: ["gpu"]
     restart: unless-stopped
     volumes:
       - ollama-models:/root/.ollama
     ports:
-      - "${OLLAMA_PORT:-11434}:11434"
+      - "${BIND_ADDRESS:-127.0.0.1}:${OLLAMA_PORT:-11434}:11434"
     deploy:
       resources:
         reservations:
@@ -254,6 +285,17 @@ services:
             - driver: nvidia
               count: all
               capabilities: [gpu]
+    logging: *default-logging
+
+  ollama-cpu:
+    image: ${OLLAMA_IMAGE:-ollama/ollama:latest}
+    container_name: aica-ollama-cpu
+    profiles: ["local"]
+    restart: unless-stopped
+    volumes:
+      - ollama-models:/root/.ollama
+    ports:
+      - "${BIND_ADDRESS:-127.0.0.1}:${OLLAMA_PORT:-11434}:11434"
     logging: *default-logging
 
 volumes:

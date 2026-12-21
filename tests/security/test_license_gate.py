@@ -275,6 +275,24 @@ def test_public_diagnostics_leak_no_tenant_data(client, path):
         assert forbidden not in body, f"{path} exposes {forbidden!r} without authentication"
 
 
+def test_version_exposes_build_revision_for_image_vs_source_comparison(client, monkeypatch):
+    """``/version`` must report the baked-in git SHA so `status.sh` can compare the
+    *running image* against the checked-out source (a restart is not a rebuild).
+
+    Phase 1: without this field there was no way to tell which commit an owner's
+    container was actually running.
+    """
+    monkeypatch.setenv("BUILD_REVISION", "abc1234")
+    response = client.get("/api/v1/system/version")
+    assert response.status_code == 200, response.text
+    assert response.json()["build_revision"] == "abc1234"
+
+    monkeypatch.delenv("BUILD_REVISION", raising=False)
+    response = client.get("/api/v1/system/version")
+    assert response.status_code == 200
+    assert response.json()["build_revision"] == ""
+
+
 def test_a_garbage_token_is_rejected(client):
     response = client.get("/api/v1/agents", headers={"Authorization": "Bearer not-a-real-jwt"})
     assert response.status_code in (401, 403), response.text

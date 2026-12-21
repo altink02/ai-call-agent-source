@@ -1,0 +1,80 @@
+# IMPLEMENTATION_PLAN.md — the seven phases
+
+**Persisted:** 2026-12-21 from the owner's prompt pack. Read together with
+`docs/OWNER_REQUIREMENTS.md` and `docs/HANDOVER.md`. One phase at a time: the
+owner sends a phase file, Arena finishes it, tests what it actually can,
+commits, pushes and reports evidence before the next phase begins.
+
+**Rule:** a later phase must not mark a dependent feature complete when an
+earlier prerequisite is blocked. Independent UI or connector work can continue,
+but its end-to-end status stays unverified.
+
+Status key: `DONE` (phase finished, evidence in VERIFICATION_MATRIX) ·
+`IN PROGRESS` · `PENDING` · `BLOCKED`.
+
+| # | Phase | Status | Evidence |
+|---|---|---|---|
+| 1 | Repair Docker, expose real errors, reproducible CPU-only baseline | **DONE (2026-12-21)** | `docs/VERIFICATION_MATRIX.md` §Phase 1; commit on `arena/f5ba8a97-ai-call-agent-source` |
+| 2 | Real local models (Ollama) + editable Agent Studio | PENDING | — |
+| 3 | Real microphone conversation with local neural speech | PENDING | — |
+| 4 | Business knowledge, appointments, actions, callbacks, history | PENDING | — |
+| 5 | WhatsApp + optional Twilio behind permission and budget gates | PENDING (control plane from earlier rounds is implemented — see `docs/WHATSAPP_OUTBOUND.md`) | — |
+| 6 | Coherent light/dark owner UI + onboarding | PENDING | — |
+| 7 | Acceptance tests + complete Git handover | PENDING | — |
+
+`09_AGENT_BEHAVIOR_STARTER.md` in the pack is a starter script for the
+customer-facing agent **after** real inference works — it is not an instruction
+to develop code now. `RESEARCH_NOTES.md` records source material; recheck
+versions and licenses during implementation; do not download every model
+mentioned there.
+
+## Phase 1 acceptance (the phase this repository has just executed)
+
+- Clean source installs locked dependencies and migrates a fresh database.
+- The actual local profile boots **without GPU**.
+- Login and main routes respond.
+- Stopping/restarting preserves a saved test record.
+- Intentionally stopping the API yields a useful error.
+- Secrets do not appear in diagnostics.
+- Each check marked **PASS / FAIL / NOT RUN** in `docs/VERIFICATION_MATRIX.md`.
+
+## Phase summaries (from the pack — details in the phase files themselves)
+
+- **Phase 2 — real local model + Agent Studio:** Ollama discovery/connection,
+  streaming, cancellation, honest unavailable states through the existing
+  provider architecture; `qwen3:4b` Q4 as an initial *candidate*; model manager
+  with provenance/license/measured-inference status; owner-confirmed downloads;
+  editable Agent Studio (identity, playbook, required questions, forbidden
+  actions, examples, language/model/voice, draft/save/test/publish/rollback,
+  version snapshots per conversation); disable scripted LLMs and eSpeak in the
+  ordinary owner test path.
+- **Phase 3 — microphone conversation:** one shared Pipecat runtime; mic
+  permission/device/meter/transcript; local faster-whisper STT (CPU/int8);
+  local VAD, barge-in, interruption safety; Piper/sherpa-onnx neural voices
+  (Albanian `sq_AL-edon-medium` pending owner listening); measured latency,
+  not invented targets; eSpeak only as an explicitly labelled diagnostic mode.
+- **Phase 4 — business actions:** safe local knowledge ingestion with real
+  embeddings (or labelled lexical mode); "correct this answer" → approved
+  example + regression test; allowlisted tools with server-side authorization
+  and idempotency; Europe/Belender calendar defaults with explicit business
+  time zone, confirmation before booking, PostgreSQL conflict safety;
+  callbacks for unresolved cases; full conversation history with version
+  snapshots; recording consent/retention/export; backup/restore tested.
+- **Phase 5 — external channels:** separate capabilities per channel with
+  honest readiness; official Meta integration only (reusing the existing
+  control plane in `docs/WHATSAPP_OUTBOUND.md`); permission lifecycle and opt-out
+  enforced outside the model; outbound billing authorization stays disabled;
+  IMPLEMENTED / FIXTURE-TESTED / LIVE-VERIFIED reported separately; Twilio
+  off-by-default and labelled unfinished if unfinished.
+- **Phase 6 — owner-first UI:** six destinations (Home, Agent Studio,
+  Contacts, Conversations, Calendar, Settings); Agent Studio tabs with real
+  persisted state; first-run assistant with skip/resume that never claims
+  skipped steps passed; accessible light/dark themes; no no-op buttons;
+  fabricated counters/demo customers out of normal mode.
+- **Phase 7 — verification and handover:** six independent test lanes;
+  demonstrations required before "local readiness" (fresh install, real model,
+  real mic, knowledge deletion, appointment commit-once, callback, history,
+  no silent cloud fallback, backup/restore); measured resource/performance
+  evidence; final source handover with manifests, scripts, capability matrix,
+  blockers and next-task instructions; final diff/status/secret review and
+  remote SHA verification.

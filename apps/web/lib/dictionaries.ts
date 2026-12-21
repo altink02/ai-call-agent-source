@@ -350,6 +350,13 @@ const en = {
   "contacts.form.company": "Company",
   "contacts.form.submit": "Create contact",
   "contacts.created": "Contact created.",
+  "error.boundaryTitle": "This page stopped loading",
+  "error.boundaryBody":
+    "The server hit an unexpected error while rendering this page. Nothing was changed or lost.",
+  "error.repair":
+    "If it keeps happening: run scripts/docker/diagnose.sh (Windows: diagnose.ps1), confirm the API container is healthy, then retry.",
+  "error.retry": "Try again",
+  "label.loading": "Loading…",
   "contacts.perm.column": "WhatsApp calls",
   "contacts.perm.none": "Not requested",
   "contacts.perm.pending": "Awaiting reply",
@@ -746,6 +753,13 @@ const de: Dictionary = {
   "contacts.form.company": "Unternehmen",
   "contacts.form.submit": "Kontakt erstellen",
   "contacts.created": "Kontakt erstellt.",
+  "error.boundaryTitle": "Diese Seite konnte nicht geladen werden",
+  "error.boundaryBody":
+    "Der Server ist beim Rendern dieser Seite auf einen unerwarteten Fehler gestoßen. Es wurde nichts verändert oder verloren.",
+  "error.repair":
+    "Wenn der Fehler bleibt: führen Sie scripts/docker/diagnose.sh aus (Windows: diagnose.ps1), prüfen Sie den API-Container und versuchen Sie es erneut.",
+  "error.retry": "Erneut versuchen",
+  "label.loading": "Wird geladen…",
   "contacts.perm.column": "WhatsApp-Anrufe",
   "contacts.perm.none": "Nicht angefragt",
   "contacts.perm.pending": "Antwort ausstehend",
@@ -1146,6 +1160,13 @@ const sq: Dictionary = {
   "contacts.form.company": "Kompania",
   "contacts.form.submit": "Krijo kontaktin",
   "contacts.created": "Kontakti u krijua.",
+  "error.boundaryTitle": "Kjo faqe ndaloi së ngarkuari",
+  "error.boundaryBody":
+    "Shëruesi hasi një gabim të paparashikuar gjatë vizatimit të kësaje faqeje. Asgjë nuk u ndryshua as humbi.",
+  "error.repair":
+    "Nëse gabimi vazhdon: ekzekuto scripts/docker/diagnose.sh (Windows: diagnose.ps1), kontrollo që kontenieri API është shëndoshë, pastaj provo përsëri.",
+  "error.retry": "Provo përsëri",
+  "label.loading": "Duke u ngarkuar…",
   "contacts.perm.column": "Thirrjet WhatsApp",
   "contacts.perm.none": "S\'shtë kërkuar",
   "contacts.perm.pending": "Në pritje përgjigjeje",

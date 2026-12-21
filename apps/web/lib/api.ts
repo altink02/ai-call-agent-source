@@ -16,10 +16,15 @@
 
 import "server-only";
 
+import { resolveApiBaseUrl } from "./api-url";
 import type { ApiResult } from "./types";
 
-/** Default matches `API_PORT` in the API's own settings. */
-const API_BASE_URL = (process.env.API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+/**
+ * Server-side API base URL. Resolved by `resolveApiBaseUrl` so compose containers
+ * (which set `API_INTERNAL_URL`) and local dev (which may set `API_BASE_URL`)
+ * cannot silently disagree — see `lib/api-url.ts` for the Phase 1 incident.
+ */
+const API_BASE_URL = resolveApiBaseUrl(process.env);
 
 /** Prefix applied by the API's router. */
 const API_PREFIX = "/api/v1";

@@ -1,3 +1,10 @@
+# HANDOVER.md — historical snapshot (superseded)
+
+> **The current handover is [`docs/HANDOVER.md`](docs/HANDOVER.md)** (Phase 1,
+> 2026-12-21). Read `docs/OWNER_REQUIREMENTS.md` → `docs/IMPLEMENTATION_PLAN.md`
+> → `docs/HANDOVER.md` first. This file is kept for its engineering notes and
+> traps (§5) — its test counts and "what is not done" list are stale.
+
 # HANDOVER.md — start here
 
 > **Read this file first.** It exists so that a new engineer — or a new AI assistant with no memory of

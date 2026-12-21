@@ -8,6 +8,7 @@ response says so explicitly rather than failing later inside a call.
 from __future__ import annotations
 
 import dataclasses
+import os
 import uuid
 from datetime import timedelta
 from typing import Annotated, Any
@@ -299,6 +300,10 @@ async def capabilities(principal: TenantPrincipal, db: DbSession) -> Capabilitie
 async def version() -> dict[str, str]:
     return {
         "version": VERSION,
+        # Git SHA baked in at image build (`--build-arg BUILD_REVISION=…`). Empty on a
+        # plain `uvicorn` dev run. Phase 1: lets diagnose.sh compare the *running image*
+        # against the checked-out source instead of assuming a restart was a rebuild.
+        "build_revision": os.getenv("BUILD_REVISION", ""),
         "environment": settings.environment,
         "profile": settings.deploy_profile,
         "commercial_mode": str(settings.commercial_mode),
