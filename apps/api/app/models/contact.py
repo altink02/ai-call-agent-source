@@ -174,6 +174,67 @@ class ContactConsent(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+class CallPermissionStatus(str, enum.Enum):
+    """WhatsApp *call* permission for one contact (Meta's per-user grant).
+
+    Distinct from ``ContactConsent``: consent is our own policy record, while this
+    mirrors Meta's platform state — without it ``POST /calls`` fails with 138006.
+    Rows are created on request/reply; absence of a row means ``NONE``.
+    """
+
+    PENDING = "pending"  # request sent, no reply yet
+    GRANTED = "granted"  # valid while (permanent or now < expires_at)
+    REJECTED = "rejected"  # user declined the request
+    REVOKED = "revoked"  # user revoked, or Meta auto-revoked after 4 unanswered
+
+
+class CallPermission(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """One WhatsApp call-permission record per (tenant, contact).
+
+    Meta rules encoded here (see docs/WHATSAPP_OUTBOUND.md): temporary grants last
+    7 calendar days; permission requests are throttled to 1/24h and 2/7d per user;
+    4 consecutive unanswered business-initiated calls auto-revoke the grant (Meta
+    also sends a ``reject/automatic`` reply webhook — both paths land here).
+    """
+
+    __tablename__ = "call_permissions"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUIDType,
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    contact_id: Mapped[uuid.UUID] = mapped_column(
+        UUIDType,
+        ForeignKey("contacts.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    status: Mapped[CallPermissionStatus] = mapped_column(
+        StringEnum(CallPermissionStatus),
+        nullable=False,
+        default=CallPermissionStatus.PENDING,
+    )
+    permanent: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
+    granted_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
+    #: Temporary grants only; ``permanent`` rows ignore this. No webhook fires on
+    #: natural expiry — validity is checked against this timestamp at dispatch time.
+    expires_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
+    #: request | inbound_call | profile | callback_auto — how the grant arrived.
+    source: Mapped[str | None] = mapped_column(String(40), nullable=True)
+    request_sent_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
+    #: Rolling counters for the 1/24h + 2/7d request throttle (pruned at read time).
+    request_dates: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
+    #: Consecutive unanswered BIC calls; 4 ⇒ Meta auto-revokes (webhook confirms).
+    unanswered_count: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    last_error: Mapped[str | None] = mapped_column(Text, nullable=True)
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "contact_id", name="uq_perm_tenant_contact"),
+    )
+
+
 class DoNotCallEntry(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "do_not_call_entries"
 

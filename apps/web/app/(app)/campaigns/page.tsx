@@ -6,12 +6,13 @@ import {
   DataTable,
   EmptyState,
   ErrorPanel,
+  HonestyBanner,
   PageHeader,
   Pill,
 } from "@/components/ui";
 import { load, requireSession } from "@/lib/context";
 import { formatDateTime, formatInteger } from "@/lib/format";
-import type { Page } from "@/lib/types";
+import type { CapabilitiesResponse, Page } from "@/lib/types";
 
 /**
  * Campaigns: create, inspect and control outbound campaigns.
@@ -54,10 +55,16 @@ const STATUS_TONE: Record<string, "ok" | "warn" | "danger" | "neutral" | "accent
 export default async function CampaignsPage() {
   const { api, t, locale } = await requireSession();
 
-  const [campaigns, agents] = await Promise.all([
+  const [campaigns, agents, capabilities] = await Promise.all([
     load<Page<CampaignRow>>("/campaigns", api, { limit: 50 }),
     load<Page<AgentOption>>("/agents", api, { limit: 100 }),
+    load<CapabilitiesResponse>("/system/capabilities", api),
   ]);
+
+  // Transport honesty: a campaign that cannot dial must say so *here*, with
+  // Meta's exact missing prerequisite, not silently queue forever.
+  const whatsapp = capabilities.ok ? capabilities.data.channels?.whatsapp : undefined;
+  const transportNotReady = capabilities.ok && whatsapp && !whatsapp.ready;
 
   // Published agents first: a campaign against an unpublished agent cannot run.
   const agentOptions = agents.ok
@@ -85,6 +92,14 @@ export default async function CampaignsPage() {
           ) : undefined
         }
       />
+
+      {transportNotReady ? (
+        <HonestyBanner
+          title={t("campaigns.transportBlocked")}
+          reasons={[whatsapp?.detail ?? ""]}
+          tone="warn"
+        />
+      ) : null}
 
       <CampaignForm locale={locale} agents={agentOptions} />
 

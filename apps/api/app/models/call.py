@@ -105,6 +105,10 @@ class Call(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     from_number: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     to_number: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     sip_call_id: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)
+    #: WhatsApp Cloud API call id (``wacid.…``) for business-initiated calls; the
+    #: webhook events correlate back to this row through it (and through the
+    #: ``biz_opaque_callback_data`` echo, which carries this row's UUID).
+    wa_call_id: Mapped[str | None] = mapped_column(String(200), nullable=True, index=True)
     livekit_room: Mapped[str | None] = mapped_column(String(200), nullable=True)
     started_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True, index=True)
     answered_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)

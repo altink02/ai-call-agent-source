@@ -71,6 +71,20 @@ class Settings(BaseSettings):
     sip_listen_port: int = 5060
     sip_default_codec: str = "opus"
 
+    # -- whatsapp business calling (Cloud API / Graph) -------------------------------
+    # Main channel per the owner brief. Every value is a launch prerequisite; empty
+    # means "not connected" and the readiness probes report exactly which one is
+    # missing. Never commit real values — environment only.
+    whatsapp_token: str = ""  # access token with whatsapp_business_messaging
+    whatsapp_phone_number_id: str = ""  # Cloud API phone number id placing the calls
+    whatsapp_app_secret: str = ""  # verifies X-Hub-Signature-256 on inbound webhooks
+    whatsapp_verify_token: str = ""  # GET webhook challenge token
+    whatsapp_graph_version: str = "v23.0"  # Meta requires v17.0 or later
+    #: ISO-2 country of the *business* number. Business-initiated calling is not
+    #: available for US/CA/EG/VN/NG numbers (Meta's exclusion list); an unset value
+    #: blocks outbound dispatch because unknown policy must never be assumed OK.
+    whatsapp_business_country: str = ""
+
     # -- local model servers --------------------------------------------------------
     llama_cpp_base_url: str = "http://localhost:8080/v1"
     ollama_base_url: str = "http://localhost:11434/v1"

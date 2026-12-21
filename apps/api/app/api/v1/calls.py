@@ -506,6 +506,34 @@ async def start_outbound_call(
             simulated=False,
         )
 
+    # WhatsApp's platform permission (Meta 138006) is verified per contact right
+    # before dialling — a manual dial cannot bypass it any more than a campaign.
+    perm_ok, perm_detail = await call_service.wa_permission_gate(
+        db, principal.tenant_id, payload.contact_id
+    )
+    if not perm_ok:
+        await audit.record(
+            db,
+            action=AuditAction.UPDATE,
+            resource_type="call",
+            resource_id=None,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=f"outbound call not placed: {perm_detail}",
+            changes={"to_number": evaluation.e164, "blocked_reason": "wa_call_permission"},
+            success=False,
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        return OutboundCallResponse(
+            accepted=False,
+            state="no_permission",
+            detail=perm_detail,
+            blocked_reason="wa_call_permission",
+            compliance=evaluation.context,
+            simulated=False,
+        )
+
     from app.models.telephony import PhoneNumber
 
     from_number = None
@@ -565,6 +593,64 @@ async def start_outbound_call(
             simulated=False,
         )
 
+    # On the WhatsApp main channel the call is placed *now*: media offer →
+    # Graph connect → wait for the SDP answer. Anything else queues for the
+    # voice worker as before.
+    if await call_service.active_transport_kind() == "whatsapp":
+        from app.services import wa_calling
+
+        try:
+            await call_service.place_whatsapp_call(db, call)
+        except wa_calling.WaCallError as exc:
+            await audit.record(
+                db,
+                action=AuditAction.UPDATE,
+                resource_type="call",
+                resource_id=call.id,
+                tenant_id=principal.tenant_id,
+                actor_user_id=principal.user_id,
+                description=f"whatsapp placement failed: {exc}",
+                changes={"to_number": evaluation.e164, "reason": str(exc)},
+                success=False,
+                ip_address=request.client.host if request.client else None,
+            )
+            await db.commit()
+            return OutboundCallResponse(
+                call_id=call.id,
+                accepted=False,
+                state="placement_failed",
+                detail=str(exc),
+                blocked_reason=(f"meta_{exc.code}" if exc.code else "placement_failed"),
+                compliance=evaluation.context,
+                simulated=False,
+            )
+        await audit.record(
+            db,
+            action=AuditAction.CREATE,
+            resource_type="call",
+            resource_id=call.id,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=(
+                f"whatsapp call placed to {call.to_number} using agent '{agent.name}' "
+                f"(wacid {call.wa_call_id})"
+            ),
+            changes={"compliance": evaluation.context},
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        return OutboundCallResponse(
+            call_id=call.id,
+            accepted=True,
+            state=call.state.value,
+            detail=(
+                "WhatsApp call placed: Graph accepted the offer and the media handshake "
+                "completed. Status webhooks (RINGING/ACCEPTED/terminate) drive the rest."
+            ),
+            compliance=evaluation.context,
+            simulated=False,
+        )
+
     await audit.record(
         db,
         action=AuditAction.CREATE,
@@ -584,7 +670,7 @@ async def start_outbound_call(
         state=call.state.value,
         detail=(
             "Call queued. The voice worker will pick it up; without a running worker the call "
-            "will remain queued and eventually be marked failed."
+            " will remain queued and eventually be marked failed."
         ),
         compliance=evaluation.context,
         simulated=False,

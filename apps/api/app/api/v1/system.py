@@ -188,6 +188,18 @@ async def hardware(principal: CurrentUser) -> HardwareResponse:
     )
 
 
+def _whatsapp_readiness() -> ChannelReadiness:
+    from app.services import wa_calling
+
+    ok, detail = wa_calling.account_readiness()
+    return ChannelReadiness(
+        ready=ok,
+        detail=(
+            "WhatsApp Business Calling account prerequisites configured" if ok else detail
+        ),
+    )
+
+
 @router.get("/capabilities", response_model=CapabilitiesResponse)
 async def capabilities(principal: TenantPrincipal, db: DbSession) -> CapabilitiesResponse:
     """What is switched on right now, so the UI can disable what cannot work."""
@@ -263,13 +275,10 @@ async def capabilities(principal: TenantPrincipal, db: DbSession) -> Capabilitie
                 else "SIP is not configured: set SIP_ENABLED=true and add a trunk"
             ),
         ),
-        "whatsapp": ChannelReadiness(
-            ready=False,
-            detail=(
-                "WhatsApp Business Cloud API is not connected: add the integration and "
-                "verify the webhook signature secret"
-            ),
-        ),
+        # Main channel: readiness mirrors the exact outbound-calling prerequisites
+        # (docs/WHATSAPP_OUTBOUND.md) so the dashboard never claims a capability
+        # the account does not have.
+        "whatsapp": _whatsapp_readiness(),
     }
 
     return CapabilitiesResponse(

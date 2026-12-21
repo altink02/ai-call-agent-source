@@ -62,18 +62,21 @@ command above unless another is named.
 | 34 | Contacts — create from the UI | Create affordance in the page, server-side validation, API error shown verbatim | **PASS** | `npm run build` → 0; `npx vitest run` → 0 · 5/5; suite → 0 (API POST /contacts covered) | `components/contact-form.tsx`; `app/actions/contacts.ts`; contacts page renders form (opens by default when list empty) | — |
 | 35 | Campaigns module — create, start, pause, cancel with confirmation | UI controls + durable API + worker dispatch | **PASS** (UI + worker); **NOT_RUN** (HTTP-level control tests) | `npm run build` → 0 (routes incl. `/campaigns`); suite → 0 (`test_worker.py` campaign_tick 3) | `app/(app)/campaigns/page.tsx`; `components/campaign-{form,actions}.tsx`; `app/actions/campaigns.ts` | HTTP-level start/pause/cancel assertions → next test addition (no blocker); real dispatch stays behind transport gate (B-01/B-02) |
 | 36 | Six-group navigation (owner decision) | Overview · Agents · Conversations · Contacts · Campaigns · Settings; no dead links | **PASS** | `npx vitest run` → 0 · 5/5 (sidebar↔drawer parity pins the six hrefs) | `components/app-shell.tsx`; `app-shell.test.tsx` `EXPECTED_HREFS`; new `/settings` landing page; sub-pages one level down (knowledge under Agents, providers/tools/system under Settings) | Full keyboard/contrast audit still B-08 |
+| 37 | WhatsApp outbound control plane (Phase C core) | Official `POST /calls` connect/terminate, signed inbound webhooks, strict tenant mapping, call state machine, campaign/dial dispatch gates | **PASS** (contract + plumbing); **NOT_RUN** (live Meta handshake — B-01/B-02) | suite → 0 (189 incl. `test_wa_outbound.py` 27); `alembic check` clean | `app/services/wa_calling.py`; `app/api/v1/whatsapp.py`; `docs/WHATSAPP_OUTBOUND.md`; migration `e3b845b91a4f` | Live `wacid` + webhook sequence + cost only after account/payment/country prerequisites (checklist §4 of that doc) |
+| 38 | WhatsApp call-permission lifecycle | Request throttle (1/24h, 2/7d), temporary 7-day expiry, permanent grants, user vs automatic rejection, 4-unanswered auto-revoke, pre-dispatch recheck | **PASS** | `test_wa_outbound.py` permission tests (state machine + HTTP reply webhook + gate) | `call_permissions` table; `wa_permission_gate` in tick + `/calls/outbound`; contacts UI pill + request action | Per-contact grants only arrive from live Meta webhooks (B-01) |
+| 39 | WhatsApp media path (WebRTC offer/answer) | Real SDP offer with OPUS m-line, answer application, cross-process durable inbox, honest timeout→terminate | **PASS** (aiortc offer + mocked handshake); **NOT_RUN** (live RTP — B-02) | `test_aiortc_offer_carries_an_opus_audio_line`; placement success/timeout tests | `app/services/wa_media.py`; aiortc 1.18 declared in `apps/api/pyproject.toml` | Conversation loop (voice worker) must attach before any real ring — enforced by `conversation_ready` |
 
 ## Summary
 
 | Status | Count (rows) |
 |---|---|
-| PASS | 15 |
+| PASS | 18 |
 | FAIL | 0 |
 | BLOCKED | 6 |
 | NOT_RUN | 13 |
 | SKIPPED | 2 |
 | DISABLED | 1 |
-| **Total** | **37** |
+| **Total** | **40** |
 
 No row is PASS without an executed command and evidence path. No FAIL remains
 open (preexisting failures and their repairs: `docs/AVENCALL_BASELINE.md` §1).

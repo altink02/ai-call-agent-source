@@ -350,6 +350,14 @@ const en = {
   "contacts.form.company": "Company",
   "contacts.form.submit": "Create contact",
   "contacts.created": "Contact created.",
+  "contacts.perm.column": "WhatsApp calls",
+  "contacts.perm.none": "Not requested",
+  "contacts.perm.pending": "Awaiting reply",
+  "contacts.perm.granted": "Allowed",
+  "contacts.perm.expired": "Expired",
+  "contacts.perm.rejected": "Declined",
+  "contacts.perm.revoked": "Revoked",
+  "contacts.perm.request": "Request permission",
 
   "campaigns.title": "Campaigns",
   "campaigns.subtitle": "Durable outbound campaigns with consent checks, calling windows and retries.",
@@ -403,6 +411,12 @@ const en = {
   "settings.toolsHint": "Tool registry: what agents are allowed to call.",
   "settings.knowledge": "Knowledge",
   "settings.knowledgeHint": "Sources and retrieval used to ground agent answers.",
+  "settings.whatsapp": "WhatsApp Business Calling",
+  "settings.whatsappReady": "Prerequisites configured",
+  "settings.whatsappBlocked": "Blocked",
+  "settings.whatsappHint":
+    "Outbound WhatsApp calling connects here: token, phone number id, webhook secrets, business country and the WebRTC media stack.",
+  "campaigns.transportBlocked": "Campaigns cannot dial yet",
 
   "footer.builtFor": "Self-hosted. No paid AI API is used unless an administrator configures one.",
 } as const;
@@ -732,6 +746,14 @@ const de: Dictionary = {
   "contacts.form.company": "Unternehmen",
   "contacts.form.submit": "Kontakt erstellen",
   "contacts.created": "Kontakt erstellt.",
+  "contacts.perm.column": "WhatsApp-Anrufe",
+  "contacts.perm.none": "Nicht angefragt",
+  "contacts.perm.pending": "Antwort ausstehend",
+  "contacts.perm.granted": "Erlaubt",
+  "contacts.perm.expired": "Abgelaufen",
+  "contacts.perm.rejected": "Abgelehnt",
+  "contacts.perm.revoked": "Widerrufen",
+  "contacts.perm.request": "Erlaubnis anfragen",
 
   "campaigns.title": "Kampagnen",
   "campaigns.subtitle":
@@ -791,6 +813,12 @@ const de: Dictionary = {
   "settings.knowledge": "Wissen",
   "settings.knowledgeHint":
     "Quellen und Retrieval für fundierte Agentenantworten.",
+  "settings.whatsapp": "WhatsApp Business Calling",
+  "settings.whatsappReady": "Voraussetzungen konfiguriert",
+  "settings.whatsappBlocked": "Blockiert",
+  "settings.whatsappHint":
+    "Outbound-WhatsApp-Anrufe werden hier verbunden: Token, Phone-Number-ID, Webhook-Secrets, Geschäftsländer und der WebRTC-Medienstack.",
+  "campaigns.transportBlocked": "Kampagnen können noch nicht wählen",
 
   "footer.builtFor":
     "Selbst gehostet. Es wird keine kostenpflichtige KI-API genutzt, sofern kein Administrator eine konfiguriert.",
@@ -1118,6 +1146,14 @@ const sq: Dictionary = {
   "contacts.form.company": "Kompania",
   "contacts.form.submit": "Krijo kontaktin",
   "contacts.created": "Kontakti u krijua.",
+  "contacts.perm.column": "Thirrjet WhatsApp",
+  "contacts.perm.none": "S\'shtë kërkuar",
+  "contacts.perm.pending": "Në pritje përgjigjeje",
+  "contacts.perm.granted": "Lejuar",
+  "contacts.perm.expired": "Skaduar",
+  "contacts.perm.rejected": "Refuzuar",
+  "contacts.perm.revoked": "Tërhequr",
+  "contacts.perm.request": "Kërko leje",
 
   "campaigns.title": "Fushatat",
   "campaigns.subtitle":
@@ -1177,6 +1213,12 @@ const sq: Dictionary = {
   "settings.knowledge": "Njohuria",
   "settings.knowledgeHint":
     "Burimet dhe kthimi që bazojnë përgjigjet e agjentit.",
+  "settings.whatsapp": "WhatsApp Business Calling",
+  "settings.whatsappReady": "Parakushtet konfiguruar",
+  "settings.whatsappBlocked": "Bllokuar",
+  "settings.whatsappHint":
+    "Thirrjet dalëse WhatsApp lidhen këtu: token, phone number id, secret-e webhook-u, vendi i biznesit dhe stack-u WebRTC.",
+  "campaigns.transportBlocked": "Fushatat nuk mund të telefonojnë ende",
 
   "footer.builtFor":
     "Vetë-hostuar. Nuk përdoret asnjë API e paguar e AI-së, përveç nëse një administrator konfiguron një të tillë.",

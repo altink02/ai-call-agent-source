@@ -292,6 +292,51 @@ def _within_calling_window(campaign: Campaign, row: CampaignContact, now) -> boo
     return True
 
 
+async def _place_whatsapp_or_fail(
+    db: AsyncSession, row: Any, call: Any, tenant: Any, stats: dict[str, Any]
+) -> bool:
+    """Place a reserved call through WhatsApp Graph; fold failures into the queue.
+
+    Returns True when Graph accepted the call and the media handshake completed.
+    Permission errors mark the contact FAILED with Meta's own reason (and mirror
+    the revocation); transient errors requeue within the dispatch backoff so a
+    network blip does not permanently burn the contact.
+    """
+    from app.services import call_service, wa_calling
+
+    try:
+        await call_service.place_whatsapp_call(db, call)
+        return True
+    except wa_calling.NoCallPermission as exc:
+        if row.contact_id is not None:
+            perm = await wa_calling.get_permission(
+                db, tenant_id=tenant.id, contact_id=row.contact_id
+            )
+            if perm is not None:
+                perm.status = wa_calling.CallPermissionStatus.REVOKED
+                perm.last_error = str(exc)
+        row.state = ContactState.FAILED
+        row.skip_reason = str(exc)
+        stats["placement_failed"] = stats.get("placement_failed", 0) + 1
+        return False
+    except wa_calling.WaCallError as exc:
+        if exc.retryable:
+            row.state = ContactState.QUEUED
+            row.next_attempt_at = utcnow() + _DISPATCH_BACKOFF
+            row.skip_reason = f"transient placement failure: {exc}"
+            stats["deferred"] += 1
+        else:
+            row.state = ContactState.FAILED
+            row.skip_reason = str(exc)
+            stats["placement_failed"] = stats.get("placement_failed", 0) + 1
+        return False
+    except Exception as exc:
+        row.state = ContactState.FAILED
+        row.skip_reason = f"placement error: {exc}"
+        stats["placement_failed"] = stats.get("placement_failed", 0) + 1
+        return False
+
+
 async def handle_campaign_tick(db: AsyncSession, job: ScheduledJob) -> dict[str, Any]:
     """Drive every RUNNING campaign one step: finalise finished calls, then dial what is due.
 
@@ -482,6 +527,17 @@ async def handle_campaign_tick(db: AsyncSession, job: ScheduledJob) -> dict[str,
                 stats["deferred"] += 1
                 continue
 
+            # WhatsApp call permission is re-checked immediately before dispatch
+            # (spec §11): grants expire and get revoked between import and dial.
+            perm_ok, perm_detail = await call_service.wa_permission_gate(
+                db, tenant.id, row.contact_id
+            )
+            if not perm_ok:
+                row.skip_reason = perm_detail
+                row.next_attempt_at = now + _DISPATCH_BACKOFF
+                stats["deferred"] += 1
+                continue
+
             evaluation = await call_service.evaluate_outbound(
                 db,
                 tenant=tenant,
@@ -522,6 +578,12 @@ async def handle_campaign_tick(db: AsyncSession, job: ScheduledJob) -> dict[str,
             row.last_attempt_at = now
             row.next_attempt_at = None
             row.skip_reason = None
+
+            if (
+                await call_service.active_transport_kind() == "whatsapp"
+                and not await _place_whatsapp_or_fail(db, row, call, tenant, stats)
+            ):
+                continue
             stats["dispatched"] += 1
 
     await db.commit()

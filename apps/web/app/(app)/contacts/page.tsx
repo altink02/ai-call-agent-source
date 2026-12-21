@@ -1,4 +1,5 @@
 import { ContactForm } from "@/components/contact-form";
+import { ContactPermissionCell } from "@/components/contact-permission-cell";
 import {
   Card,
   CardBody,
@@ -98,6 +99,17 @@ export default async function ContactsPage() {
                   align: "right",
                   className: "tabular",
                   cell: (row) => formatInteger(row.call_count, locale),
+                },
+                {
+                  key: "wa_permission",
+                  header: t("contacts.perm.column"),
+                  cell: (row) => (
+                    <ContactPermissionCell
+                      locale={locale}
+                      contactId={row.id}
+                      permission={row.wa_call_permission}
+                    />
+                  ),
                 },
                 {
                   key: "last",

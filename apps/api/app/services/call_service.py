@@ -277,7 +277,28 @@ async def evaluate_outbound(
 
 
 async def transport_ready() -> tuple[bool, str]:
-    """Whether a real call can actually be placed right now."""
+    """Whether a real call can actually be placed right now.
+
+    WhatsApp Business Calling is the main channel (owner brief), so its
+    readiness is checked first; the legacy SIP/LiveKit path remains as the
+    PSTN fallback. When neither is ready the WhatsApp reason leads the message —
+    with the SIP detail appended, because operators debugging a dial failure
+    need to see that *both* paths are down, not just the first one asked.
+    """
+    from app.services import wa_calling
+
+    wa_ok, wa_detail = await wa_calling.transport_readiness()
+    if wa_ok:
+        return True, wa_detail
+
+    sip_ok, sip_detail = await _pstn_transport_ready()
+    if sip_ok:
+        return True, sip_detail
+    return False, f"{wa_detail} ({sip_detail})"
+
+
+async def _pstn_transport_ready() -> tuple[bool, str]:
+    """The original LiveKit + SIP gate, unchanged (PSTN fallback path)."""
     if not settings.sip_enabled:
         return False, (
             "SIP is not configured, so no PSTN call can be placed. Set SIP_ENABLED=true and "
@@ -292,6 +313,58 @@ async def transport_ready() -> tuple[bool, str]:
     if status.livekit_reachable is False:
         return False, f"LiveKit is configured but unreachable: {status.livekit_detail}"
     return True, "transport ready"
+
+
+async def active_transport_kind() -> str:
+    """Which channel would actually dial right now: whatsapp | pstn | none."""
+    from app.services import wa_calling
+
+    wa_ok, _ = await wa_calling.transport_readiness()
+    if wa_ok:
+        return "whatsapp"
+    sip_ok, _ = await _pstn_transport_ready()
+    return "pstn" if sip_ok else "none"
+
+
+async def wa_permission_gate(
+    db: AsyncSession, tenant_id: uuid.UUID, contact_id: uuid.UUID | None
+) -> tuple[bool, str]:
+    """WhatsApp dispatch requires a *valid Meta call permission* for the contact.
+
+    Checked immediately before dispatch (spec §11), not only at import: a grant
+    can expire or be revoked between import and dial. Non-WhatsApp transports
+    skip this gate; a campaign row without a contact cannot be verified at all,
+    so it refuses rather than assuming permission.
+    """
+    from app.services import wa_calling
+
+    if await active_transport_kind() != "whatsapp":
+        return True, ""
+    if contact_id is None:
+        return False, (
+            "WhatsApp calling needs a linked contact to verify call permission; "
+            "this queue row has none"
+        )
+    perm = await wa_calling.get_permission(db, tenant_id=tenant_id, contact_id=contact_id)
+    if wa_calling.permission_is_valid(perm):
+        return True, ""
+    if perm is None:
+        return False, (
+            "no WhatsApp call permission for this contact — send a call-permission "
+            "request from the contact page first"
+        )
+    if perm.status.value == "pending":
+        return False, "WhatsApp call permission request is pending the user's reply"
+    if perm.status.value == "rejected":
+        return False, "the user rejected the call-permission request"
+    if perm.status.value == "revoked":
+        return False, "the call permission was revoked (user action or 4 unanswered calls)"
+    if perm.expires_at is not None:
+        return False, (
+            f"the temporary call permission expired {perm.expires_at.isoformat()} — "
+            "request it again"
+        )
+    return False, "the WhatsApp call permission is not valid"
 
 
 # --------------------------------------------------------------------------------------
@@ -413,6 +486,87 @@ async def reserve_outbound_call(
     # row the reservation just committed without holding any lock.
     call = (await db.execute(select(Call).where(Call.id == call_id))).scalar_one()
     return call
+
+
+# --------------------------------------------------------------------------------------
+# WhatsApp Business Calling placement (the main-channel dial path)
+# --------------------------------------------------------------------------------------
+
+
+async def place_whatsapp_call(
+    db: AsyncSession,
+    call: Call,
+    *,
+    answer_timeout: float = 25.0,
+    graph_client=None,
+) -> None:
+    """Place the reserved call through Meta's ``POST /calls`` (action connect).
+
+    Sequence: build the WebRTC offer → Graph connect → store the ``wacid`` →
+    wait for the SDP answer (local registry first, then the durable inbox, so
+    the webhook may land in another process) → hand it to the peer connection.
+
+    Raises ``WaCallError`` with the call row already marked FAILED — the caller
+    only fixes up its own queue bookkeeping. Nothing is ever reported as placed
+    unless Graph accepted it, and nothing stays "ringing" without an answer.
+    """
+    from app.services import wa_calling, wa_media
+
+    if call.to_number is None:
+        raise wa_calling.WaCallError("call has no destination number")
+
+    session = wa_media.AiortcSession(call.id)
+    wa_media.register_session(session)
+    try:
+        offer = await session.create_offer()
+        result = await wa_calling.place_outbound_call(
+            to=call.to_number,
+            sdp_offer=offer,
+            callback_data=str(call.id),
+            client=graph_client,
+        )
+    except BaseException:
+        wa_media.pop_session(call.id)
+        await session.close()
+        call.state = CallState.FAILED
+        call.failure_reason = "WhatsApp placement failed before Graph accepted the call"
+        call.ended_at = utcnow()
+        raise
+
+    call.wa_call_id = result.call_id
+    call.state = CallState.RINGING
+    if call.started_at is None:
+        call.started_at = utcnow()
+
+    try:
+        # Cross-process handshake: the webhook writes the answer to the durable
+        # inbox first, then tries the local registry — polling the inbox covers
+        # both cases, and deliver_answer applies it to our peer connection.
+        sdp = await wa_media.wait_for_answer_from_db(
+            call.id, timeout=answer_timeout
+        )
+        await wa_media.deliver_answer(call.id, sdp)
+    except Exception as exc:
+        logger.warning(
+            "whatsapp call handshake failed",
+            extra={"call": str(call.id), "error": str(exc)},
+        )
+        # Best-effort terminate for pricing accuracy; the call fails locally
+        # either way, so a Graph error here must not mask the real reason.
+        import contextlib
+
+        with contextlib.suppress(wa_calling.WaCallError):
+            await wa_calling.terminate_outbound_call(
+                call_id=result.call_id, client=graph_client
+            )
+        wa_media.pop_session(call.id)
+        await session.close()
+        call.state = CallState.FAILED
+        call.failure_reason = (
+            f"SDP answer not received within {answer_timeout:.0f}s — media handshake failed"
+        )
+        call.ended_at = utcnow()
+        raise wa_calling.WaCallError(call.failure_reason) from exc
 
 
 # --------------------------------------------------------------------------------------

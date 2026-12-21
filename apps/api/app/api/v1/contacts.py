@@ -26,6 +26,7 @@ from app.db.types import utcnow
 from app.models.audit import AuditAction
 from app.models.contact import (
     Callback,
+    CallPermission,
     Contact,
     ContactConsent,
     ContactTag,
@@ -56,7 +57,7 @@ from app.schemas.contact import (
     PhoneNormalizeResponse,
     SupportTicketPublic,
 )
-from app.services import audit, call_service
+from app.services import audit, call_service, wa_calling
 from app.services.phone import mask, normalize
 
 router = APIRouter(prefix="/contacts", tags=["contacts"])
@@ -620,8 +621,38 @@ async def list_contacts(
         .all()
     )
 
+    items = [ContactPublic.model_validate(row) for row in rows]
+    if rows:
+        from app.services import wa_calling as _wa
+
+        perms = (
+            (
+                await db.execute(
+                    select(CallPermission).where(
+                        CallPermission.tenant_id == principal.tenant_id,
+                        CallPermission.contact_id.in_([row.id for row in rows]),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        now = utcnow()
+        by_contact = {
+            perm.contact_id: {
+                "status": perm.status.value,
+                "permanent": perm.permanent,
+                "expires_at": perm.expires_at.isoformat() if perm.expires_at else None,
+                "valid": _wa.permission_is_valid(perm, now=now),
+                "unanswered_count": perm.unanswered_count,
+            }
+            for perm in perms
+        }
+        for item, row in zip(items, rows, strict=False):
+            item.wa_call_permission = by_contact.get(row.id)
+
     return Page[ContactPublic](
-        items=[ContactPublic.model_validate(row) for row in rows],
+        items=items,
         total=total,
         limit=pagination.limit,
         offset=pagination.offset,
@@ -861,3 +892,121 @@ async def record_consent(
     )
     await db.commit()
     return Message(message="consent recorded")
+
+
+# ======================================================================================
+# WhatsApp call permission (Meta's per-user grant — required before any outbound call)
+# ======================================================================================
+
+
+@router.get("/{contact_id}/call-permission")
+async def get_call_permission(
+    contact_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> dict:
+    """Current permission state plus what the operator may do next."""
+    if not principal.can("contact:read"):
+        raise Forbidden("missing permission contact:read")
+
+    contact = await _load_contact(db, principal.tenant_id, contact_id)
+    perm = await wa_calling.get_permission(
+        db, tenant_id=principal.tenant_id, contact_id=contact.id
+    )
+    can_request, request_block = wa_calling.can_request_permission(perm)
+    from app.services import wa_media
+
+    return {
+        "contact_id": str(contact.id),
+        "status": perm.status.value if perm else "none",
+        "permanent": bool(perm.permanent) if perm else False,
+        "granted_at": perm.granted_at.isoformat() if perm and perm.granted_at else None,
+        "expires_at": perm.expires_at.isoformat() if perm and perm.expires_at else None,
+        "valid": wa_calling.permission_is_valid(perm),
+        "unanswered_count": perm.unanswered_count if perm else 0,
+        "source": perm.source if perm else None,
+        "can_request": can_request and wa_calling.is_configured(),
+        "request_blocked_reason": (
+            request_block
+            if request_block
+            else (
+                None
+                if wa_calling.is_configured()
+                else "WhatsApp messaging credentials are not configured"
+            )
+        ),
+        "sdp_provider_available": wa_media.sdp_provider_available(),
+    }
+
+
+@router.post("/{contact_id}/call-permission", status_code=status.HTTP_202_ACCEPTED)
+async def send_call_permission_request(
+    contact_id: uuid.UUID,
+    principal: TenantPrincipal,
+    db: DbSession,
+    request: Request,
+    body: dict | None = None,
+) -> dict:
+    """Send Meta's interactive call-permission request to this contact.
+
+    Throttled by Meta's rules (1/24h, 2/7d) — enforced locally *and* surfaced
+    from Graph. Only sent with explicit operator intent; campaigns never send
+    permission requests on their own (a cold message asking for permission is
+    itself an unsolicited contact).
+    """
+    if not principal.can("contact:write"):
+        raise Forbidden("missing permission contact:write")
+
+    contact = await _load_contact(db, principal.tenant_id, contact_id)
+    if not wa_calling.is_configured():
+        raise Conflict(
+            "WhatsApp messaging is not configured: set WHATSAPP_TOKEN and "
+            "WHATSAPP_PHONE_NUMBER_ID first"
+        )
+
+    perm = await wa_calling.get_or_create_permission(
+        db, tenant_id=principal.tenant_id, contact_id=contact.id
+    )
+    can_request, reason = wa_calling.can_request_permission(perm)
+    if not can_request:
+        raise Conflict(reason)
+
+    text = "We would like to call you on WhatsApp about your enquiry."
+    if isinstance(body, dict) and body.get("text"):
+        text = str(body["text"])[:1024]
+
+    try:
+        message_id = await wa_calling.request_call_permission(
+            to=contact.phone, body_text=text
+        )
+    except wa_calling.WaCallError as exc:
+        perm.last_error = str(exc)
+        await audit.record(
+            db,
+            action=AuditAction.UPDATE,
+            resource_type="contact",
+            resource_id=contact.id,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=f"call-permission request failed: {exc}",
+            success=False,
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        raise Conflict(str(exc)) from exc
+
+    wa_calling.record_request_sent(perm)
+    await audit.record(
+        db,
+        action=AuditAction.CREATE,
+        resource_type="contact",
+        resource_id=contact.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"call-permission request sent ({message_id or 'no message id'})",
+        ip_address=request.client.host if request.client else None,
+    )
+    await db.commit()
+    return {
+        "status": perm.status.value,
+        "message_id": message_id,
+        "can_request": wa_calling.can_request_permission(perm)[0],
+    }

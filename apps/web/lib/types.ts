@@ -415,6 +415,14 @@ export interface KnowledgeSourcePublic {
 // Contacts
 // ---------------------------------------------------------------------------------------------
 
+export interface WaCallPermissionSnapshot {
+  status: "pending" | "granted" | "rejected" | "revoked";
+  permanent: boolean;
+  expires_at: string | null;
+  valid: boolean;
+  unanswered_count: number;
+}
+
 export interface ContactPublic {
   id: string;
   first_name: string;
@@ -433,6 +441,8 @@ export interface ContactPublic {
   last_contacted_at: string | null;
   call_count: number;
   created_at: string;
+  /** WhatsApp call-permission snapshot (null = no record). */
+  wa_call_permission: WaCallPermissionSnapshot | null;
 }
 
 export interface DncPublic {

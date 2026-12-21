@@ -63,3 +63,40 @@ export async function createContactAction(
   revalidatePath("/contacts");
   return { error: null, fieldErrors: {}, created: true };
 }
+
+export interface PermissionRequestState {
+  error: string | null;
+  /** API message shown verbatim (success or refusal — throttles included). */
+  message: string | null;
+}
+
+/** Send Meta's call-permission request to one contact (operator-initiated only). */
+export async function requestCallPermissionAction(
+  _previous: PermissionRequestState,
+  formData: FormData,
+): Promise<PermissionRequestState> {
+  const ctx = await getActionContext();
+  if (!ctx) {
+    return { error: "Your session has expired. Sign in again.", message: null };
+  }
+  const contactId = String(formData.get("contact_id") ?? "").trim();
+  if (!contactId) {
+    return { error: "Missing contact.", message: null };
+  }
+  const result = await apiPost<{ status?: string; message_id?: string }>(
+    `/contacts/${contactId}/call-permission`,
+    ctx,
+    {},
+  );
+  // Revalidate so the pill reflects PENDING immediately.
+  revalidatePath("/contacts");
+  if (!result.ok) {
+    return { error: result.message, message: null };
+  }
+  return {
+    error: null,
+    message: result.data?.message_id
+      ? `request sent (${result.data.message_id})`
+      : "request sent",
+  };
+}

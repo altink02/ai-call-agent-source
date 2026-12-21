@@ -177,3 +177,20 @@ derivative-work trap above.
 button. Higher-quality voices need model weights; Hugging Face and GitHub
 release-asset hosts are unreachable from this environment (B-11), so no
 quality upgrade is claimed.
+
+## 5. WebRTC stack — aiortc 1.18 (WhatsApp media)
+
+**Decision: ADOPTED as the SDP offer/answer peer for Graph calling.**
+
+| Item | Value |
+|---|---|
+| Project | [aiortc/aiortc](https://github.com/aiortc/aiortc) |
+| Version | 1.18.0 (PyPI wheel; declared `aiortc>=1.14` in `apps/api/pyproject.toml`) |
+| Licence | **BSD-3-Clause** (dependencies: pylibsrtp BSD, aioice BSD, PyAV BSD) |
+| Role | One `RTCPeerConnection` per outbound call: generates the OPUS audio offer posted to `POST /calls`, applies Meta's SDP answer from the Call Connect webhook |
+| Verified | `test_aiortc_offer_carries_an_opus_audio_line` — offer contains `v=0`, `m=audio`, `opus` |
+
+Why not something else: the alternative would be hand-rolling SDP/ICE/DTLS —
+rejected as the highest-risk code in the calling path. Pipecat's WebRTC
+transport remains the conversation-runtime choice (§2.4) and will drive the
+audio tracks on top of this peer connection once the voice worker attaches.

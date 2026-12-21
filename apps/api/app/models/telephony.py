@@ -81,6 +81,12 @@ class PhoneNumber(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         index=True,
     )
     number: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
+    #: Meta Cloud API ``phone_number_id`` for this number — the strict mapping from
+    #: an inbound webhook's ``metadata.phone_number_id`` to a tenant. Unmapped ids
+    #: are rejected, never guessed.
+    wa_phone_number_id: Mapped[str | None] = mapped_column(
+        String(64), nullable=True, unique=True, index=True
+    )
     label: Mapped[str] = mapped_column(String(120), nullable=False, default="")
     country_code: Mapped[str | None] = mapped_column(String(2), nullable=True)
     is_test_number: Mapped[bool] = mapped_column(Boolean, nullable=False, default=False)
