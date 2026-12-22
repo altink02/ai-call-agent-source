@@ -1,5 +1,10 @@
 # PHASE_3_LOCAL_VERIFICATION.md — real-time voice: owner-machine evidence + build record
 
+> **Phase 3.1** (fact-grounding, latency instrumentation, voice-language
+> validation, benchmark): acceptance procedure → `docs/PHASE_3_1_ACCEPTANCE.md`;
+> benchmark questions → `docs/PHASE_3_1_BENCHMARK.md`. This file remains the
+> Phase 3.0 procedure.
+
 **Status (2026-12-22, branch `arena/f5ba8a97-ai-call-agent-source`):** the voice
 runtime, the browser Voice Playground and the authenticated WebSocket PCM transport are
 **implemented** and **locally verified on the dev-lite path with a synthetic microphone**

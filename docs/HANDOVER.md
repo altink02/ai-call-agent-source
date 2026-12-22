@@ -376,3 +376,34 @@ the repository or its history.
 runtime — only `docs/VOICE_BENCHMARK.md` and empty provider stubs. All voice work is on
 `arena/f5ba8a97-ai-call-agent-source` as additive modules plus the small shared hooks
 listed above; no concurrent changes were overwritten.
+
+## Update 2026-12-22 (round 4) — Phase 3.1: grounding, latency instrumentation, no-fallback voice
+
+- **Shared knowledge:** the voice path uses the same tenant-scoped DB-backed
+  retriever as text (`116bc17`); deleted/deactivated content disappears from
+  both; regression tests `tests/test_phase31_voice_retrieval.py` (13).
+- **Voice-language validation:** `voice_language`/`voice_id` stored per agent,
+  validated on ticket creation (language × locale × installed voices), clear
+  actionable readiness errors — the silent first-installed-voice fallback is
+  gone.
+- **Latency:** full stage metrics (`stt_ms`, `retrieval_ms`, `prompt_ms`,
+  `ttft_ms`, `generation_ms`, `tool_ms`, token usage, `tts_startup_ms`,
+  `interrupt_ms`, `audio_stop_ms`, client `queue_ms`) in one `metrics.turn`
+  log line + WS `turn_metrics`; stable system prompt for llama.cpp prefix
+  caching; session warm-up moves the Piper/whisper cold start out of the first
+  answer; Piper per-phrase spawn remains the known structural cost (options in
+  `OPEN_SOURCE_DECISIONS.md` §8 — none implemented without measurement).
+- **Fact-grounding:** `agents.business_facts` (migration `p31a0bfacts01`),
+  Agent Studio “Business facts” editor, authoritative prompt section quoting
+  prices/hours/exceptions verbatim with no-invention rules and callback on
+  unknowns (`c500e98`).
+- **Natural conversation:** unexpected-question, caller-memory and objection
+  rules in both prompt styles; Voice Library shows only real metadata
+  (size/sample rate/dataset/licence pointer) — no fake gender/emotion/preview.
+- **Browser audio:** AudioWorklet evaluated and documented
+  (`PHASE_3_1_ACCEPTANCE.md` §7); ScriptProcessor retained until a measured
+  glitch justifies the rewrite.
+- **Verification:** `scripts/dev.py verify` → **341 tests** green; `tsc` 0;
+  `next build` 0; `alembic check` clean. Latency/quality targets **pending
+  WorkBuddy** (BLOCKERS P3.1-L1/Q1/V1). Acceptance:
+  `docs/PHASE_3_1_ACCEPTANCE.md`; benchmark: `docs/PHASE_3_1_BENCHMARK.md`.

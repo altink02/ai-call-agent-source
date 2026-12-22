@@ -290,14 +290,34 @@ async def voice_readiness(
         if voices_dir.is_dir():
             for onnx_file in sorted(voices_dir.glob("*.onnx")):
                 parts = onnx_file.stem.split("-")
-                voices.append(
-                    {
-                        "id": onnx_file.stem,
-                        "language": parts[0].split("_")[0] if parts else "",
-                        "name": onnx_file.stem,
-                        "size_mb": str(round(onnx_file.stat().st_size / 1048576, 1)),
-                    }
-                )
+                # Voice Library metadata from the .onnx.json sidecar — only keys
+                # that actually exist there; gender/emotion are NOT claimed
+                # (Piper voices do not carry them) — Phase 3.1 §5 honesty.
+                meta: dict[str, Any] = {}
+                sidecar = onnx_file.parent / f"{onnx_file.name}.json"
+                if sidecar.is_file():
+                    try:
+                        loaded = json.loads(sidecar.read_text(encoding="utf-8"))
+                        if isinstance(loaded, dict):
+                            meta = loaded
+                    except Exception:
+                        meta = {}
+                raw_audio = meta.get("audio")
+                audio: dict[str, Any] = raw_audio if isinstance(raw_audio, dict) else {}
+                entry: dict[str, str] = {
+                    "id": onnx_file.stem,
+                    "language": parts[0].split("_")[0] if parts else "",
+                    "name": onnx_file.stem,
+                    "size_mb": str(round(onnx_file.stat().st_size / 1048576, 1)),
+                    "license": "per-voice — THIRD_PARTY_LICENSE_AUDIT",
+                }
+                sample_rate = str(audio.get("sample_rate") or "").strip()
+                if sample_rate:
+                    entry["sample_rate"] = sample_rate
+                dataset = str(meta.get("dataset") or "").strip()
+                if dataset:
+                    entry["dataset"] = dataset
+                voices.append(entry)
         if not exe_ok:
             tts_problem = (
                 "missing",
@@ -449,6 +469,24 @@ async def voice_readiness(
 # --------------------------------------------------------------------------------------
 
 
+async def _warm_engines(prepared: PreparedVoiceSession) -> None:
+    """Trigger STT model load + one tiny TTS synthesis (Phase 3.1)."""
+    stt = prepared.stt
+    health = getattr(stt, "health", None)
+    if callable(health):
+        with contextlib.suppress(Exception):
+            await health()
+    with contextlib.suppress(Exception):
+        request = SynthesisRequest(
+            text=".",
+            voice_id=prepared.voice_id,
+            language=prepared.language,
+            speed=1.0,
+        )
+        async for _chunk in prepared.tts.synthesize_stream(request):
+            pass
+
+
 def _hooks_for(prepared: PreparedVoiceSession) -> VoiceHooks:
     stt = prepared.stt
     tts = prepared.tts
@@ -501,6 +539,7 @@ async def voice_stream(websocket: WebSocket) -> None:
             await websocket.send_bytes(data)
 
     pipeline: VoicePipeline | None = None
+    warm_task: asyncio.Task[Any] | None = None
     try:
         async with get_sessionmaker()() as db:
             try:
@@ -563,6 +602,13 @@ async def voice_stream(websocket: WebSocket) -> None:
             )
             await pipeline.start()
 
+            # Phase 3.1 (latency): pay the cold start now — the faster-whisper
+            # model load and the first Piper process+model load happen while the
+            # caller is still granting the microphone, not inside the first
+            # answer. Best-effort: a warm-up failure surfaces as a real error on
+            # the first turn, never as a fake success here.
+            warm_task = asyncio.create_task(_warm_engines(prepared))
+
             while True:
                 message = await websocket.receive()
                 if message.get("type") == "websocket.disconnect":
@@ -606,6 +652,8 @@ async def voice_stream(websocket: WebSocket) -> None:
                 {"type": "error", "stage": "transport", "message": "The voice session ended unexpectedly."}
             )
     finally:
+        if warm_task is not None and not warm_task.done():
+            warm_task.cancel()
         if pipeline is not None:
             with contextlib.suppress(Exception):
                 await pipeline.close()

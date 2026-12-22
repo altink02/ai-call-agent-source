@@ -12,6 +12,12 @@
    what was tested, what is NOT RUN, and the exact start/verify commands.
 4. `docs/VERIFICATION_MATRIX.md` + `docs/BLOCKERS.md` — evidence and gaps.
 
+**Phase 3.1 (current work):** acceptance procedure
+`docs/PHASE_3_1_ACCEPTANCE.md`, benchmark `docs/PHASE_3_1_BENCHMARK.md`;
+verify target ≥341 tests (`scripts/dev.py verify` = licence + lint + types +
+tests). Latency/quality targets are measured by WorkBuddy on the owner machine
+— never claimed from the sandbox.
+
 **House rules that are load-bearing** (details in the root `HANDOVER.md`):
 
 - Claim only what you ran. Network/hardware/credential limits are **NOT RUN**,

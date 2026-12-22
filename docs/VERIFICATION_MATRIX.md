@@ -174,3 +174,21 @@ NOT RUN. Details: `docs/PHASE_3_LOCAL_VERIFICATION.md`.
 | P3-22 | Real STT/TTS latency & RAM on owner CPU (§11) | **NOT RUN** | metrics plumbing verified here; numbers must come from the owner run |
 | P3-23 | Docker acceptance (stack.py compose path) | **NOT RUN** | no Docker daemon in sandbox (inherits L13/L14) |
 | P3-24 | Quality retest of Phase-2 failures L8/L9 | **NOT RUN (open)** | mitigations implemented (P3-2..5); acceptance needs owner re-run of the 25-turn suite |
+
+### Phase 3.1 (Arena, 2026-12-22)
+
+| ID | Requirement | Status | Evidence |
+| --- | --- | --- | --- |
+| P31-1 | Shared voice/text knowledge retrieval | **IMPLEMENTED / VERIFIED** | `116bc17`; `tests/test_phase31_voice_retrieval.py` (13) |
+| P31-2 | Voice × language × locale validation, no silent fallback | **IMPLEMENTED / VERIFIED** | `116bc17`; readiness + ticket-path validation tests |
+| P31-3 | Latency stage instrumentation + session warm-up | **IMPLEMENTED / VERIFIED** | `e568d75` + follow-up; `tests/test_phase31_latency_metrics.py` (5) |
+| P31-4 | Stable system prompt (llama.cpp prefix cache) + no cross-request knowledge cache | **IMPLEMENTED / VERIFIED** | prefix/isolation test in `test_phase31_latency_metrics.py` |
+| P31-5 | Tool relevance threshold + always-on compliance tools | **IMPLEMENTED / VERIFIED** | `e568d75` tool tests (DE/EN cues) |
+| P31-6 | Business facts editor + authoritative prompt section (verbatim, no invention, callback) | **IMPLEMENTED / VERIFIED** | `c500e98`; `tests/test_phase31_grounding.py` (10) incl. no-salon-hardcode scan |
+| P31-7 | Natural-conversation rules in both prompt styles | **IMPLEMENTED / VERIFIED** | `test_natural_conversation_rules_in_both_styles` |
+| P31-8 | Voice Library honesty (real metadata only, no fake controls) | **IMPLEMENTED / VERIFIED** | readiness sidecar metadata + studio select; `tsc` 0 |
+| P31-9 | Browser AudioWorklet evaluation | **DOCUMENTED, NO CODE CHANGE** | `PHASE_3_1_ACCEPTANCE.md` §7 — measured-working ScriptProcessor retained per brief |
+| P31-10 | 4-language realistic benchmark (35 items, critical-fact rules) | **CREATED / RUN PENDING** | `docs/PHASE_3_1_BENCHMARK.md`; BLOCKERS P3.1-Q1 |
+| P31-11 | TTFA 3–5 s median / p95 < 8 s / stop ≤ 500 ms | **NOT CLAIMED — PENDING** | BLOCKERS P3.1-L1 (metrics shipped, owner run required) |
+| P31-12 | Quality ≥90 % genuine multilingual, 0 critical-fact failures | **NOT CLAIMED — PENDING** | BLOCKERS P3.1-Q1 |
+| P31-13 | Preserve test baseline + full local gates | **PASS 2026-12-22** | `scripts/dev.py verify` → 341 tests; `tsc` 0; `next build` 0; `alembic check` clean |

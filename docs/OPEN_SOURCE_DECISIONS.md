@@ -346,3 +346,21 @@ all verifiable in this diff:
 per-voice audit; Silero MIT (code+weights); faster-whisper MIT; pipecat
 BSD-2 / livekit Apache-2 studied but not shipped, so no obligations accrue
 from them.
+
+## 8. Phase 3.1 upstream latency evaluation (2026-12-22)
+
+* **llama.cpp server** — prompt-prefix reuse per slot is leveraged by making
+  the system prompt a stable prefix (variable knowledge on the user message).
+  No fork, no dependency. Prompt-eval vs generation split is read from the
+  owner's `llama-server` logs; never duplicated or estimated in our SDK.
+* **Piper (piper1-gpl, GPL-3.0)** — stays a subprocess (decision D-014).
+  Phase 3.1 adds session-start warm-up so process+model load happens before
+  the first turn. Options evaluated and **not implemented without a
+  measurement**: long-lived CLI process with a line protocol (needs a framing
+  test against the installed binary), third-party `piper-tts-server` (new
+  dependency + licence audit), in-process `PiperVoice` Python API (**rejected
+  — GPL code inside the app venv**).
+* **faster-whisper (MIT)** — one model instance per process (created at
+  session warm-up, reused across turns; never reloaded per phrase).
+* **Silero VAD via onnxruntime-silero (MIT)** — in-process, no spawn; still
+  unverified by us (BLOCKERS P3-D2); no change.

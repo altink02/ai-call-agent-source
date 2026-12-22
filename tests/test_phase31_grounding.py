@@ -70,6 +70,17 @@ class TestBusinessFactsPrompt:
         assert "Business facts (authoritative)" not in prompt
         assert business_facts_block({}) == ""
 
+    def test_natural_conversation_rules_in_both_styles(self) -> None:
+        """Phase 3.1 §6: unexpected questions, memory of the caller's answers
+        and objection handling are in BOTH style variants (compaction must not
+        drop them)."""
+        from app.agent.prompt import TELEPHONE_STYLE, TELEPHONE_STYLE_COMPACT
+
+        for style in (TELEPHONE_STYLE, TELEPHONE_STYLE_COMPACT):
+            assert "unexpected" in style
+            assert "already told you" in style
+            assert "objections" in style.lower()
+
     def test_arbitrary_business_not_hard_coded(self) -> None:
         """The feature must serve any business — no salon benchmark in code."""
         facts = {

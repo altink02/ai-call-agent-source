@@ -144,3 +144,15 @@ mentioned there.
   utility `scripts/storage_monitor.py`; Qwen3-4B assessed as NOT fitting now (disk + RAM).
 - Exposed local admin password rotated; helper scripts read `data/.admin_pass`; no secrets
   in the repo. `scripts/docker/start.ps1 -NoOllama` fixed.
+
+## Phase 3.1 (2026-12-22, Arena)
+
+- Merge fixes (shared voice/text retrieval, voice×language validation, doc
+  audit): `116bc17`; latency instrumentation + stable prompt prefix + tool
+  relevance threshold: `e568d75`; fact-grounding (business facts editor +
+  authoritative prompt section): `c500e98`; natural-conversation rules,
+  warm-up, Voice Library metadata: follow-up commit.
+- Acceptance procedure: `docs/PHASE_3_1_ACCEPTANCE.md`; benchmark:
+  `docs/PHASE_3_1_BENCHMARK.md` (DE/EN-US/SQ-Standard/Gheg, 35 items).
+- Pending WorkBuddy/owner: TTFA measurements (P3.1-L1), quality benchmark run
+  (P3.1-Q1), voice listening tests (P3.1-V1). Phase 4 / WhatsApp not started.

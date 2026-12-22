@@ -97,6 +97,10 @@ interface VoiceInfo {
   language: string;
   name: string;
   size_mb: string;
+  /** Per-voice licence pointer (current piper set = GPL-3.0, per-voice audit) */
+  license?: string;
+  sample_rate?: string;
+  dataset?: string;
 }
 
 interface Readiness {
@@ -713,7 +717,9 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
                 <option value="">Automatic for the language</option>
                 {(readiness?.voices ?? []).filter((v) => v.language === language).map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.id} ({v.language}, {v.size_mb} MB)
+                    {v.id} ({v.language}, {v.size_mb} MB
+                    {v.sample_rate ? `, ${v.sample_rate} Hz` : ''}
+                    {v.dataset ? `, ${v.dataset}` : ''})
                   </option>
                 ))}
                 {(readiness?.voices ?? []).every((v) => v.language !== language) ? (

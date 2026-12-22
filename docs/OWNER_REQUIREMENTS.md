@@ -215,3 +215,23 @@ older document disagree, this section wins for Phase 3.
     lockfiles/scripts; verify the remote; update PR #1; leave nothing
     necessary in Arena; no weights/credentials/recordings/databases/private
     info in the repo; no force-push; no WhatsApp/Phase-4 work in this phase.
+
+## Phase 3.1 addendum (2026-12-22)
+
+Durable form of the Phase-3.1 instructions (quality, latency, fact-grounding,
+natural conversation, voice library, browser audio, hardware, acceptance):
+
+1. **Targets are measurements, not permissions.** TTFA/quality numbers are
+   only claimed from WorkBuddy's owner-machine runs with the shipped metrics;
+   misses are documented with the exact stage bottleneck.
+2. **Fact-grounding:** prices, hours and holiday exceptions are owner-editable
+   structured data quoted verbatim; unknowns offer a callback; no invented
+   business actions; nothing salon-specific may be hard-coded.
+3. **One voice architecture stays** (Phase-3 standing); no competing runtime,
+   no automatic downloads, no fake controls (gender/emotion/preview must be
+   real or absent), no dialect claims without listening tests.
+4. **Browser audio** may only be replaced with a measured reason; the current
+   ScriptProcessor path is evaluated in `PHASE_3_1_ACCEPTANCE.md` §7.
+5. Acceptance: 310-test baseline preserved (now 341), 4-language benchmark in
+   `docs/PHASE_3_1_BENCHMARK.md` (≥90 % target, 0 critical-fact failures,
+   simulated labelled separately), WorkBuddy executes the final runs.
