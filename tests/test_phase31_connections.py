@@ -239,7 +239,12 @@ class TestConfirmationStringsSurviveGuard:
             sentence,
             evidence=[Evidence("callback_requested", "rec-2", "R-ABC123DEF45")],
         )
-        assert out == sentence
+        # round 2 renders the structured confirmation from the verified evidence:
+        # callback domain (never a ticket claim), stored reference and status kept.
+        assert out, "the sentence must not be neutralized"
+        assert "R-ABC123DEF45" in out
+        assert "pending" in out
+        assert "T-" not in out
 
     async def test_failed_write_never_confirms_through_stream(
         self, db_session: Any, tenant: uuid.UUID
@@ -329,7 +334,7 @@ class TestCallerConfirmationWorkflow:
         first = await session.respond("Ich habe ein Problem mit meinem Termin.")
         # a confirmation question in the conversation language must reach the caller
         assert session._pending_action is not None
-        assert session._pending_action.name == "create_support_ticket"
+        assert session._pending_action.action == "create_support_ticket"
         assert "Ja" in first.reply or "ja" in first.reply.lower(), first.reply
         # nothing saved yet, and no success claim
         assert await _ticket_count(db_session, tenant, "Termin verschieben") == 0
@@ -463,22 +468,36 @@ class TestCallerConfirmationWorkflow:
     async def test_model_reproposal_without_approval_never_executes(
         self, db_session: Any, tenant: uuid.UUID
     ) -> None:
-        """No approval → the tool stays gated, whatever the model emits."""
+        """No approval → the tool never runs, whatever the model emits.
+
+        Round-2 semantics: an unrelated caller turn discards the proposal (an old
+        "yes" can never be reused later), and a fresh model proposal is gated
+        again — still not executed without a new approval.
+        """
         session = _session(
             tenant,
             db_session,
             [
                 ("Ich frage nach.", [_ticket_call("Ohne Zustimmung")]),
-                ("", []),  # turn 1 ends after the gated proposal
+                ("", []),  # turn 2: caller's unrelated answer -> proposal discarded
                 ("Noch einmal:", [_ticket_call("Ohne Zustimmung")]),
-                ("", []),  # turn 2 re-proposes — still gated
+                ("", []),  # turn 3: model re-proposes -> gated again
             ],
         )
         await session.respond("Bitte speichern.")
         assert session._pending_action is not None
         await session.respond("Moment noch.")
+        # unrelated turn: the proposal is discarded, nothing executed
+        assert session._pending_action is None
         assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0
-        assert session._pending_action is not None  # still awaiting the caller
+        # a late "yes" must not execute anything (no pending proposal anymore)
+        await session.respond("Ja.")
+        assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0
+        # the model re-proposing creates a NEW gated proposal, still unexecuted
+        assert session._pending_action is not None
+        await session.respond("Nein.")
+        assert session._pending_action is None
+        assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0
 
     async def test_model_generated_confirmation_flag_is_not_trusted(
         self, db_session: Any, tenant: uuid.UUID
@@ -585,41 +604,57 @@ class TestDuplicateRequestRecovery:
     async def test_conflict_rolls_back_rereads_and_session_stays_usable(
         self, db_session: Any, tenant: uuid.UUID, monkeypatch: pytest.MonkeyPatch
     ) -> None:
-        from app.db.session import session_scope
+        from app.db.session import get_sessionmaker
+        from sqlalchemy.exc import IntegrityError
 
-        # First caller stores the record.
-        winner = ToolServices(db=db_session, tenant_id=tenant)
-        first = await winner.create_ticket(subject="Doppelte Anfrage")
-        assert first["duplicate"] is False
+        subject = "Doppelte Anfrage"
+        expected_ref = ToolServices._deterministic_reference(
+            "T", tenant, None, None, subject, "", "normal", ""
+        )
 
-        # Second caller, separate session: its lookup is stale (misses the row),
-        # so it walks straight into the unique conflict.
-        async with session_scope() as loser_session:
-            loser = ToolServices(db=loser_session, tenant_id=tenant)
-            real_lookup = loser._find_ticket_by_reference
-            calls = {"n": 0}
+        loser = ToolServices(db=db_session, tenant_id=tenant)
+        real_commit = loser.db.commit
+        state = {"failed": False}
 
-            async def stale_then_real(reference: str) -> Any:
-                calls["n"] += 1
-                if calls["n"] == 1:
-                    return None  # stale read: pretends the row does not exist
-                return await real_lookup(reference)
+        async def commit_fails_once() -> None:
+            if not state["failed"]:
+                state["failed"] = True
+                # the unique index rejects the losing transaction
+                raise IntegrityError("INSERT ...", {}, Exception("unique violation"))
+            await real_commit()
 
-            monkeypatch.setattr(loser, "_find_ticket_by_reference", stale_then_real)
-            second = await loser.create_ticket(subject="Doppelte Anfrage")
+        async def twin_commits_then_reread(lookup: Any) -> Any:
+            # the competing writer (a SEPARATE session) has stored the row;
+            # the loser rolls back and must find it by rereading.
+            maker = get_sessionmaker()
+            async with maker() as twin:
+                twin.add(
+                    SupportTicket(
+                        tenant_id=tenant,
+                        reference=expected_ref,
+                        subject=subject,
+                        priority="normal",
+                    )
+                )
+                await twin.commit()
+            return await lookup()
 
-            # The losing transaction rolled back, reread, and confirmed the SAME record.
-            assert second["duplicate"] is True
-            assert second["reference"] == first["reference"]
-            assert second["record_id"] == first["record_id"]
-            assert calls["n"] >= 2
+        monkeypatch.setattr(loser.db, "commit", commit_fails_once)
+        monkeypatch.setattr(loser, "_reread_after_conflict", twin_commits_then_reread)
 
-            # The session remains usable afterwards.
-            other = await loser.create_ticket(subject="Anderes Anliegen")
-            assert other["duplicate"] is False
-            assert other["reference"] != first["reference"]
+        second = await loser.create_ticket(subject=subject)
 
-        count = await _ticket_count(db_session, tenant, "Doppelte Anfrage")
+        # The losing transaction rolled back, reread, and confirmed the SAME record.
+        assert second["duplicate"] is True
+        assert second["reference"] == expected_ref
+        assert state["failed"] is True
+
+        # The session remains usable afterwards (the one-shot commit now works).
+        other = await loser.create_ticket(subject="Anderes Anliegen")
+        assert other["duplicate"] is False
+        assert other["reference"] != expected_ref
+
+        count = await _ticket_count(db_session, tenant, subject)
         assert count == 1
 
     async def test_simultaneous_retries_converge_on_one_row(
@@ -671,14 +706,14 @@ class TestDuplicateRequestRecovery:
 
         svc = ToolServices(db=db_session, tenant_id=tenant)
 
-        async def always_miss(reference: str) -> Any:
-            del reference
-            return None
+        async def no_row_found(lookup: Any) -> Any:
+            del lookup
+            return None  # the twin's row genuinely cannot be found
 
         async def broken_commit() -> None:
             raise IntegrityError("stmt", {}, Exception("unique violation"))
 
-        monkeypatch.setattr(svc, "_find_ticket_by_reference", always_miss)
+        monkeypatch.setattr(svc, "_reread_after_conflict", no_row_found)
         monkeypatch.setattr(svc.db, "commit", broken_commit)
         with pytest.raises(IntegrityError):  # imported locally above
             await svc.create_ticket(subject="Nie sichtbar")
@@ -708,7 +743,7 @@ class TestStreamingPaths:
                     # is held, resolved against the execution's evidence at flush,
                     # and must survive (text chunked at 6-char boundaries above).
                     "Ihre Rückrufanfrage ist gespeichert. Ich nenne die Referenz gleich.",
-                    [_callback_call("+491705550001")],
+                    [_callback_call("+491705550111")],
                 ),
                 ("", []),
             ],
@@ -718,7 +753,7 @@ class TestStreamingPaths:
             await db_session.execute(
                 select(Callback).where(
                     Callback.tenant_id == tenant,
-                    Callback.phone == "+491705550001",
+                    Callback.phone == "+491705550111",
                 )
             )
         ).scalar_one()
@@ -756,11 +791,21 @@ class TestStreamingPaths:
 
 
 def test_confirmation_verdict_recognizes_approvals_and_rejections() -> None:
-    from app.agent.confirmation import confirmation_verdict
+    """The server-owned verdict classifies the CALLER's answer to the question.
+
+    ``approve``/``reject`` decide the pending action; ``None`` (unrelated text)
+    discards the proposal — so an old "yes" can never authorize a later action.
+    """
+    from app.agent.conversation import _approval_decision
 
     for text in ("Ja.", "Ja, bitte!", "Yes.", "Sure.", "Po.", "Okay."):
-        assert confirmation_verdict(text) == "approve", text
+        assert _approval_decision(text) == "approve", text
     for text in ("Nein.", "No thanks.", "Jo.", "No, thanks!"):
-        assert confirmation_verdict(text) == "reject", text
-    for text in ("Was kostet die Dauerwelle?", "Moment noch.", "Ja, aber ohne Beschreibung."):
-        assert confirmation_verdict(text) == "other", text
+        assert _approval_decision(text) == "reject", text
+    for text in (
+        "Was kostet die Dauerwelle?",
+        "Moment noch.",
+        "Ja, aber ohne Beschreibung.",
+        "Nej.",
+    ):
+        assert _approval_decision(text) is None, text

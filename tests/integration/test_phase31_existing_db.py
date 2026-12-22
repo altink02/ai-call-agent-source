@@ -1,22 +1,26 @@
 """Phase 3.1 connections — existing-database safety (source-review finding 3).
 
 The owner's native installation runs the SQLite startup reconciliation path
-(``create_all`` + column reconcile), NOT ``alembic upgrade``. That path added
-missing columns but never missing indexes, so a pre-correctness database could
-silently lack the unique ``(tenant_id, reference)`` index that makes retried
-ticket/callback requests duplicate-proof.
+(``create_all`` → verify → reconcile columns → reconcile indexes), NOT
+``alembic upgrade``. Before round 2 that path added missing columns but never
+missing indexes, so a pre-correctness database could silently lack the unique
+``(tenant_id, reference)`` index that makes retried ticket/callback requests
+duplicate-proof.
 
-These tests exercise an EXISTING database copy (not only a fresh one):
+These tests exercise an EXISTING database copy (not only a fresh one) and are
+complementary to ``tests/test_phase31_end_to_end.py::TestSqliteUpgrade``:
 
 * fresh creation still yields the full schema and the phase-3.1 indexes;
-* dropping the unique index on an existing file is repaired at startup;
-* an existing pre-correctness database upgrades through BOTH supported paths
-  (``alembic upgrade head`` and the SQLite startup reconciler) with agent
-  settings, business facts and legacy rows preserved, repeated startup
-  idempotent, and the ticket/callback workflow working afterwards;
+* an index MISSING from an existing file is repaired by the startup path;
+* repeated startup is idempotent;
+* an existing pre-correctness database upgrades through BOTH supported paths —
+  ``alembic upgrade head`` (subprocess) and the SQLite startup reconcilers —
+  with agent settings, business facts and legacy rows preserved, and the
+  ticket/callback workflow working afterwards;
+* the owner's ``alembic_version`` (which may differ from head) is never
+  stamped or rewritten by the SQLite path;
 * pre-existing duplicate references are reported without deleting rows;
-* the owner's alembic_version (which may differ from head) is never stamped or
-  rewritten by the SQLite path.
+* records written before a full engine restart remain visible afterwards.
 
 PostgreSQL/Docker execution of these paths is NOT RUN in this environment.
 """
@@ -29,7 +33,8 @@ from pathlib import Path
 from typing import Any
 
 import pytest
-from app.db.session import _ensure_sqlite_schema
+from app.db.base import Base
+from app.db.session import _reconcile_sqlite_columns, _reconcile_sqlite_indexes
 from app.models.contact import SupportTicket
 from app.services.tool_services import ToolServices
 from sqlalchemy import func, select
@@ -43,6 +48,21 @@ REPO_ROOT = Path(__file__).resolve().parents[2]
 # --------------------------------------------------------------------------------------
 # helpers
 # --------------------------------------------------------------------------------------
+
+
+async def _startup_path(conn: object) -> dict[str, Any]:
+    """Mirror the SQLite branch of ``init_models`` exactly (owner startup path)."""
+    import app.models  # noqa: F401  (registers every mapper)
+
+    await conn.run_sync(Base.metadata.create_all)
+    columns_added = await _reconcile_sqlite_columns(conn)
+    indexes_added, conflicts = await _reconcile_sqlite_indexes(conn)
+    return {
+        "columns_added": columns_added,
+        "indexes_added": indexes_added,
+        "indexes_skipped": [str(c.get("index")) for c in conflicts],
+        "conflicts": conflicts,
+    }
 
 
 def _alembic(*args: str, db_path: Path) -> Any:
@@ -102,7 +122,7 @@ def _insert_row(db_path: Path, table: str, values: dict[str, Any]) -> None:
     """Insert one row, filling required-but-unprovided columns with typed zeros.
 
     Used to seed a PRE-correctness schema with current-model-compatible data
-    (the models gained columns after that schema was state, so ORM inserts are
+    (the models gained columns after that schema was in use, so ORM inserts are
     not portable backwards — raw SQL against the actual table shape is).
     """
     con = sqlite3.connect(db_path)
@@ -144,6 +164,7 @@ def _seed_pre_correctness(db_path: Path, tenant_id: str, agent_id: str) -> None:
             "slug": "bestandskunde",
             "country_code": "DE",
             "status": "active",
+            "default_locale": "de",
         },
     )
     _insert_row(
@@ -197,7 +218,7 @@ async def _workflow_after_upgrade(db_path: Path, tenant_id: str) -> None:
     try:
         maker = async_sessionmaker(bind=engine, expire_on_commit=False)
         async with maker() as session:
-            svc = ToolServices(db=session, tenant_id=uuid.UUID(tenant_id))
+            svc = ToolServices(db=session, tenant_id=uuid.UUID(tenant_id))  # type: ignore[arg-type]
             ticket = await svc.create_ticket(subject="Nach dem Upgrade")
             assert ticket["reference"].startswith("T-")
             callback = await svc.queue_callback(phone="+491700000099")
@@ -233,7 +254,7 @@ class TestFreshAndExistingSqliteStartup:
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                await _ensure_sqlite_schema(conn)
+                await _startup_path(conn)
         finally:
             await engine.dispose()
         assert "uq_callbacks_tenant_reference" in _indexes(db_path, "callbacks")
@@ -247,14 +268,14 @@ class TestFreshAndExistingSqliteStartup:
     ) -> None:
         """REPRODUCTION: an existing file that lost the phase-3.1 unique index.
 
-        ``create_all`` never alters an existing table, so before this fix the
-        startup reconciler left the file without duplicate protection.
+        ``create_all`` never alters an existing table, so before the round-2
+        reconciler the startup path left the file without duplicate protection.
         """
         db_path = tmp_path / "existing.db"
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                await _ensure_sqlite_schema(conn)
+                await _startup_path(conn)
             # simulate a pre-correctness file: index absent
             async with engine.begin() as conn:
                 from sqlalchemy import text
@@ -264,7 +285,7 @@ class TestFreshAndExistingSqliteStartup:
             assert "uq_callbacks_tenant_reference" not in _indexes(db_path, "callbacks")
 
             async with engine.begin() as conn:
-                await _ensure_sqlite_schema(conn)
+                await _startup_path(conn)
         finally:
             await engine.dispose()
 
@@ -277,9 +298,9 @@ class TestFreshAndExistingSqliteStartup:
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                report1 = await _ensure_sqlite_schema(conn)
+                report1 = await _startup_path(conn)
             async with engine.begin() as conn:
-                report2 = await _ensure_sqlite_schema(conn)
+                report2 = await _startup_path(conn)
         finally:
             await engine.dispose()
         # second startup adds nothing
@@ -364,7 +385,7 @@ class TestExistingDatabaseSqliteReconciliation:
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                report = await _ensure_sqlite_schema(conn)
+                report = await _startup_path(conn)
         finally:
             await engine.dispose()
 
@@ -399,7 +420,7 @@ class TestExistingDatabaseSqliteReconciliation:
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                report2 = await _ensure_sqlite_schema(conn)
+                report2 = await _startup_path(conn)
         finally:
             await engine.dispose()
         assert report2["columns_added"] == []
@@ -416,7 +437,7 @@ class TestExistingDatabaseSqliteReconciliation:
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                await _ensure_sqlite_schema(conn)
+                await _startup_path(conn)
         finally:
             await engine.dispose()
 
@@ -445,7 +466,7 @@ class TestExistingDatabaseSqliteReconciliation:
         try:
             with caplog.at_level("ERROR"):
                 async with engine.begin() as conn:
-                    report = await _ensure_sqlite_schema(conn)
+                    report = await _startup_path(conn)
         finally:
             await engine.dispose()
 
@@ -482,7 +503,7 @@ class TestRecordsSurviveRestart:
         engine = create_async_engine(f"sqlite+aiosqlite:///{db_path.as_posix()}")
         try:
             async with engine.begin() as conn:
-                await _ensure_sqlite_schema(conn)
+                await _startup_path(conn)
             maker = async_sessionmaker(bind=engine, expire_on_commit=False)
             async with maker() as session:
                 _insert_row(
@@ -501,9 +522,15 @@ class TestRecordsSurviveRestart:
             maker2 = async_sessionmaker(bind=engine2, expire_on_commit=False)
             async with maker2() as session:
                 svc2 = ToolServices(db=session, tenant_id=uuid.UUID(tenant_id))  # type: ignore[arg-type]
-                found = await svc2._find_ticket_by_reference(created["reference"])
-                assert found is not None
-                assert found.subject == "Vor dem Neustart"
+                row = (
+                    await session.execute(
+                        select(SupportTicket).where(
+                            SupportTicket.reference == created["reference"]
+                        )
+                    )
+                ).scalar_one_or_none()
+                assert row is not None
+                assert row.subject == "Vor dem Neustart"
                 # workflow still works after the restart
                 again = await svc2.create_ticket(subject="Nach dem Neustart")
                 assert again["reference"].startswith("T-")
