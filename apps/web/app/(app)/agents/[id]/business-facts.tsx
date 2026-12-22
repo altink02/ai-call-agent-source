@@ -19,7 +19,14 @@ import { patchAgentAction } from "@/app/actions/agents";
 import { translator, type Locale } from "@/lib/dictionaries";
 import type { AgentDetail, BusinessFacts } from "@/lib/types";
 
-type Service = { name: string; price: string; currency: string; notes: string };
+type Service = {
+  name: string;
+  price: string;
+  currency: string;
+  price_qualifier: "exact" | "from";
+  unit: string;
+  notes: string;
+};
 type Exception = { date: string; label: string; closed: boolean; hours: string };
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
@@ -34,6 +41,8 @@ function toState(facts: BusinessFacts | null | undefined): {
       name: s.name ?? "",
       price: s.price ?? "",
       currency: s.currency ?? "EUR",
+      price_qualifier: s.price_qualifier === "from" ? "from" : "exact",
+      unit: s.unit ?? "",
       notes: s.notes ?? "",
     })),
     hours: { ...(facts?.opening_hours ?? {}) },
@@ -66,6 +75,8 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             name: s.name.trim(),
             price: s.price.trim() || null,
             currency: s.currency.trim() || "EUR",
+            price_qualifier: s.price_qualifier === "from" ? "from" : "exact",
+            unit: s.unit.trim(),
             notes: s.notes.trim(),
           })),
         opening_hours: Object.fromEntries(
@@ -106,7 +117,7 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             <p className="text-xs text-ink-muted">{t("studio.bfNoServices")}</p>
           ) : null}
           {services.map((service, idx) => (
-            <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_1fr_2fr_auto]">
+            <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_0.8fr_0.7fr_1fr_1.6fr_auto]">
               <input
                 className={inputClass}
                 placeholder={t("studio.bfName")}
@@ -127,6 +138,26 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
                   )
                 }
               />
+              <select
+                className={inputClass}
+                value={service.price_qualifier}
+                aria-label={t("studio.bfQualifier")}
+                onChange={(e) =>
+                  setServices((list) =>
+                    list.map((s, i) =>
+                      i === idx
+                        ? {
+                            ...s,
+                            price_qualifier: e.target.value === "from" ? "from" : "exact",
+                          }
+                        : s,
+                    ),
+                  )
+                }
+              >
+                <option value="exact">{t("studio.bfExact")}</option>
+                <option value="from">{t("studio.bfFrom")}</option>
+              </select>
               <input
                 className={inputClass}
                 placeholder={t("studio.bfCurrency")}
@@ -134,6 +165,16 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
                 onChange={(e) =>
                   setServices((list) =>
                     list.map((s, i) => (i === idx ? { ...s, currency: e.target.value } : s)),
+                  )
+                }
+              />
+              <input
+                className={inputClass}
+                placeholder={t("studio.bfUnit")}
+                value={service.unit}
+                onChange={(e) =>
+                  setServices((list) =>
+                    list.map((s, i) => (i === idx ? { ...s, unit: e.target.value } : s)),
                   )
                 }
               />
@@ -160,7 +201,10 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             type="button"
             className="rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
             onClick={() =>
-              setServices((list) => [...list, { name: "", price: "", currency: "EUR", notes: "" }])
+              setServices((list) => [
+                ...list,
+                { name: "", price: "", currency: "EUR", price_qualifier: "exact", unit: "", notes: "" },
+              ])
             }
           >
             {t("studio.bfAddService")}

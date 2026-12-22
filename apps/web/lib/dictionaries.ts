@@ -658,6 +658,18 @@ const en = {
   "studio.bfSpecialHours": "Special hours (if not closed)",
   "studio.bfAddException": "+ Add exception",
   "studio.bfHint": "Prices and hours are stored as typed and quoted exactly. Anything not listed stays unknown — the agent offers a callback instead of guessing.",
+  "studio.bfQualifier": "Price type",
+  "studio.bfExact": "Exact",
+  "studio.bfFrom": "From",
+  "studio.bfUnit": "Unit (optional)",
+  "records.tickets": "Saved support tickets",
+  "records.callbacks": "Callback requests",
+  "records.subtitle": "Every record the assistant announced — same reference, same status.",
+  "records.reference": "Reference",
+  "records.subject": "Subject",
+  "records.reason": "Reason",
+  "records.emptyTickets": "No tickets saved yet.",
+  "records.emptyCallbacks": "No callback requests saved yet.",
 
 } as const;
 
@@ -1302,6 +1314,18 @@ const de: Dictionary = {
   "studio.bfSpecialHours": "Sonderzeiten (falls nicht geschlossen)",
   "studio.bfAddException": "+ Ausnahme hinzufügen",
   "studio.bfHint": "Preise und Zeiten werden wie eingegeben gespeichert und exakt zitiert. Alles Nicht-Gelistete bleibt unbekannt — der Agent bietet einen Rückruf an, statt zu raten.",
+  "studio.bfQualifier": "Preistyp",
+  "studio.bfExact": "Exakt",
+  "studio.bfFrom": "Ab",
+  "studio.bfUnit": "Einheit (optional)",
+  "records.tickets": "Gespeicherte Vorgänge",
+  "records.callbacks": "Rückrufanfragen",
+  "records.subtitle": "Jeder vom Assistenten genannte Eintrag — gleiche Referenz, gleicher Status.",
+  "records.reference": "Referenz",
+  "records.subject": "Betreff",
+  "records.reason": "Grund",
+  "records.emptyTickets": "Noch keine Vorgänge gespeichert.",
+  "records.emptyCallbacks": "Noch keine Rückrufanfragen gespeichert.",
 
 };
 
@@ -1943,6 +1967,18 @@ const sq: Dictionary = {
   "studio.bfSpecialHours": "Orare të veçanta (nëse nuk është mbyllur)",
   "studio.bfAddException": "+ Shto përjashtim",
   "studio.bfHint": "Çmimet dhe oraret ruhen si të shkruara dhe citohen saktë. Çdo gjë e palistuar mbetet e panjohur — agjenti ofron thirrje return në vend të qëndimit.",
+  "studio.bfQualifier": "Lloji i çmimit",
+  "studio.bfExact": "Saktë",
+  "studio.bfFrom": "Nga",
+  "studio.bfUnit": "Njësia (opsionale)",
+  "records.tickets": "Tiketat e ruajtura",
+  "records.callbacks": "Kërkesat për thirrje",
+  "records.subtitle": "Çdo regjistrim që asistenti njojti — e njëjta referencë, i njëjti status.",
+  "records.reference": "Referencë",
+  "records.subject": "Subjekti",
+  "records.reason": "Arsyeja",
+  "records.emptyTickets": "Ende nuk u ruajtën tiketa.",
+  "records.emptyCallbacks": "Ende nuk u ruajtën kërkesa për thirrje.",
 
 };
 

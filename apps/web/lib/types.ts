@@ -249,6 +249,10 @@ export interface BusinessService {
   name: string;
   price?: string | null;
   currency?: string;
+  /** "exact" = the price IS the price; "from" = starting-from ("ab …"). */
+  price_qualifier?: string;
+  /** Optional unit exactly as the owner phrases it ("pro Person"). */
+  unit?: string;
   notes?: string;
 }
 
@@ -264,6 +268,34 @@ export interface BusinessFacts {
   services?: BusinessService[];
   opening_hours?: Record<string, string>;
   exceptions?: BusinessException[];
+}
+
+/** A support ticket exactly as stored (Phase 3.1 correctness — the row the assistant announced). */
+export interface SupportTicketPublic {
+  id: string;
+  contact_id?: string | null;
+  call_id?: string | null;
+  reference: string;
+  subject: string;
+  status: string;
+  priority: string;
+  category?: string | null;
+  created_at: string;
+}
+
+/** A callback REQUEST (status pending until a human acts) — never a placed call. */
+export interface CallbackPublic {
+  id: string;
+  contact_id?: string | null;
+  call_id?: string | null;
+  reference?: string | null;
+  phone: string;
+  status: string;
+  scheduled_at?: string | null;
+  reason?: string | null;
+  preferred_language?: string | null;
+  attempts: number;
+  created_at: string;
 }
 
 export interface AgentDetail extends AgentPublic {
