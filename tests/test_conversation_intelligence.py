@@ -391,6 +391,7 @@ class TestConsoleWiring:
             name = "A"
             system_prompt = ""
             company_facts = ""
+            business_facts: dict | None = None
             greeting = "hi"
             ending = "bye"
             default_language = "de"

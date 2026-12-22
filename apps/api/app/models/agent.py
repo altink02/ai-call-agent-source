@@ -89,6 +89,9 @@ class Agent(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     fallback_provider_order: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
     system_prompt: Mapped[str] = mapped_column(Text, nullable=False, default="")
     company_facts: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    #: Phase 3.1 structured business facts (services/prices, opening hours,
+    #: dated exceptions) — arbitrary businesses, never hard-coded benchmarks.
+    business_facts: Mapped[dict | None] = mapped_column(JSONType, nullable=True, default=None)
     greeting: Mapped[str] = mapped_column(Text, nullable=False, default="")
     ending: Mapped[str] = mapped_column(Text, nullable=False, default="")
     temperature: Mapped[float] = mapped_column(Float, nullable=False, default=0.4)

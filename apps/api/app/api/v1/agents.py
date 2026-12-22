@@ -630,6 +630,7 @@ def _session_config(
         "tenant_id": str(principal.tenant_id),
         "system_prompt": agent.system_prompt,
         "company_facts": agent.company_facts,
+        "business_facts": dict(agent.business_facts or {}),
         "greeting": agent.greeting,
         "ending": agent.ending,
         "default_language": agent.default_language,
@@ -678,7 +679,13 @@ def _session_config(
             if key in AgentSessionConfig.__dataclass_fields__:
                 if key in {"supported_languages", "custom_vocabulary"} and isinstance(value, list):
                     values[key] = list(value)
-                elif key in {"playbook", "instructions", "agent_rules", "pronunciation_lexicon"} and isinstance(value, dict):
+                elif key in {
+                    "playbook",
+                    "instructions",
+                    "agent_rules",
+                    "pronunciation_lexicon",
+                    "business_facts",
+                } and isinstance(value, dict):
                     values[key] = dict(value)
                 else:
                     values[key] = value
@@ -834,6 +841,7 @@ async def prompt_preview(
         inputs = PromptInputs(
             agent_name=str(pick("name", agent.name)),
             company_facts=str(pick("company_facts", "")),
+            business_facts=dict(pick("business_facts", {}) or {}),
             custom_system_prompt=str(pick("system_prompt", "")),
             playbook=dict(pick("playbook", {}) or {}),
             instructions=dict(pick("instructions", {}) or {}),
@@ -860,6 +868,7 @@ async def prompt_preview(
         inputs = PromptInputs(
             agent_name=agent.name,
             company_facts=agent.company_facts,
+            business_facts=dict(agent.business_facts or {}),
             custom_system_prompt=agent.system_prompt,
             playbook=dict(agent.playbook or {}),
             instructions=dict(agent.instructions or {}),

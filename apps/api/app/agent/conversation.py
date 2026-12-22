@@ -318,6 +318,8 @@ class AgentSessionConfig:
     contact_id: str | None = None
     system_prompt: str = ""
     company_facts: str = ""
+    #: Phase 3.1 structured business facts (services/prices, hours, exceptions).
+    business_facts: dict = field(default_factory=dict)
     greeting: str = ""
     ending: str = ""
     default_language: str = "de"
@@ -413,6 +415,7 @@ class AgentSession:
             compact=self.config.compact_prompt,
             agent_name=self.config.agent_name,
             company_facts=self.config.company_facts,
+            business_facts=dict(self.config.business_facts or {}),
             custom_system_prompt=self.config.system_prompt,
             default_language=self.config.default_language,
             supported_languages=self.config.supported_languages,

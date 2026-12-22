@@ -21,6 +21,7 @@ import { useState, useTransition } from "react";
 import { DeleteForm, PublishForm } from "./agent-actions";
 import { ExamplesPanel, PlaygroundPanel } from "./studio-playground";
 import { VoicePlaygroundPanel } from "./studio-voice";
+import { BusinessFactsCard } from "./business-facts";
 import {
   Card,
   CardBody,
@@ -403,6 +404,7 @@ function OverviewTab({ agent, locale }: StudioProps) {
             </button>
           </CardBody>
         </Card>
+        <BusinessFactsCard agent={agent} locale={locale} />
       </div>
     </div>
   );

@@ -110,6 +110,7 @@ class AgentUpdate(BaseModel):
     fallback_provider_order: list[str] | None = None
     system_prompt: str | None = None
     company_facts: str | None = None
+    business_facts: BusinessFacts | None = None
     greeting: str | None = None
     ending: str | None = None
     temperature: float | None = Field(default=None, ge=0.0, le=2.0)
@@ -178,6 +179,7 @@ class AgentDetail(AgentPublic):
     fallback_provider_order: list[str]
     system_prompt: str
     company_facts: str
+    business_facts: BusinessFacts | None = None
     ending: str
     temperature: float
     max_tokens: int
@@ -333,3 +335,33 @@ class AgentKnowledgeBasesUpdate(BaseModel):
 
 class AgentKnowledgeBasesPublic(BaseModel):
     knowledge_base_ids: list[uuid.UUID] = Field(default_factory=list)
+class BusinessService(BaseModel):
+    """One sellable thing with an exact price the owner maintains."""
+
+    name: str = Field(min_length=1, max_length=200)
+    price: str | None = Field(default=None, max_length=64)
+    currency: str = Field(default="EUR", max_length=8)
+    notes: str = Field(default="", max_length=500)
+
+
+class BusinessException(BaseModel):
+    """A dated override of the weekly hours (holiday, renovation, event)."""
+
+    date: str = Field(min_length=4, max_length=32)
+    label: str = Field(default="", max_length=200)
+    closed: bool = True
+    hours: str = Field(default="", max_length=120)
+
+
+class BusinessFacts(BaseModel):
+    """Structured, owner-maintained facts for arbitrary businesses (Phase 3.1 §3).
+
+    Prompt-facts only — this is the accuracy foundation, not the Phase-4
+    booking/CRM platform. Prices and hours are stored as the owner typed them
+    and quoted verbatim; nothing here is ever derived or rounded by the app.
+    """
+
+    services: list[BusinessService] = Field(default_factory=list, max_length=200)
+    #: weekday key (mon..sun) -> "09:00-18:00" | "closed" | free text
+    opening_hours: dict[str, str] = Field(default_factory=dict)
+    exceptions: list[BusinessException] = Field(default_factory=list, max_length=200)

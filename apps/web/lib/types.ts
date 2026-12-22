@@ -245,6 +245,27 @@ export interface AgentPublic {
   updated_at: string;
 }
 
+export interface BusinessService {
+  name: string;
+  price?: string | null;
+  currency?: string;
+  notes?: string;
+}
+
+export interface BusinessException {
+  date: string;
+  label?: string;
+  closed?: boolean;
+  hours?: string;
+}
+
+/** Phase 3.1 structured facts — exact values, arbitrary businesses. */
+export interface BusinessFacts {
+  services?: BusinessService[];
+  opening_hours?: Record<string, string>;
+  exceptions?: BusinessException[];
+}
+
 export interface AgentDetail extends AgentPublic {
   language_priority: string[];
   language_switch_enabled: boolean;
@@ -254,6 +275,7 @@ export interface AgentDetail extends AgentPublic {
   fallback_provider_order: string[];
   system_prompt: string;
   company_facts: string;
+  business_facts?: BusinessFacts | null;
   ending: string;
   temperature: number;
   max_tokens: number;

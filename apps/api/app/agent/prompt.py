@@ -140,6 +140,7 @@ SECTION_LABELS = {
     "language": "5. Language",
     "vocabulary": "6. Custom vocabulary",
     "actions": "7. Available business actions",
+    "business_facts": "Business facts (authoritative)",
     "knowledge": "8. Knowledge",
     "context": "9. Call context",
     "examples": "10. Preferred examples",
@@ -182,6 +183,9 @@ class PromptInputs:
 
     agent_name: str
     company_facts: str = ""
+    #: Phase 3.1 structured facts (services/prices, hours, exceptions) —
+    #: rendered as an authoritative block the model must quote verbatim.
+    business_facts: dict = field(default_factory=dict)
     custom_system_prompt: str = ""
     #: Structured owner sections (Phase 2) — see SECTION_LABELS.
     playbook: dict = field(default_factory=dict)
@@ -218,6 +222,74 @@ def _labelled(title: str, body: str) -> str:
     return f"{title}\n{body.strip()}"
 
 
+def business_facts_block(facts: dict | None) -> str:
+    """Render owner-maintained structured facts as one authoritative block.
+
+    Phase 3.1 §3 (factual accuracy): exact values are preserved as strings
+    (never parsed, rounded or recomputed), dated exceptions override the
+    weekly hours, and the block itself carries the rules that stop a small
+    model from inventing or altering a price. Configurable for any business —
+    no benchmark is hard-coded here.
+    """
+    if not facts:
+        return ""
+    services = facts.get("services") or []
+    hours = facts.get("opening_hours") or {}
+    exceptions = facts.get("exceptions") or []
+    lines: list[str] = []
+    if services:
+        lines.append("Services and exact prices:")
+        for service in services:
+            if not isinstance(service, dict):
+                continue
+            name = str(service.get("name") or "").strip()
+            if not name:
+                continue
+            price = str(service.get("price") or "").strip()
+            currency = str(service.get("currency") or "").strip()
+            entry = f"- {name}: {price} {currency}".strip() if price else f"- {name}: price not set"
+            notes = str(service.get("notes") or "").strip()
+            if notes:
+                entry += f" ({notes})"
+            lines.append(entry)
+    if hours:
+        labels = {
+            "mon": "Monday", "tue": "Tuesday", "wed": "Wednesday",
+            "thu": "Thursday", "fri": "Friday", "sat": "Saturday", "sun": "Sunday",
+        }
+        lines.append("Opening hours:")
+        for key in ("mon", "tue", "wed", "thu", "fri", "sat", "sun"):
+            value = str(hours.get(key) or "").strip()
+            if value:
+                lines.append(f"- {labels[key]}: {value}")
+        for key, value in sorted(hours.items()):
+            if key not in labels and str(value).strip():
+                lines.append(f"- {key}: {str(value).strip()}")
+    if exceptions:
+        lines.append("Holiday / exception overrides (these beat the weekly hours):")
+        for exc in exceptions:
+            if not isinstance(exc, dict):
+                continue
+            date = str(exc.get("date") or "").strip()
+            if not date:
+                continue
+            label = str(exc.get("label") or "").strip()
+            if exc.get("closed"):
+                lines.append(f"- {date}{f' ({label})' if label else ''}: CLOSED")
+            else:
+                open_hours = str(exc.get("hours") or "").strip() or "special hours — ask for details"
+                lines.append(f"- {date}{f' ({label})' if label else ''}: {open_hours}")
+    if not lines:
+        return ""
+    lines.append(
+        "Rules for these facts: quote prices, hours and dates EXACTLY as written — "
+        "never calculate, round, discount or invent them. If the caller asks about "
+        "something not listed here, say you do not have that information and offer "
+        "a callback. An exception date always overrides the weekly hours."
+    )
+    return "\n".join(lines)
+
+
 def build_system_prompt(inputs: PromptInputs) -> str:
     """Assemble the system message. Deterministic, so it can be snapshot-tested.
 
@@ -237,6 +309,11 @@ def build_system_prompt(inputs: PromptInputs) -> str:
     if inputs.instructions.get("business_identity"):
         identity += f"\nBusiness: {inputs.instructions['business_identity']}"
     parts.append(_labelled(SECTION_LABELS["identity"], identity))
+
+    # 1b — structured business facts (Phase 3.1): exact prices/hours, verbatim.
+    facts_block = business_facts_block(inputs.business_facts)
+    if facts_block:
+        parts.append(_labelled(SECTION_LABELS["business_facts"], facts_block))
 
     # 2 — owner instructions (plain-language form)
     owner_lines: list[str] = []
