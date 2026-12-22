@@ -80,3 +80,27 @@ from *end-to-end verified on a real model*.
 Status key as above. Rows 16–17 are the ones that gate the phrase
 **"Phase 2 locally verified"** — until they are PASS, the honest claim is
 **"Phase 2 implemented"**.
+
+## Local-model milestone (owner machine, 2026-12-22; real model, CPU-only)
+
+Environment: Windows 11, Python 3.13.14, 4 threads, 16 GB RAM, no dedicated GPU,
+Docker engine 29.10.2 reachable, C: ~6 GB free. Supersedes row 16 for the dev-lite path.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| L1 | llama.cpp b13584 CPU build installed | **PASS** | `llama-server.exe` / `llama-cli.exe` in `C:/Users/panti/.local/llama.cpp/b13584` |
+| L2 | Weights on LucidLink, SHA256 verified through the mount | **PASS** | `Qwen3-1.7B-Q4_K_M.gguf` 1,282,439,264 B, sha256 `d2387ca2…d9bc7b5`; manifest `docs/model-manifests/qwen3-1.7b-q4_k_m.json` |
+| L3 | Cold load via mmap from LucidLink | **PASS** | 105 s to `/health` ok; `data/llama-server.log` |
+| L4 | Thinking mode suppressed | **PASS** | 6 direct probes: no `reasoning_content`, clean DE/SQ/EN |
+| L5 | Provider registered + health button | **PASS** | `POST /providers` 201 (`llamacpp`, `is_local=true`, priority 100); `POST /providers/{id}/test` → `ok=true`, `HTTP 200`, ~60-110 ms |
+| L6 | Phase 2 genuine inference endpoint | **PASS** | `POST /providers/{id}/inference-test` → `ok=true`, `detail="genuine inference succeeded"`, `reply_preview="OK"`, `simulated=false`, `recorded=true`, 1.5 s |
+| L7 | Agent console uses the real model | **PASS** | DE/SQ/EN turns: `simulated=false`, `provider=llamacpp:llama.cpp_local`, `language` echoed correctly |
+| L8 | Answer quality / language adherence (1.7B Q4) | **PARTIAL** | real answers but inconsistent: one DE turn contradicted the company facts, one EN turn replied in German, SQ wording imperfect |
+| L9 | Language switch within one session | **PARTIAL** | switched DE→SQ→EN and remembered context; a later EN turn lapsed back to German |
+| L10 | RAM + disk after run | **PASS (measured)** | llama-server.exe ~2.4 GB; C: ~6 GB free; LucidLink cache 1.6 GB |
+| L11 | `scripts/stack.py status` / `diagnostics` | **PASS** | api/dashboard/llama.cpp PASS; Docker 29.10.2 detected; secrets only set/unset |
+| L12 | Existing SQLite dev DB upgrades to Phase 2 schema | **FIXED** | reconciler quoted `'{}'`; API starts on existing `data/dev.db`; `tests/unit/test_sqlite_reconcile.py` 3 tests |
+| L13 | Compose `app + local` boot | **NOT RUN** | no `infra/docker/.env` / `app.env` secrets; image builds need disk beyond the reserve |
+| L14 | Restart / LucidLink reconnect | **NOT RUN** | planned |
+| L15 | Neural STT/TTS | **NOT RUN** | deferred until disk reserve is restored; weights to live on LucidLink |
+| L16 | Backend verify + tsc + vitest + next build after rebase onto Phase 2 | **PASS** | `scripts/dev.py verify` green; `tsc --noEmit` clean; vitest 10/10; build ok |

@@ -145,3 +145,52 @@ owner-machine work, owned by the helper:
 **Phase 3 (do not start until Phase-2 real inference passes):** microphone
 conversation on one shared Pipecat runtime — mic input, STT, neural voices,
 streaming audio, interruption handling. `docs/IMPLEMENTATION_PLAN.md` §Phase 3.
+
+## 6. Local-model milestone on the owner machine (2026-12-22, real inference PASSED)
+
+First *real inference* evidence on the owner machine (Windows 11, 4 threads, 16 GB RAM, no GPU),
+CPU-only and zero-cost, through the existing provider abstraction and Phase 2's own endpoints.
+
+- **Runtime:** llama.cpp build `b13584` (CPU-only x64) in
+  `C:/Users/panti/.local/llama.cpp/b13584` (`llama-server.exe`, `llama-cli.exe`).
+- **Weights on LucidLink:** `C:/Volumes/localai/test/AI-Models/LLM/Qwen3-1.7B-Q4_K_M.gguf`
+  (1,282,439,264 B, SHA256 `d2387ca2…d9bc7b5`, Apache-2.0), mmap-loaded straight from the
+  mount (no local copy). Manifest: `docs/model-manifests/qwen3-1.7b-q4_k_m.json` (also in
+  LucidLink `AI-Models/Model-Manifests/`).
+- **Server flags:** `-c 2048 -t 4 -np 1 --reasoning-budget 0 --no-webui
+  --chat-template-kwargs '{"enable_thinking":false}'` (thinking must stay off).
+- **App wiring:** provider `llama.cpp local` (`provider_type=llamacpp`,
+  `base_url=http://127.0.0.1:8080/v1`, `default_model=Qwen3-1.7B-Q4_K_M.gguf`, `is_local=true`,
+  priority 100, timeout 120 s); agent `Local Qwen3 – Multilingual` (`llm_model_key=qwen3`,
+  de/sq/en).
+- **Phase 2 endpoints, live:** `POST /providers/{id}/inference-test` → `ok=true`,
+  `detail="genuine inference succeeded"`, `reply_preview="OK"`, `simulated=false`,
+  `recorded=true`, 1.5 s; `POST /providers/{id}/test` → `ok=true`, `HTTP 200` (~60 ms).
+  Agent console: `simulated=false`, `provider=llamacpp:llama.cpp_local` on every turn.
+- **Measured:** cold load 105 s; ~2.4 GB RAM working set; prompt eval ~65 tok/s (cached) /
+  ~14 tok/s new; generation 3.6-9.7 tok/s; agent first turn 16-48 s (new session, ~1,800-token
+  prompt), follow-ups 4-17 s; C: ~6 GB free; LucidLink cache 1.6 GB.
+- **Defects found and fixed on this path (each with a regression test):**
+  1. `POST /providers/{id}/test` compared `health.state.value == "up"` but the SDK state is
+     `healthy` — every healthy provider reported `ok: false`. `tests/integration/test_provider_health.py`.
+  2. `OpenAICompatibleLLM` used `LLMRequest.timeout_s` (20 s default) instead of the provider
+     row's 120 s; CPU prefill (~27 s) was cut off and the router silently fell back to the
+     scripted LLM while the error still printed "120.0s". Provider timeout is now a floor and
+     the message reports the effective value. `test_provider_health.py`.
+  3. Default disclosure was always German even for EN/SQ conversations. Phase 2's
+     `output_language` now drives a localized default disclosure.
+     `tests/unit/test_prompt_language.py`.
+  4. Phase 2 added NOT NULL JSON columns with `server_default="{}"`; the SQLite dev-lite
+     reconciler emitted `DEFAULT {}` unquoted and the API refused to start on an existing
+     database (`unrecognized token: "{"`). Now quoted/escaped.
+     `tests/unit/test_sqlite_reconcile.py`.
+- **Quality limits (1.7B Q4, honest):** real inference works and DE/EN are mostly in-language,
+  but answers are inconsistent: one DE turn said "Samstag ist geschlossen" despite the company
+  facts, one EN turn replied in German, SQ is Albanian with imperfect wording. Treat 1.7B as a
+  baseline; tune instructions in Agent Studio or benchmark a 3-4B quantised model when disk/RAM
+  allow.
+- **Workspace helpers (outside the repo, in the WorkBuddy workspace):** `start_llm.py`
+  (detached llama-server, `--status/--stop`), `run_local.py --no-browser --restart`
+  (API :8000 + dashboard :3000), `llm_probe.py`, `test_local_agent.py`.
+- **Not done yet:** Docker Compose boot (needs `infra/docker/.env` + `app.env` secrets and
+  disk for image builds), restart/LucidLink-reconnect test, STT/TTS neural models.

@@ -163,7 +163,11 @@ def _add_column_ddl(table: Table, column: Column) -> str | None:
     if column.server_default is not None:
         raw = getattr(column.server_default, "arg", None)
         if isinstance(raw, str):
-            default_sql = raw
+            # SQLAlchemy treats a plain-string server_default as a quoted SQL literal (JSON
+            # columns rely on this: server_default="{}" -> DEFAULT '{}'). Emitting it bare
+            # produced `DEFAULT {}`, which SQLite rejects with `unrecognized token: "{"` on
+            # startup as soon as a model adds a NOT NULL JSON column to an existing table.
+            default_sql = "'" + raw.replace("'", "''") + "'"
     elif column.default is not None and getattr(column.default, "is_scalar", False):
         # `is_scalar` is what guarantees `.arg` exists; a callable or SQL default has no `.arg`.
         value = getattr(column.default, "arg", None)
