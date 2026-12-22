@@ -156,3 +156,20 @@ mentioned there.
   `docs/PHASE_3_1_BENCHMARK.md` (DE/EN-US/SQ-Standard/Gheg, 35 items).
 - Pending WorkBuddy/owner: TTFA measurements (P3.1-L1), quality benchmark run
   (P3.1-Q1), voice listening tests (P3.1-V1). Phase 4 / WhatsApp not started.
+
+## Addendum 2026-12-22 (correctness round — Arena)
+
+- **Done:** tickets/callbacks persistence with deterministic references + idempotent
+  retries (migration `p31a0bfref01`); FactGuard single-approved-output-path gate with
+  structured-fact binding, localized neutral replacement, redacted bounded events;
+  honest `set_call_language` refusal; no silent German default; voice locale tiers +
+  unverified/mismatch refusals + readiness `language_verified`; qualifier/unit prompt
+  rendering + editor inputs; owner records view on the Contacts page; timezone-aware
+  holiday/hours tools; 41 new deterministic tests (`tests/test_phase31_correctness.py`),
+  suite now 384 green; opt-in `scripts/piper_persist_probe.py`.
+- **Deferred by instruction/decision:** persistent-Piper runtime wiring (probe only, no
+  gains claimed), full language-switch choreography (honest unavailable instead),
+  schema `timezone` default change (F21), Phase 4 / WhatsApp / model downloads.
+- **Owner machine:** run the Piper probe, P3.1-L1/Q1/V1, human microphone test.
+- **Delivery:** commits local pending the agreed push protocol; PR #1 stays unmerged
+  until the owner agrees handover.

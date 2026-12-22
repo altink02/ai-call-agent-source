@@ -239,3 +239,33 @@ Full report: `docs/PHASE_3_1_FINAL_LOCAL_ACCEPTANCE.md`; evidence: `docs/evidenc
 | P3.1-L1 | latency and interruption | **PARTIAL** | interruption PASS; latency targets FAIL |
 | P3.1-Q1 | multilingual intelligence | **FAIL** | 42 % on 35-item benchmark, 8 critical factual failures; 4B deferred |
 | P3.1-V1 | voice quality and listening acceptance | **PASS (with limits)** | owner live mic test PASS; Gheg voice nonexistent; EN/SQ subjective quality not rated |
+
+---
+
+## Phase 3.1 — correctness round (2026-12-22, Arena branch `arena/f5ba8a97-ai-call-agent-source`)
+
+Full narrative: `docs/PHASE_3_1_CORRECTNESS.md`. Deterministic application tests only —
+no model-quality, microphone or latency claims.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| P31C-1 | Ticket tool persists a real row; spoken reference == stored reference | **IMPLEMENTED / VERIFIED** | `test_ticket_creation_creates_real_row_with_matching_reference` |
+| P31C-2 | Callback queued in the operational list with pending wording (no call placed / no time promised, de+en) | **IMPLEMENTED / VERIFIED** | `test_callback_request_creates_pending_row_with_matching_reference`, `test_callback_in_english_uses_english_pending_wording` |
+| P31C-3 | Missing service / failed write cannot generate a success confirmation | **IMPLEMENTED / VERIFIED** | `test_missing_service_is_failure_not_simulated_success`, `test_failed_write_cannot_generate_success_confirmation` |
+| P31C-4 | Retry/reconnect creates no duplicate rows | **IMPLEMENTED / VERIFIED** | deterministic reference + unique `(tenant, reference)` index `p31a0bfref01`; `test_retry_same_action_does_not_duplicate` |
+| P31C-5 | Another action/record cannot authorize a claim; reference mismatch blocks | **IMPLEMENTED / VERIFIED** | `test_other_action_cannot_authorize_claim`, `test_reference_mismatch_blocks_even_with_same_action` |
+| P31C-6 | Service A price never quotable for Service B; currency + "from" qualifiers correct | **IMPLEMENTED / VERIFIED** | `test_service_a_price_cannot_validate_service_b`, `test_wrong_currency_is_replaced_with_canonical`, `test_from_qualifier_is_preserved_and_enforced` |
+| P31C-7 | Unknown dates never claimed open/closed | **IMPLEMENTED / VERIFIED** | `test_unknown_date_is_neither_open_nor_closed`, `test_known_exception_date_is_enforced` |
+| P31C-8 | Blocked critical claims never enter the TTS queue (single approved output path) | **IMPLEMENTED / VERIFIED** | `test_on_delta_only_receives_approved_text`, `test_action_claim_without_tool_is_not_spoken` |
+| P31C-9 | Language switch refuses honestly, no partial switch | **IMPLEMENTED / VERIFIED** | `test_set_call_language_refuses_without_partial_switch`; pipeline `or "de"` removed |
+| P31C-10 | Voice rules: exact locale preferred, missing metadata unverified, cross-language refused | **IMPLEMENTED / VERIFIED** | `TestVoiceLocaleRules` (4 tests); readiness `language_verified` + `voice_language_metadata` item |
+| P31C-11 | Records visible to the owner after restart (fresh session list endpoints) | **IMPLEMENTED / VERIFIED** | `test_records_survive_restart_and_are_listed_for_the_owner` |
+| P31C-12 | Negative cases + paraphrases in German/English/Albanian | **IMPLEMENTED / VERIFIED** | parametrized claim tests (blocked without evidence, pass with matching evidence, negation) |
+| P31C-13 | Blocked-claim logs redacted + bounded | **IMPLEMENTED / VERIFIED** | `test_event_payloads_are_redacted`; `MAX_EVENTS` cap |
+| P31C-14 | Timezone-aware holiday/hours decisions from configured services tz | **IMPLEMENTED / VERIFIED** | `test_holiday_tool_uses_configured_timezone`, `test_checking_hours_uses_services_timezone_not_hardcoded_city` |
+| P31C-15 | Prompt renders qualifier + unit | **IMPLEMENTED / VERIFIED** | `test_prompt_renders_qualifier_and_unit` + grounding suite |
+| P31C-16 | Audit timeline points at the stored record (post-persistence) | **IMPLEMENTED / VERIFIED** | `test_audit_event_points_at_stored_reference` (real `Call` row, FK enforced) |
+| P31C-17 | Migration matches models; `alembic check` clean | **PASS** | `p31a0bfref01` head; `test_migration_matches_the_models` green; SQLite-safe unique **index** |
+| P31C-18 | Full regression baseline preserved | **PASS 2026-12-22** | **384 passed** (was 341); ruff clean; mypy 95 files; tsc 0; `next build` ok; vitest 10/10 |
+| P31C-19 | Persistent-Piper feasibility (startup overhead, boundaries, cancel, sample rate) | **PROBE ONLY — RUN PENDING** | `scripts/piper_persist_probe.py` opt-in, no downloads, **no gain claimed**; owner machine |
+| P31C-20 | Deterministic tests ≠ multilingual/mic/latency proof | **ACKNOWLEDGED** | P3.1-L1/Q1/V1 remain open (BLOCKERS) |

@@ -133,3 +133,24 @@ authorization.
   restore-supabase`); Discord and Edge windows closed; old WorkBuddy installer removed.
   Docker unused images (~3.8 GB inside vhdx) and Chrome cache (~1.1 GB) were offered but
   not approved.
+
+## Update 2026-12-22 (correctness round)
+
+- **P3.1 verdicts above are final** (L1 PARTIAL / Q1 FAIL / V1 PASS with limits). The
+  correctness round adds no latency or quality claims of its own — deterministic tests
+  are not multilingual or microphone evidence, and no performance gain is claimed.
+- **Language switching is honestly unavailable** (`set_call_language` →
+  `language_switch_unavailable`): a safe full switch (STT hint + prompt + session +
+  voice as one coordinated transition) is out of scope; the action refuses truthfully
+  instead of half-switching. Re-enabling it is a scoped follow-up.
+- **Persistent Piper:** owner-machine measurements exist (final acceptance F-9:
+  0.36 s/phrase with a long-lived process + `-d` WAV-per-line). The product still has
+  NO runtime wiring; `scripts/piper_persist_probe.py` remains the documented opt-in
+  probe (no downloads, no gain claimed) for reproducing the numbers.
+- **Schema timezone default (`Europe/Berlin`) deferred** (correctness finding F21):
+  tool layer honours configured timezones with UTC fallback; changing the schema
+  default needs an owner decision because it touches prompt-stability expectations.
+- **Merge still pending owner handover:** implementation pushed to
+  `arena/f5ba8a97-ai-call-agent-source` (rebased onto `91738f1`); PR #1 not merged.
+- Unchanged open items from earlier rounds still apply (disk 9.6–10.2 GiB, LucidLink
+  cache, Docker cleanup approvals, 1.7B instruction-following).

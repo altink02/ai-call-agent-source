@@ -462,3 +462,52 @@ listed above; no concurrent changes were overwritten.
 - **Voices:** all 5 synthesized through the app (79,872–120,320 B, 1.69–2.46 s); preview
   page in workspace `voice_samples/index.html`.
 - Report: `docs/PHASE_3_1_FINAL_LOCAL_ACCEPTANCE.md`; evidence: `docs/evidence/phase3_1_final/`.
+
+---
+
+## 11. Correctness round (2026-12-22, Arena branch `arena/f5ba8a97-ai-call-agent-source`)
+
+**Implemented this round** (full detail + evidence: `docs/PHASE_3_1_CORRECTNESS.md`):
+
+- **Tickets/callbacks now really persist.** `create_support_ticket` → `support_tickets`
+  row, `request_callback` → `callbacks` row; deterministic `T-`/`R-` sha256 references
+  spoken **and** stored from the same value; unique `(tenant, reference)` index
+  (`p31a0bfref01`) makes retries duplicate-proof (re-read, `duplicate: true`); three
+  honest outcome states (saved / failed / uncertain) and audit events that point *at*
+  the stored record. Missing services and failed writes can never produce a success
+  confirmation. Callback wording is always "pending — no time confirmed", never
+  "we called you".
+- **FactGuard** (`apps/api/app/agent/fact_guard.py`): sentence-level gate over the
+  approved output path only — price/currency/qualifier/unit/hours/exception claims
+  bound to the named service record (A's price never validates B), unknown dates and
+  unbound amounts → localized neutral replacement (de/en/sq), action claims held to
+  end-of-turn and matched against `Evidence(action, record_id, reference)`; wrong
+  action/reference/blocked claim → neutral. Events are sha256-redacted and bounded.
+  `conversation.py` routes all deltas through `guard.feed`/`_emit_approved`; prompt
+  renders `ab …` qualifiers + units.
+- **Honest language switching:** `set_call_language` now returns
+  `language_switch_unavailable` (current language preserved, truthful explanation);
+  `pipeline.py` no longer silently defaults to German. Voice resolution prefers the
+  exact locale, falls back visibly to base, and refuses `voice_language_unverified`
+  (missing metadata) / `voice_language_mismatch`; readiness reports
+  `language_verified` per voice.
+- **Owner view:** Contacts page lists saved tickets and callbacks (same reference the
+  caller heard). Business-facts editor gained price-qualifier + unit inputs.
+- **Tests:** `tests/test_phase31_correctness.py` — 41 deterministic tests covering the
+  required regression list (rows, spoken==stored, failed writes, retries, cross-action
+  claims, A≠B pricing, qualifiers, unknown dates, blocked-never-streamed, honest
+  language refusal, locale rules, timezone-aware holidays, de/en/sq paraphrases).
+- **Probe:** `scripts/piper_persist_probe.py` — opt-in (`--i-own-this-machine`),
+  zero downloads, measures cold/warm/baseline/voice-swap/cancel; claims no gain.
+
+**Gates:** ruff clean · mypy 95 files · **pytest 384 passed** · alembic check clean
+(head `p31a0bfref01`) · tsc 0 · `next build` ok · vitest 10/10.
+
+**State:** three commits pushed to `arena/f5ba8a97-ai-call-agent-source` after a
+fast-forward rebase onto WorkBuddy's final acceptance `91738f1` (their acceptance
+section §10 and the `_call_time` repair are preserved; no force-push, no other branch).
+PR #1 remains open/unmerged pending the owner-agreed handover.
+**Not done by instruction:** persistent-Piper runtime integration (owner measured
+0.36 s/phrase — see §10/F-9; no product wiring), Phase 4, WhatsApp, model downloads.
+**Still open:** P3.1-L1 PARTIAL / Q1 FAIL / V1 PASS-with-limits (final acceptance
+§10), schema `timezone` default decision (F21).
