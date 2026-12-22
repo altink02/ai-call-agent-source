@@ -242,14 +242,22 @@ _CLAIM_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     ],
     "callback_requested": [
         re.compile(r"(?:r[üu]ckruf\w*|ruckruf\w*|callback\w*)[^.]{0,60}"
-                   r"(?:notiert|gespeichert|vorgemerkt|vereinbart|best[äa]tigt|eingeplant|gemacht)", re.I),
+                   r"(?:notiert|gespeichert|vorgemerkt|vereinbart|best[äa]tigt|eingeplant|gemacht|"
+                   r"erhalten|aufgenommen|entgegengenommen)", re.I),
         re.compile(r"(?:ich\w*\s+(?:rufe|melde)|wir\w*\s+rufen)\w*\s+[^.]{0,40}"
                    r"(?:an|zur[üu]ck|mich|mit\s+ihnen)", re.I),
+        re.compile(r"(?:sie|er|es|wir|ich)\s+werden?\s+[^.]{0,40}zur[üu]ckgeruf\w*", re.I),
+        re.compile(r"(?:sie|du)\s+(?:erhalten|bekommen|erhältst|bekommst)\s+[^.]{0,30}"
+                   r"(?:r[üu]ckruf|callback)", re.I),
         re.compile(r"(?:\bwe(?:'ll| will| would| are going to)|\bi(?:'ll| will))\s+[^.]{0,40}"
                    r"(?:call\s+you|ring\s+you|follow\s+up|get\s+back|reach\s+out)", re.I),
+        re.compile(r"(?:you|they|he|she|we)\s+(?:will|are going to|'ll)\s+(?:be\s+)?"
+                   r"(?:called|rung|contacted)\s+back", re.I),
         re.compile(r"(?:we|you)\s+(?:will|shall|should|can)\s+[^.]{0,30}expect\s+[^.]{0,20}call", re.I),
-        re.compile(r"callback\w*[^.]{0,60}(?:saved|created|logged|recorded|noted|pending|requested|taken\s+down)", re.I),
-        re.compile(r"(?:saved|created|logged|recorded|noted|taken)[^.]{0,40}(?:callback|r[üu]ckruf|thirrje)", re.I),
+        re.compile(r"callback\w*[^.]{0,60}(?:saved|created|logged|recorded|noted|pending|requested|"
+                   r"taken\s+down|received)", re.I),
+        re.compile(r"(?:saved|created|logged|recorded|noted|taken|received)[^.]{0,40}"
+                   r"(?:callback|r[üu]ckruf|thirrje)", re.I),
         re.compile(r"(?:your\s+)?callback\s+request\b[^.]{0,50}(?:saved|recorded|noted|taken|logged)", re.I),
         re.compile(r"(?:thirrja|k[eë]rkesa(?:\s+\w+){0,3}\s+p[eë]r\s+thirrje)\b[^.]{0,50}"
                    r"(?:ruajt\w*|regjistruar|u\s+sh[eë]nua|n[eë]\s+pritje)", re.I),
@@ -704,6 +712,8 @@ class TurnGuard:
                         claim_action, saved.reference, saved.status, self.language
                     )
                     if rendered:
+                        if self.emitted and _norm(rendered) in _norm(" ".join(self.emitted)):
+                            return ""
                         return rendered
         else:
             # A reference mentioned outside a claim sentence (e.g. "Reference T-….")

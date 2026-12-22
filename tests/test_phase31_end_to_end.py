@@ -478,6 +478,44 @@ class TestConfirmationsSurviveGuard:
         assert "9 Uhr" not in out and "morgen" not in out.lower(), out
         assert "vorgemerkt" in out.lower()
 
+    def test_paraphrased_callback_receipt_and_call_promise_are_replaced(self) -> None:
+        """Real 1.7B wording: 'Callback ... erhalten. Sie werden bald zurückgerufen.'
+
+        Both sentences claim a saved callback / promise a call. With saved evidence
+        the guard must emit ONE canonical pending confirmation (stored reference,
+        no call/time promise); without evidence both must be neutral.
+        """
+        claim = (
+            "Ich habe den Callback für den Ruf unter 0170 1234567 erhalten. "
+            "Sie werden bald zurückgerufen."
+        )
+        ev = [Evidence("callback_requested", "id2", "R-ABCDEF1234", "pending")]
+        emitted: list[str] = []
+        guard = TurnGuard(
+            index=FactIndex.from_facts(_facts()),
+            language="de",
+            timezone="Europe/Berlin",
+            emit=emitted.append,
+        )
+        out = guard.emit_fallback(claim, ev)
+        assert "R-ABCDEF1234" in out, out
+        assert "vorgemerkt" in out.lower(), out
+        assert "noch kein Rückrufzeitpunkt bestätigt" in out, out
+        assert "bald zurückgerufen" not in out.lower(), out
+        assert out.count("R-ABCDEF1234") == 1, out
+        assert neutral("de") not in out
+
+        # No saved evidence: neither sentence may sound like a receipt or promise.
+        for sentence in (
+            "Ich habe den Callback für den Ruf unter 0170 1234567 erhalten.",
+            "Sie werden bald zurückgerufen.",
+            "I have received your callback request.",
+            "You will be called back soon.",
+        ):
+            lang = "de" if "Callback für" in sentence or "zurückgerufen" in sentence else "en"
+            g = TurnGuard(index=FactIndex.from_facts(_facts()), language=lang, timezone="Europe/Berlin")
+            assert g.approve(sentence, []) == neutral(lang), (sentence, g.approve(sentence, []))
+
     def test_negative_cases_never_confirm(self) -> None:
         # failed write: no evidence
         g = TurnGuard(index=FactIndex.from_facts(_facts()), language="de", timezone="Europe/Berlin")
