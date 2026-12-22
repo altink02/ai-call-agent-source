@@ -312,46 +312,47 @@ improvements that were not measured here.
 ## 10. Architecture — one shared voice pipeline (build record)
 
 ```
-browser mic (16 kHz PCM16, ScriptProcessor)
-   │  binary frames
+browser mic (16 kHz PCM16, ScriptProcessor)          [Voice Playground tab]
+   │  binary frames                     control: stop_playback / barge_in / commit / ping / end
    ▼
-WebSocket /api/v1/voice/ws ── start frame carries a 60 s ticket (§15)
-   │
+WebSocket /api/v1/voice/stream?ticket=<60 s single-use ticket>
+   │                                   ticket from POST /api/v1/voice/stream-ticket (Bearer)
    ▼
-VoiceSession (apps/api/app/voice/session.py)     ← the ONE orchestration
-   ├─ VADProvider.process_frame      (Silero ONNX, else labelled energy heuristic)
-   ├─ segmenter (silence-to-end, barge-in frames)
-   ├─ STTProvider.transcribe_segment (faster-whisper on owner machine)
-   ├─ AgentSession.respond(on_delta…)  ← same conversation core as the console:
-   │      prompt (compact) → history budget → relevance-limited tools →
-   │      streamed LLM → sentence chunker
-   ├─ TTSProvider.synthesize_stream  (Piper subprocess on owner machine)
-   └─ bounded outbox → JSON events (state/transcript/text_delta/audio/metrics)
+VoicePipeline (apps/api/app/voice/pipeline.py)       ← the ONE orchestration
+   ├─ EnergyVad / SileroVad (vad.py) — speech_end triggers the turn
+   ├─ hooks.transcribe → STTProvider.transcribe_segment (faster-whisper on owner machine)
+   ├─ hooks.respond → AgentSession.respond(on_delta…)  ← same conversation core as the console:
+   │      stable-prefix prompt (compact) → history budget → relevance-limited tools →
+   │      streamed LLM → SentenceChunker (sentences.py) → phrase queue
+   ├─ hooks.synthesize → TTSProvider.synthesize_stream (Piper subprocess, per phrase)
+   └─ recorder (recorder.py, in-memory, no audio) → JSON events + binary audio
+Session setup/validation: apps/api/app/voice/runtime.py (prepare_voice_session)
+Ticket mint/consume:     apps/api/app/voice/tickets.py
 ```
 
 * **States (contract §9, exactly eight):** `connecting → listening →
-  understanding → thinking → speaking → interrupted → disconnected / error`.
-  Each transition is emitted from the server state machine — the UI never
-  guesses a state locally.
-* **One conversation per tenant** (`try_register` → `session_busy` error),
-  full cleanup on socket close (turn task cancelled, queues drained,
-  archive appended).
-* **Barge-in:** ≥192 ms of sustained caller speech during `speaking` triggers
-  `interrupt()` — generation aborts at the next streamed chunk
-  (`_TurnInterrupted`, a `CancelledError` subclass so the router does *not*
-  retry), the streamed partial is kept as the assistant's reply, playback
-  queue is dropped, state returns to `listening`.
-* **Metrics are measured** (`perf_counter`): `stt_ms`, `ttft_ms` (first LLM
-  delta), `ttfb_ms` (first audio chunk), `turn_ms`, `audio_chunks`,
-  `queue_drops`, `interrupted`. Surfaced in the Studio's expandable
-  diagnostics and in `turn_end`.
+  understanding → thinking → speaking → interrupted → disconnected / error`,
+  emitted only by the server state machine — the UI never guesses.
+* **One conversation per recorder** (`sessions.create`), full cleanup on
+  socket close (`pipeline.close()` cancels turn/TTS tasks).
+* **Barge-in:** VAD `speech_start` while busy, or the client's `barge_in`
+  message → `interrupt()` — generation aborts at the next streamed chunk
+  (`_TurnInterrupted`), the streamed partial is kept as the assistant's
+  reply, `audio_stop` invalidates every older `utt`, state returns to
+  `listening`. Client-side: chunks with a stale `utt` are dropped, so stale
+  buffered audio can never play after an interruption.
+* **Metrics are measured** (`perf_counter`) and emitted as `turn_metrics`:
+  `stt_ms`, `ttft_ms` (first LLM delta), `first_audio_ms` (speech-end →
+  first audio chunk), `total_ms` — plus the Phase-3.1 breakdown
+  (retrieval/prompt/tool/tts-startup/interrupt) documented in
+  `PHASE_3_1_ACCEPTANCE.md`.
 * **Ticket auth:** the browser never holds a long-lived JWT (httpOnly-cookie
-  architecture). `POST /voice/session-ticket` mints a 60-second access token
-  with the normal signing key; it travels once inside the `start` frame —
-  never in a URL/query string.
+  architecture). `POST /voice/stream-ticket` mints a 60-second single-use
+  ticket which the WebSocket sends once as `?ticket=` (short-lived,
+  purpose-bound; no account credential ever appears in a URL).
 * **Recording stays off:** audio frames go to the socket only; nothing is
-  written to disk or uploaded. The session archive keeps transcript + metrics
-  (Phase-4 persistence shape), never audio.
+  written to disk or uploaded. The in-memory recorder keeps transcript +
+  events (`GET /voice/sessions/{id}/transcript`), never audio.
 
 **Relationship to `apps/voice-worker/`:** that directory is an empty scaffold
 from `master` (package shells only, no implementation). Its optional
@@ -359,25 +360,22 @@ from `master` (package shells only, no implementation). Its optional
 folding it into `app/voice/` or deleting it is a Phase-4 decision, not a
 Phase-3 fork of the architecture.
 
-**Relationship to WorkBuddy's unpushed work (owner instruction: coordinate,
-do not duplicate/overwrite):** WorkBuddy's pushed commits (docs, model
-manifests, `voice-state.ts` React fix, prompt disclosure by language, sqlite
-reconciler, AttemptLog fix) are all in this branch — none were reverted. Their
-*reported local* work (VAD loop, sentence chunking, session tickets,
-WebSocket pipeline) has **not been pushed**; this phase implements the single
-shared architecture those pieces belong to. Reconciliation points for their
-local diff:
+**Relationship to WorkBuddy's work (owner instruction: coordinate, do not
+duplicate/overwrite) — RECONCILED:** WorkBuddy pushed their complete voice
+runtime as `bba2fbb` while this branch held a parallel local implementation.
+The merge (this branch, `a0029bc`) kept **one** architecture — WorkBuddy's
+pushed runtime — and folded this branch's conversation intelligence into it:
 
-| WorkBuddy piece | Where it belongs now |
+| WorkBuddy piece (now THE implementation) | Status after merge |
 |---|---|
-| VAD frame loop | `VoiceSession.feed_audio` / `_on_frame` (provider contract unchanged) |
-| Sentence chunking | `app/voice/chunker.py` (`SentenceChunker`, bounded buffer) |
-| Session ticket | `POST /voice/session-ticket` + `start.access_token` |
-| WebSocket pipeline | `app/voice/ws.py` protocol (documented in its module docstring) |
-| STT/TTS provider rows | unchanged — the pipeline consumes them via `router.chain(...)` |
+| `voice/pipeline.py`, `vad.py`, `sentences.py`, `tickets.py`, `runtime.py`, `recorder.py` | primary runtime |
+| `POST /voice/stream-ticket`, `WS /voice/stream?ticket=`, `GET /voice/readiness`, `GET /voice/sessions/{id}/transcript` | primary API |
+| `studio-voice.tsx` Voice Playground tab + `/api/voice/{ticket,readiness}` Next routes | primary UI |
+| `tests/voice/*` (50 tests) | primary voice suite |
+| This branch's `voice/{session,chunker,ws}.py`, `voice-studio.tsx`, `session-ticket`/`capabilities`/`stt-test` REST, `tests/test_voice_pipeline.py` | **removed during the merge** — superseded, documented nowhere as current |
+| This branch's conversation intelligence (compact prompt, tool top-k, history budget, diagnostics, `DbRetriever`, interrupt partials) | merged into the shared core |
 
-No conflicting code exists on the remote; nothing was force-pushed, reset or
-discarded.
+Nothing was force-pushed; both histories remain in the log.
 
 ---
 
@@ -429,27 +427,37 @@ Full table with licences, activity, compatibility and rejection reasons:
   on_attempt=…)` + `request_interrupt()`; interrupted turns keep the streamed
   partial, set `TurnResult.interrupted`, and roll back to listening.
 
-### Voice pipeline (§6/§8/§11/§12)
-* `app/voice/{session,chunker,ws}.py` + REST: `GET /voice/capabilities`,
-  `POST /voice/stt-test`, `POST /voice/session-ticket`, `GET /voice/sessions`.
-* Incremental TTS: sentences synthesise as soon as they complete (TTFA ≈
-  first sentence, not full reply); bounded sentence queue (64) with drop
-  counters; playback wait capped at 30 s; silence-to-end clamped to 1.9 s
-  floor/ceiling logic so callers never wait multi-second pauses.
-* Warm-up: STT model loads during `start()` (silence transcribe) and the
-  measured `warmup_ms` is reported in `ready`.
+### Voice pipeline (§6/§8/§11/§12) — the shipped runtime
+* `app/voice/pipeline.py` (turn loop, 8-state machine, barge-in with
+  `utt` invalidation, `turn_metrics`), `vad.py` (energy + optional Silero
+  ONNX), `sentences.py` (`SentenceChunker`), `tickets.py` (60 s single-use
+  tickets), `runtime.py` (`prepare_voice_session`: language/voice validation,
+  provider selection, shared retriever), `recorder.py` (in-memory, no audio).
+* REST: `POST /voice/stream-ticket`, `GET /voice/readiness`,
+  `GET /voice/sessions/{id}/transcript`, `WS /voice/stream`.
+* Incremental TTS: each completed sentence synthesises while the model keeps
+  writing (TTFA ≈ first sentence, not full reply); a simulated reply or a
+  `model_not_connected` turn is **never spoken** — error instead.
 * Console and voice share the **same** `AgentSession` wiring (registry,
   retriever, router, prompt, tools) — one conversation architecture.
+* Phase 3.1: retrieval runs on per-query sessions (`DbRetriever` with the
+  app session factory) and voice refuses any cross-language voice fallback.
 
-### Voice Studio UI (§9) + model flexibility (§5)
-* New **Voice** tab in Agent Studio (`voice-studio.tsx`): honest component
-  readiness pills (from `/voice/capabilities` — no fake green lights), voice/
-  language/speed/style/pause settings (persisted through the normal agent
-  PATCH), mic test with level meter → real STT round-trip, speaker preview
-  through the configured TTS, opt-in labelled stand-ins checkbox, start/
-  interrupt/stop live conversation, live transcript with simulated labels,
-  the eight runtime state chips, component-named errors, and an expandable
-  diagnostics table (measured per-turn metrics).
+### Voice tab UI (§9) + model flexibility (§5) — the shipped UI
+* **Voice** tab in Agent Studio (`studio-voice.tsx`,
+  `VoicePlaygroundPanel`): honest readiness items from
+  `GET /voice/readiness` (incl. the Phase-3.1 per-language voice coverage
+  item — no fake green lights, no silent cross-language voice), language +
+  voice selection filtered to the session language, device picker with level
+  meter, start/end conversation, stop-playback button, live transcript with
+  `utt`-stale protection, the eight server-driven state chips,
+  component-named errors, and a measured per-turn metrics row
+  (`stt_ms` / `ttft_ms` / `first_audio_ms` / `total_ms`). Technical details
+  stay in the expandable diagnostics; the normal view stays simple.
+* **Generation parameters** (temperature, max-reply-tokens) editable in
+  Overview; **context length** (`extra.context_length`) editable per provider
+  in Model Manager and exposed on `ProviderConfigPublic`.
+* Light+dark: all new UI uses the existing design tokens (theme-safe).
 * **Generation parameters** (temperature, max-reply-tokens) editable in
   Overview; **context length** (`extra.context_length`) editable per provider
   in Model Manager and exposed on `ProviderConfigPublic`.
@@ -461,13 +469,14 @@ Full table with licences, activity, compatibility and rejection reasons:
   parity of mandatory blocks, loop/unknown rules, diagnostics shape + no
   secrets, interruption partials + flag reset, DbRetriever mapping, console
   config wiring, response schema.
-* `tests/test_voice_pipeline.py` — **20 tests**: chunker (incl. hard-split,
-  no loss), full turn over real built-in providers (states, transcripts,
-  deltas, audio, metrics), empty-transcript honesty, deterministic pre-LLM
-  interrupt, barge-in threshold, close/disconnect, one-conversation-per-
-  tenant, archive-without-audio, REST honesty (capabilities/stt-test/
-  sessions), and **WebSocket end-to-end** (start → mic bytes → turn_end with
-  metrics → stop → closed).
+* `tests/voice/*` (WorkBuddy, kept as the primary voice suite) — pipeline
+  full turn / barge-in / stale-audio / simulated-never-spoken /
+  model_not_connected / STT+TTS failure recovery / empty transcript,
+  sentence chunker, tickets, VAD, readiness + transcript REST — **50 tests**
+  together with `tests/unit/{test_prompt_language,test_storage_monitor}.py`.
+* Phase 3.1 adds `tests/test_phase31_*.py` (grounding, voice-language
+  validation, retrieval wiring, latency metrics) — see
+  `PHASE_3_1_ACCEPTANCE.md` for the inventory.
 
 ---
 
@@ -478,13 +487,12 @@ Full table with licences, activity, compatibility and rejection reasons:
 |---|---|
 | `scripts/dev.py verify` (licence gate + ruff + mypy + pytest) | **PASSED** — 310 tests, 0 failures (24 conversation-intelligence + 50 WorkBuddy voice/unit) |
 | `tests/test_conversation_intelligence.py` | 24/24 passed |
-| `tests/test_voice_pipeline.py` | 20/20 passed (WS end-to-end included) |
+| `tests/voice/*` + Phase-3.1 `tests/test_phase31_*.py` | see `PHASE_3_1_ACCEPTANCE.md` for counts |
 | `tsc --noEmit` (apps/web) | clean |
 | `vitest run` | 10/10 passed |
 | `next build` | exit 0 (standalone; all routes compile) |
-| Live API probes (authenticated): `/voice/capabilities` | honest `stt/tts: unavailable`, `vad: silero-vad`, `llm: ollama:Local_Ollama`, `recording: false` |
-| Live `/voice/session-ticket` | `{ticket, expires_in: 60}` |
-| Live `/voice/stt-test` (opt-in stand-in) | `simulated: true`, `provider: scripted-stt`, latency measured |
+| Live API probes (authenticated): `GET /voice/readiness` | honest items — llm/stt/tts configured-vs-verified states, voice-language coverage, client-checked mic/transport, `verified: false` until a real turn runs |
+| Live `POST /voice/stream-ticket` | `{ticket, expires_in: 60, ws_path: "/api/v1/voice/stream?ticket=…"}` |
 | Live `prompt-preview` | `diagnostics: {mode: compact, estimated_prompt_tokens: 1041, tool_count: 4, tool_schema_tokens: 286, context_budget_tokens: 3072, tool_top_k: 2}` |
 | Web pages `/login`, `/agents` | 200 / correct auth redirect |
 | §15 secret scan of the diff + docs | clean; the demo credential previously printed in `HANDOVER.md` was **removed** |
@@ -543,26 +551,31 @@ Run from the repo root on Windows (native path — Docker optional):
 .venv\Scripts\python scripts\dev.py verify
 
 # 1. Component honesty (no browser needed)
-#    Login at the dashboard, then in the browser console or via curl:
-#    GET /api/v1/voice/capabilities
-#    expect: stt.available=true (faster-whisper), tts.available=true (piper),
-#            vad.available=true, llm.available=true, recording=false
+#    GET /api/v1/voice/readiness?agent_id=<id> (Bearer session)
+#    expect: llm/stt/tts items reflect configured-vs-verified truth;
+#            voice_language item = "ready" only when every supported
+#            language has an installed voice, else names the missing ones;
+#            microphone/transport = "client"; verified = false until a
+#            real turn has produced audio in this API process.
 
-# 2. Mic + STT round-trip (Studio → Voice tab)
-#    - "Test microphone (3.5 s)": speak a German sentence
-#    - expect the transcript to match what you said; latency shown in ms;
-#      provider = faster-whisper; "Test stand-in" pill must NOT appear
-#    - Speaker test: audible preview through the selected Piper voice
+# 2. Speaker + voice selection (Voice tab)
+#    - pick language DE/EN/SQ → the voice dropdown lists only voices of
+#      that language (an English voice can no longer be chosen for DE and
+#      vice versa); with no voice for the language the server refuses the
+#      session with voice_language_missing/mismatch and the readiness item
+#      says exactly which .onnx to install
+#    - "Test speaker": audible preview through the selected Piper voice
 
 # 3. Live conversation (Voice tab → Start conversation)
 #    - state chips must walk: Connecting → Listening → Understanding →
 #      Thinking → Speaking (and back to Listening), never skipping stages
-#    - transcript shows both sides; diagnostics show real stt/ttft/ttfb
-#    - say something while the agent speaks → Interrupt: playback stops,
-#      partial answer is kept, state → Interrupted → Listening
+#    - transcript shows both sides; the metrics row shows real
+#      stt_ms / ttft_ms / first_audio_ms / total_ms
+#    - say something while the agent speaks → "Stop assistant speech" or
+#      barge-in: playback stops (audio_stop ≤ ~500 ms), partial answer is
+#      kept, state → Interrupted → Listening; no stale audio afterwards
 #    - Stop → state Disconnected, socket closes, a second Start works
-#      (session cleanup); starting a second conversation while one is live
-#      must return "session_busy"
+#      (session cleanup); a second concurrent conversation is refused
 
 # 4. Language matrix (§10) — run #2/#3 once per language
 #    DE: prices/objections from company facts, no invented numbers
@@ -581,9 +594,9 @@ Run from the repo root on Windows (native path — Docker optional):
 #    - allow-stand-ins checkbox OFF by default; when ON, every surface is
 #      labelled "Test stand-in"
 
-# 7. Session metrics sanity (§11)
-#    - record stt_ms / ttft / ttfb / turn_ms from three consecutive turns;
-#      cold first turn vs warm turns (model warm-up effect)
+# 7. Session metrics sanity (§11) — full breakdown in PHASE_3_1_ACCEPTANCE
+#    - record the turn_metrics breakdown (stt/retrieval/prompt/ttft/tts
+#      startup/first_audio/total) for cold first turn vs warm turns
 #    - RAM: watch process memory during a 5-minute conversation — no growth
 #      per turn (queues bounded, session cleaned up)
 ```
@@ -594,7 +607,7 @@ Docker result as a separate evidence row.
 
 ---
 
-## 7. Native Windows startup (what the owner actually runs)
+## 16. Native Windows startup (what the owner actually runs)
 
 1. `scripts/stack.py status` — shows which pieces are up (API, web, models).
 2. API: `.venv\Scripts\python -m uvicorn app.main:app --port 8000` with the
@@ -607,14 +620,15 @@ Docker result as a separate evidence row.
 
 ---
 
-## 8. Remaining conflicts / follow-ups (explicitly not done here)
+## 17. Remaining conflicts / follow-ups (explicitly not done here)
 
 * **Quality retest (L8/L9)** — mitigations implemented, acceptance pending.
 * **WhatsApp / Phase 4** — not started (per instruction).
 * **Docker acceptance** — NOT RUN (no daemon).
 * **voice-worker scaffold** — left in place, empty (Phase-4 decision).
-* **WorkBuddy local diff** — reconcile onto §10's mapping; do not merge as a
-  second pipeline.
+* **WorkBuddy local diff** — reconciled at `a0029bc` (see §10 table); one
+  pipeline remains. Any further WorkBuddy work goes on top of `runtime.py` /
+  `pipeline.py`, never as a second stack.
 * **Dynamic per-provider context budget** — `extra.context_length` is stored
   and displayed; the session budget still comes from
   `AGENT_CONTEXT_BUDGET_TOKENS` (documented, not silently derived).

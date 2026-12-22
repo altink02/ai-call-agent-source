@@ -325,3 +325,11 @@ class TestMessageResponse(BaseModel):
     #: snapshot, plus that snapshot's version number (None while still draft).
     config_source: str = "draft"
     config_version: int | None = None
+class AgentKnowledgeBasesUpdate(BaseModel):
+    """Replace the agent's enabled knowledge-base bindings (Phase 3.1)."""
+
+    knowledge_base_ids: list[uuid.UUID] = Field(default_factory=list)
+
+
+class AgentKnowledgeBasesPublic(BaseModel):
+    knowledge_base_ids: list[uuid.UUID] = Field(default_factory=list)

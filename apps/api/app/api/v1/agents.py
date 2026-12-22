@@ -10,7 +10,7 @@ from datetime import datetime
 from typing import Any
 
 from fastapi import APIRouter, Query, Request, status
-from sqlalchemy import func, select
+from sqlalchemy import delete, func, select
 
 from app.agent.conversation import (
     AgentSession,
@@ -35,9 +35,12 @@ from app.models.agent import (
     AgentVersion,
 )
 from app.models.audit import AuditAction
+from app.models.knowledge import KnowledgeBase
 from app.schemas.agent import (
     AgentCreate,
     AgentDetail,
+    AgentKnowledgeBasesPublic,
+    AgentKnowledgeBasesUpdate,
     AgentPublic,
     AgentUpdate,
     AgentVersionPublic,
@@ -686,7 +689,14 @@ def _session_config(
 async def _build_retriever(db: Any, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> Any:
     """Real knowledge retrieval when the agent has knowledge bases bound
     (Phase 3 §4); the empty in-memory stand-in otherwise — never a silent
-    fake that pretends retrieval ran."""
+    fake that pretends retrieval ran.
+
+    Phase 3.1: the retriever runs on per-query sessions from the app session
+    factory, because a console ``AgentSession`` outlives the HTTP request that
+    created it — the request's ``db`` is closed (and its snapshot stale) by the
+    time a later turn retrieves. Bindings are re-read every call, so unbinding
+    or deleting a knowledge base takes effect on the next turn."""
+    from app.db.session import get_sessionmaker
     from app.services.retrieval import DbRetriever
 
     rows = (
@@ -700,7 +710,90 @@ async def _build_retriever(db: Any, tenant_id: uuid.UUID, agent_id: uuid.UUID) -
     ).scalars().all()
     if not rows:
         return InMemoryRetriever([])
-    return DbRetriever(db, tenant_id, list(rows))
+    return DbRetriever(get_sessionmaker(), tenant_id, agent_id=agent_id)
+
+
+@router.get("/{agent_id}/knowledge-bases")
+async def get_agent_knowledge_bases(
+    agent_id: uuid.UUID,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> AgentKnowledgeBasesPublic:
+    """Which knowledge collections this agent retrieves from (Phase 3.1).
+
+    The same enabled, tenant-scoped bindings the retrieval layer re-reads on
+    every turn for both text and voice."""
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    await _load_agent(db, principal.tenant_id, agent_id)
+    rows = (
+        (
+            await db.execute(
+                select(AgentKnowledgeBinding.knowledge_base_id).where(
+                    AgentKnowledgeBinding.agent_id == agent_id,
+                    AgentKnowledgeBinding.tenant_id == principal.tenant_id,
+                    AgentKnowledgeBinding.enabled.is_(True),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return AgentKnowledgeBasesPublic(knowledge_base_ids=[uuid.UUID(str(k)) for k in rows])
+
+
+@router.put("/{agent_id}/knowledge-bases", response_model=AgentKnowledgeBasesPublic)
+async def put_agent_knowledge_bases(
+    agent_id: uuid.UUID,
+    payload: AgentKnowledgeBasesUpdate,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> AgentKnowledgeBasesPublic:
+    """Replace the agent's knowledge bindings (full set, deterministic).
+
+    Every id must be a live knowledge base of this tenant — cross-tenant or
+    deleted bases are rejected (tenant isolation), never silently skipped.
+    """
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    await _load_agent(db, principal.tenant_id, agent_id)
+
+    wanted: list[uuid.UUID] = []
+    seen: set[uuid.UUID] = set()
+    for kb_id in payload.knowledge_base_ids:
+        if kb_id in seen:
+            continue
+        seen.add(kb_id)
+        row = (
+            await db.execute(
+                select(KnowledgeBase).where(
+                    KnowledgeBase.id == kb_id,
+                    KnowledgeBase.tenant_id == principal.tenant_id,
+                    KnowledgeBase.deleted_at.is_(None),
+                )
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            raise NotFound(f"knowledge base {kb_id} not found in this tenant")
+        wanted.append(kb_id)
+
+    await db.execute(
+        delete(AgentKnowledgeBinding).where(
+            AgentKnowledgeBinding.agent_id == agent_id,
+            AgentKnowledgeBinding.tenant_id == principal.tenant_id,
+        )
+    )
+    for kb_id in wanted:
+        db.add(
+            AgentKnowledgeBinding(
+                agent_id=agent_id,
+                tenant_id=principal.tenant_id,
+                knowledge_base_id=kb_id,
+                enabled=True,
+            )
+        )
+    await db.commit()
+    return AgentKnowledgeBasesPublic(knowledge_base_ids=wanted)
 
 
 @router.get("/{agent_id}/prompt-preview")

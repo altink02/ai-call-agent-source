@@ -17,14 +17,16 @@ from provider_sdk import ProviderKind
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.conversation import AgentSession, InMemoryRetriever
+from app.agent.conversation import AgentSession
 from app.api.v1.agents import (
     _load_agent,
     _load_approved_examples,
     _session_config,
 )
+from app.db.session import get_sessionmaker
 from app.models.agent import AgentToolBinding
 from app.services.provider_manager import build_router_for_tenant
+from app.services.retrieval import DbRetriever
 from app.services.tool_catalogue import get_tool_registry
 from app.services.tool_services import build_tool_services
 from app.voice.tickets import VoiceTicket
@@ -100,29 +102,70 @@ async def _select_tts(router: Any) -> Any:
     )
 
 
+def _lang_base(value: str | None) -> str:
+    return (value or "").strip().lower().replace("_", "-").split("-")[0]
+
+
 async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
+    """Resolve the session voice, refusing any silent cross-language fallback.
+
+    Phase 3.1 merge fix #2: the previous resolver fell back to the first installed
+    voice when none matched the session language, so English or Albanian text was
+    spoken with German pronunciation and the readiness panel still looked healthy.
+    Now:
+
+    * an explicit choice must be installed **and** speak the session language
+      (base-language match; ``mul`` is the only multi-language marker accepted);
+    * an implicit choice picks an installed voice of the session language only;
+    * otherwise a clear ``voice_language_missing`` / ``voice_language_mismatch``
+      error states exactly what to install or configure — never a wrong-language
+      voice, never a fake success.
+    """
     try:
         voices = await tts.list_voices()
     except Exception:
         voices = []
     ids = [v.id for v in voices]
+    want = _lang_base(language)
+
+    def speaks(voice: Any) -> str:
+        return _lang_base(getattr(voice, "language", "") or "")
+
     if requested:
-        if requested in ids:
-            return requested
+        match = next((v for v in voices if v.id == requested), None)
+        if match is None:
+            raise VoiceNotReady(
+                "voice_not_installed",
+                f"The selected voice '{requested}' is not installed.",
+                f"Installed voices: {', '.join(ids) or 'none'}. Choose one in the Voice tab or install the .onnx file.",
+            )
+        voice_lang = speaks(match)
+        if voice_lang and voice_lang not in {want, "mul"}:
+            raise VoiceNotReady(
+                "voice_language_mismatch",
+                f"Voice '{requested}' speaks '{voice_lang or 'unknown'}', but this conversation "
+                f"runs in '{want}' — it would mispronounce the language.",
+                f"Pick an installed {want} voice in the Voice tab"
+                + (f" (installed: {', '.join(ids)})" if ids else ", or install a {want} .onnx voice"),
+            )
+        return requested
+
+    for voice in voices:
+        # ``mul`` marks a genuinely multi-language voice — a valid choice for any
+        # session language; anything else must match exactly (no silent fallback).
+        if speaks(voice) in {want, "mul"}:
+            return voice.id
+    if not voices:
         raise VoiceNotReady(
             "voice_not_installed",
-            f"The selected voice '{requested}' is not installed.",
-            f"Installed voices: {', '.join(ids) or 'none'}. Choose one in the Voice tab or install the .onnx file.",
+            "No neural voice file is installed.",
+            "Put a Piper voice (.onnx + .onnx.json) into the configured voices folder.",
         )
-    for voice in voices:
-        if getattr(voice, "language", "") == language:
-            return voice.id
-    if voices:
-        return ids[0]
+    installed = ", ".join(f"{v.id} ({getattr(v, 'language', '?') or '?'})" for v in voices)
     raise VoiceNotReady(
-        "voice_not_installed",
-        "No neural voice file is installed.",
-        "Put a Piper voice (.onnx + .onnx.json) into the configured voices folder.",
+        "voice_language_missing",
+        f"No installed voice speaks '{want}'.",
+        f"Install a {want} voice (.onnx + .onnx.json) into the voices folder — installed: {installed}.",
     )
 
 
@@ -197,7 +240,14 @@ async def prepare_voice_session(db: AsyncSession, ticket: VoiceTicket) -> Prepar
         config,
         router=built.router,
         tools=registry,
-        retriever=InMemoryRetriever([]),
+        # Phase 3.1 merge fix #1: the SAME database-backed retrieval the text
+        # console uses, opened per query on a short-lived session (the WebSocket's
+        # setup session must not be pinned for the whole conversation).
+        retriever=DbRetriever(
+            get_sessionmaker(),
+            principal.tenant_id,
+            agent_id=ticket.agent_id,
+        ),
         commercial_mode=principal.tenant_id is not None,
         tool_services=build_tool_services(db, principal.tenant_id, actor_user_id=principal.user_id),
     )

@@ -330,8 +330,9 @@ all verifiable in this diff:
    supervise separately.
 4. **What we took from the evaluation:** Pipecat's *shape* — VAD-segmented
    turns, barge-in, incremental sentence synthesis, per-stage latency metrics
-   — is mirrored in `app/voice/session.py` (state machine, metrics,
-   interruption), so if the project later adopts Pipecat, the provider
+   — is mirrored in `app/voice/pipeline.py` + `sentences.py` (state machine,
+   metrics, barge-in, incremental synthesis), so if the project later adopts
+   Pipecat, the provider
    adapters and the Wire protocol map over directly.
 5. **WorkBuddy overlap:** WorkBuddy's local (unpushed) work covers the same
    ground — VAD, sentence chunking, session tickets, WebSocket pipeline. Per

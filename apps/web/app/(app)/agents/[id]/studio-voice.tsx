@@ -231,9 +231,13 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
   }, [loadReadiness]);
 
   useEffect(() => {
-    if (!voiceId && readiness && readiness.voices.length > 0) {
-      const preferred = readiness.voices.find((v) => v.language === language) ?? readiness.voices[0];
-      setVoiceId(preferred.id);
+    if (!voiceId && readiness) {
+      // Phase 3.1: only auto-select a voice that speaks the session language.
+      // Falling back to "the first installed voice" silently spoke English or
+      // Albanian text with German pronunciation; with no match the server now
+      // returns a clear voice_language_missing error instead.
+      const preferred = readiness.voices.find((v) => v.language === language);
+      if (preferred) setVoiceId(preferred.id);
     }
   }, [readiness, language, voiceId]);
 
@@ -649,11 +653,16 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
                 className={inputClass}
               >
                 <option value="">Automatic for the language</option>
-                {(readiness?.voices ?? []).map((v) => (
+                {(readiness?.voices ?? []).filter((v) => v.language === language).map((v) => (
                   <option key={v.id} value={v.id}>
-                    {v.id} ({v.size_mb} MB)
+                    {v.id} ({v.language}, {v.size_mb} MB)
                   </option>
                 ))}
+                {(readiness?.voices ?? []).every((v) => v.language !== language) ? (
+                  <option value="" disabled>
+                    No {language} voice installed — see readiness below
+                  </option>
+                ) : null}
               </select>
             </Field>
             <Field label="Microphone" htmlFor="voice_mic">

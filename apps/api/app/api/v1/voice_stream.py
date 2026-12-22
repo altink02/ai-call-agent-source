@@ -344,6 +344,41 @@ async def voice_readiness(
                     ),
                 )
             )
+        # Phase 3.1: language-specific availability. A German voice must not make an
+        # English or Albanian session look ready — the resolver refuses to fall back.
+        supported = {
+            str(lang or "").strip().lower().split("_")[0].split("-")[0]
+            for lang in (getattr(agent, "supported_languages", None) or [])
+            if lang
+        } or {language}
+        installed_langs = {str(v.get("language") or "").lower() for v in voices} - {""}
+        missing_langs = sorted(supported - installed_langs - {"mul"})
+        if missing_langs:
+            items.append(
+                VoiceReadinessItem(
+                    key="voice_language",
+                    label="Voice for each conversation language",
+                    status="not_installed",
+                    detail=(
+                        "No installed voice speaks: "
+                        + ", ".join(missing_langs)
+                        + f". Installed languages: {', '.join(sorted(installed_langs)) or 'none'}."
+                    ),
+                    action=(
+                        "Install a .onnx + .onnx.json voice for each missing language "
+                        "(standard German, US English, Standard Albanian) into the voices folder."
+                    ),
+                )
+            )
+        else:
+            items.append(
+                VoiceReadinessItem(
+                    key="voice_language",
+                    label="Voice for each conversation language",
+                    status="ready",
+                    detail=f"Installed voices cover: {', '.join(sorted(supported))}.",
+                )
+            )
     else:
         status, detail, action = tts_problem
         items.append(

@@ -342,11 +342,13 @@ class TestDbRetriever:
             return FakeOutcome()
 
         monkeypatch.setattr(retrieval_module.knowledge, "search", fake_search)
+        # Phase 3.1: with ``agent_id=None`` the snapshot ids are used and the
+        # session is only a carrier for the (monkeypatched) search call.
         retriever = retrieval_module.DbRetriever(
-            db=None, tenant_id=uuid.uuid4(), knowledge_base_ids=[uuid.uuid4()]
+            db=object(), tenant_id=uuid.uuid4(), knowledge_base_ids=[uuid.uuid4()]
         )
         hits = await retriever.retrieve(
-            "Was kostet Beratung?", tenant_id="t", agent_id="a", top_k=5
+            "Was kostet Beratung?", tenant_id="t", agent_id=None, top_k=5
         )
         assert len(hits) == 1
         assert hits[0].source_name == "prices.md"
