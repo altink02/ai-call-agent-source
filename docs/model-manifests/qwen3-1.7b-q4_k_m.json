@@ -1,0 +1,44 @@
+{
+  "id": "qwen3-1.7b-q4_k_m",
+  "display_name": "Qwen3 1.7B (Q4_K_M GGUF)",
+  "kind": "llm",
+  "file_name": "Qwen3-1.7B-Q4_K_M.gguf",
+  "size_bytes": 1282439264,
+  "sha256": "d2387ca2dbfee2ffabce7120d3770dadca0b293052bc2f0e138fdc940d9bc7b5",
+  "format": "GGUF",
+  "quantization": "Q4_K_M",
+  "upstream": "Qwen/Qwen3-1.7B-GGUF (Hugging Face)",
+  "license": {
+    "weights": "Apache-2.0",
+    "commercial_allowed": true,
+    "risk": "LOW"
+  },
+  "runtime": {
+    "engine": "llama.cpp",
+    "build": "b13584",
+    "binary": "C:\\Users\\panti\\.local\\llama.cpp\\b13584\\llama-server.exe",
+    "flags": [
+      "-c", "2048", "-t", "4", "-np", "1",
+      "--reasoning-budget", "0", "--no-webui",
+      "--chat-template-kwargs", "{\"enable_thinking\":false}"
+    ],
+    "endpoint": "http://127.0.0.1:8080/v1",
+    "app_provider_type": "llamacpp",
+    "app_model_key": "qwen3"
+  },
+  "storage": {
+    "weights_path": "C:\\Volumes\\localai\\test\\AI-Models\\LLM\\Qwen3-1.7B-Q4_K_M.gguf",
+    "lucidlink_filespace_mount": "C:\\Volumes\\localai\\test",
+    "loaded_via": "mmap directly from the LucidLink mount (no local copy)"
+  },
+  "measured": {
+    "host": "Intel i3-9100 (4 threads), 16 GB RAM, Windows 11, no dedicated GPU",
+    "cold_load_from_lucidlink_s": 105,
+    "ram_working_set_mb": 2421,
+    "prompt_eval_tokens_per_s": "65 (cached prefix), 14 (new tokens)",
+    "generation_tokens_per_s": "3.6-9.7",
+    "agent_first_turn_s": "16-30 (new session, ~1,800-token prompt prefill)",
+    "agent_followup_turn_s": "4-17"
+  },
+  "notes": "1.7B Q4 is a baseline, not a quality guarantee: German and English answers are usable; Albanian is answered in Albanian but wording quality is limited. Thinking mode must stay disabled (--reasoning-budget 0 / enable_thinking=false) or reasoning leaks into the reply."
+}

@@ -188,6 +188,10 @@ services:
       # Migrations are run explicitly (`docker compose run --rm api alembic upgrade head`), never
       # automatically at boot: two replicas starting at once would race on the same migration.
       RUN_MIGRATIONS: "false"
+    # A host-run llama.cpp / Ollama on Windows or macOS is reachable as host.docker.internal
+    # (register a provider with base_url http://host.docker.internal:8080/v1 or :11434/v1).
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     ports:
       - "${BIND_ADDRESS:-127.0.0.1}:${API_PORT:-8000}:8000"
     depends_on:
@@ -222,6 +226,8 @@ services:
       VALKEY_URL: redis://valkey:6379/0
       ENVIRONMENT: production
       RUN_MIGRATIONS: "false"
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
     command: ["python", "-m", "app.worker"]
     depends_on:
       postgres:
