@@ -325,3 +325,125 @@ Round 2's §2 procedure applies verbatim; the deltas from this integration:
    idempotent.
 6. Genuine-model tool selection, microphone and latency tests remain separate
    on the owner machine — scripted tests are not those.
+
+
+---
+
+## 7. Combined-version local integration check (2026-12-22 23:20–23:59)
+
+Verdict: **COMBINED CORRECTNESS CHECK: PASS** — after two bounded local repairs
+recorded below. The optional short owner-assisted voice check was **NOT RUN**;
+the language-quality and latency blockers stay open. This is not a
+production-readiness approval.
+
+### 7.1 Exact revisions
+
+- **Remote inspected:** `94eaad0d5281774b9b16a2d85eea3a140439689d` — three commits on
+  top of the round-2 implementation `0af4c14`: `9d07b3c` (`tool_sdk`
+  `error_code` + validation before the confirmation gate), `ca6627b` (connection +
+  existing-database suites), `94eaad0` (docs integration). No newer commits were
+  present. `git merge-base --is-ancestor 0af4c14 94eaad0` → true; the local branch
+  was fast-forwarded only (no reset, no force-push, no uncommitted work existed).
+- **Bounded local repairs on top (committed and pushed with this check):**
+  - `a636a626be88bb733245965c8222887b1ac228fb` — test isolation: three tests in
+    `test_phase31_connections.py` reused subjects/phone also created by
+    `test_phase31_correctness.py` / `test_phase31_end_to_end.py` in the same session
+    DB. Running the four requested files in the requested order produced
+    **3 failures** (ticket count 2≠0, commit-failure never reached, duplicate
+    callback row); each file alone passed (41/27/29/7). Test-specific
+    subjects/phone make the suite order-independent without weakening assertions.
+  - `e43a1dfeb634c9c5725734d72f42b8465d799fd6` — FactGuard callback paraphrase:
+    during real-model acceptance the 1.7B answered
+    „Ich habe den Callback für den Ruf unter … erhalten. Sie werden bald
+    zurückgerufen.“ although the pending row existed — the sentence was not
+    recognised as an action claim, so the reply lost the stored reference and
+    promised a callback. Reproduced by a new failing regression test
+    (`test_paraphrased_callback_receipt_and_call_promise_are_replaced`); German/
+    English receipt and passive callback-promise paraphrases now render ONE
+    canonical stored-status confirmation (deduplicated) and stay neutral without
+    evidence.
+- **Running / tested code revision:** `e43a1dfeb634c9c5725734d72f42b8465d799fd6`
+  (this documentation commit is docs-only; runtime code unchanged). API
+  `GET /api/v1/system/version` reports `build_revision = e43a1df…`; API process
+  started by `run_local.py` with working directory = repo and `--app-dir apps/api`;
+  dashboard `:3000` `/login` HTTP 200; llama.cpp `:8080` `/health` `{"status":"ok"}`.
+  The `BUILD_REVISION` label was set from `git rev-parse HEAD` of that tested code
+  revision, never to a newer unreviewed commit.
+
+### 7.2 Database protection and schema status
+
+- **Actual path:** `ai-call-agent-source/data/dev.db` (default
+  `sqlite+aiosqlite:///./data/dev.db`; API working directory is the repo; no `.env`
+  override exists).
+- **WAL-safe backup** via Python `sqlite3.Connection.backup` while the API was
+  running: `<workspace>/data/backups/dev.db.pre-combined-20261222-234227.bak`
+  (2,527,232 B, `integrity_check` ok; counts 3 tenants / 8 agents / 3 contacts /
+  0 tickets / 0 callbacks). Private and local; not committed.
+- **Schema verified present:** `callbacks.reference` column,
+  `ix_callbacks_reference` and `uq_callbacks_tenant_reference` indexes (support
+  tickets schema unchanged). No Alembic command was run against the owner SQLite
+  DB; upgrade/conflict paths were exercised only on disposable test databases
+  (`tests/integration/test_phase31_existing_db.py`, 7 passed).
+
+### 7.3 Tests, lint and web build (actual counts)
+
+- Four requested files **together**, after repairs: **105 passed** (41 correctness
+  + 28 end-to-end + 29 connections + 7 existing-DB), 121.9 s.
+- Before the two repairs: 102 passed / 3 failed in that combined order; each file
+  alone: 41 / 27 / 29 / 7 passed.
+- Full non-hardware suite (`-m "not voice and not sip and not gpu and not load"`):
+  **450 passed, 1 skipped** (245.6 s; skip is the pre-existing environment-dependent
+  eSpeak/aiortc test). `ruff check .` clean; `mypy apps/api/app packages/tool-sdk`
+  Success, 97 files.
+- **Frontend:** not rebuilt just because the backend moved. Source check showed the
+  last web commit `1fee709` (records view) post-dated the served build (17:34), and
+  the served `.next` output contained neither `/contacts/tickets/list` nor the
+  records dictionary strings. Rebuilt (`npm run build`, success) only after that
+  verification; built server chunks now contain `/contacts/tickets/list`,
+  `/contacts/callbacks/list` and `records.tickets`/`Saved support tickets`.
+  Dashboard restarted and `/login` returns 200.
+
+### 7.4 Real-model acceptance (Qwen3-1.7B, existing llama.cpp `:8080`, `simulated=false`)
+
+Temporary clearly-labelled test agents were used (then soft-deleted); no manual
+tool invocation was counted as model selection.
+
+- **A. Ticket:** „Erstelle bitte ein Support-Ticket. Betreff:
+  P3.1-COMBINED-CHECK Termin verschieben.“ → model called
+  `create_support_ticket`; server asked the German confirmation question; stored
+  count before approval = 0. „Ja.“ → **exactly one** row `T-577469C9B5`, status
+  `open`, subject as labelled; reply „Ihr Anliegen ist gespeichert. Vorgangsnummer
+  T-577469C9B5, Status: offen.“; stored row and owner-visible
+  `/contacts/tickets/list` match the displayed reference.
+- **B. Rejection:** separate session, proposal „P3.1-COMBINED-CHECK Ablehnung“ →
+  confirmation question; „Nein.“ → „In Ordnung, ich habe nichts gespeichert.“;
+  count for that subject stayed 0.
+- **C. Callback:** „Bitte rufen Sie mich unter 0170 5550124 zurück. Grund:
+  P3.1-COMBINED-CHECK Rückruf.“ → model called `request_callback`; stored
+  `R-55569EF916`, status `pending`, phone/reason as above; reply „Ihre
+  Rückrufanfrage ist gespeichert — Referenz R-55569EF916, Status: vorgemerkt. Es
+  ist noch kein Rückrufzeitpunkt bestätigt.“; owner list matches; no claim that a
+  call was placed or a time guaranteed. (The pre-fix wording from the same model
+  is the defect fixed by `e43a1df`.)
+- **D. Persistence:** API restarted once; both labelled records
+  (`T-577469C9B5`, `R-55569EF916`) remained visible in the owner lists with the
+  same reference/status.
+- **Indirect-request / tool-selection weakness (recorded, not hidden):** on the
+  temporary callback agent, „Bitte rufen Sie mich unter … zurück. Grund: …“
+  produced a digit-confirmation question instead of a tool call; the same model
+  selected `request_callback` on the existing Local Qwen agent with „Rufen Sie
+  mich bitte unter … zurück.“ and with the explicit „Grund: …“ prompt. Ticket
+  selection still needs an explicit „Erstelle bitte ein Support-Ticket. Betreff:
+  …“ request. This is the existing P3.1-Q1 model limitation; no prompt/model
+  rewrite was started.
+- **Short owner-assisted voice confirmation check:** **NOT RUN** — the owner did
+  not participate in this session; no claim is made that the saved reference was
+  heard through the real microphone/voice path. No multilingual microphone
+  benchmark was repeated.
+
+### 7.5 Remaining blockers (unchanged)
+
+P3.1-L1 **PARTIAL** (latency targets missed), P3.1-Q1 **FAIL** (1.7B quality;
+Qwen3-4B deferred on disk/RAM), P3.1-V1 **PASS with limits** (earlier owner mic
+test); persistent-Piper runtime not implemented; PR #1 unmerged; shared-branch
+development handed back to Arena after this check.

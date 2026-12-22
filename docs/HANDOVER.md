@@ -7,6 +7,12 @@
 
 ## 0. The 60-second version
 
+**Current owner-machine status (2026-12-23):** combined delivery `94eaad0` + bounded
+local repairs `a636a62` (test isolation) and `e43a1df` (callback-paraphrase guard);
+**running/tested code revision `e43a1dfeb634c9c5725734d72f42b8465d799fd6`** — see §13.
+Correctness check PASS (short owner voice check NOT RUN); P3.1-L1 PARTIAL / P3.1-Q1 FAIL /
+P3.1-V1 PASS-with-limits unchanged.
+
 **What this is:** a self-hosted, local-first AI call agent (FastAPI + Next.js)
 that must run on the owner's Docker machine: **16 GB RAM, no GPU, one
 conversation at a time, no required paid AI**. German / Albanian / US English.
@@ -577,3 +583,38 @@ deterministic evidence.
 WhatsApp, model downloads, UI redesign. Flagged, not dropped: benchmark
 rescoring, audible-interruption test, Albanian diagnosis, local launch-script
 forced-termination (separate approval), persistent-Piper implementation.
+
+
+---
+
+## 13. Combined-version local integration check (2026-12-22 late / 2026-12-23)
+
+**Verdict:** `COMBINED CORRECTNESS CHECK: PASS` (after bounded repairs; short
+owner-assisted voice check NOT RUN; P3.1-L1/Q1/V1 blockers unchanged).
+
+- **Combined delivery inspected:** `94eaad0` descends from tested `0af4c14`
+  (three commits: `9d07b3c` registry hardening, `ca6627b` connection/DB suites,
+  `94eaad0` docs); no newer commits; fast-forward only, clean tree.
+- **Local bounded repairs on top:** `a636a62` (connection-test fixture isolation —
+  fixed 3 order-dependent failures when the four requested files ran together) and
+  `e43a1df` (FactGuard catches real-model callback receipt/call-promise paraphrases
+  and emits one canonical stored-status confirmation; regression test added).
+- **Running/tested code revision:** `e43a1dfeb634c9c5725734d72f42b8465d799fd6`;
+  `GET /api/v1/system/version` `build_revision` matches; API cwd = repo; dashboard
+  `:3000` 200 (rebuilt because served build predated the Contacts records UI);
+  llama.cpp `:8080` ok. A docs-only commit follows; runtime code unchanged.
+- **DB:** actual `ai-call-agent-source/data/dev.db`; WAL-safe SQLite backup at
+  `<workspace>/data/backups/dev.db.pre-combined-20261222-234227.bak`
+  (`integrity_check` ok); `callbacks.reference`, `ix_callbacks_reference`,
+  `uq_callbacks_tenant_reference` present; no Alembic on owner DB.
+- **Tests:** requested four files together **105 passed**; full non-hardware suite
+  **450 passed, 1 skipped**; ruff clean; mypy 97 files Success.
+- **Real 1.7B acceptance:** ticket `T-577469C9B5` (explicit request → localized
+  question → „Ja.“ → one row, spoken = stored, owner list match); rejection with
+  „Nein.“ → 0 rows; callback `R-55569EF916` pending with canonical confirmation
+  (stored reference, no time/call promise); restart → both records still visible.
+  Temporary test agents soft-deleted; unlabelled test callbacks removed. Indirect
+  prompt tool-selection weakness recorded separately (P3.1-Q1).
+- **Voice check:** NOT RUN (owner did not participate); no microphone/latency
+  claims added. Full detail: `docs/PHASE_3_1_CORRECTNESS.md` §7; matrix
+  P31C-32..34; BLOCKERS final update.

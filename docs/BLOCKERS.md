@@ -188,3 +188,23 @@ genuine 1.7B results are reported separately in the correctness report §2.7.
 Benchmark rescoring, audible-interruption test, Albanian diagnosis and
 persistent-Piper runtime remain separate, not-silent-dropped scope (see
 HANDOVER §12).
+
+
+## Update 2026-12-23 — combined-version local integration check
+
+- **COMBINED CORRECTNESS CHECK: PASS** on tested code revision `e43a1df`
+  (combined delivery `94eaad0` + local bounded repairs `a636a62` test isolation,
+  `e43a1df` FactGuard callback paraphrase). Requested four files together:
+  **105 passed**; full non-hardware suite: **450 passed, 1 skipped**; ruff/mypy clean.
+- **Real 1.7B:** ticket `T-577469C9B5` (explicit request → question → approval →
+  one row; spoken = stored; owner list match); rejection „Nein.“ → 0 rows;
+  callback `R-55569EF916` pending, canonical reference/no-time wording; both
+  records persisted across an API restart. Temporary test agents removed.
+- **Fixed this check:** real-model callback wording „Callback … erhalten. Sie
+  werden bald zurückgerufen.“ now renders the canonical pending confirmation
+  (stored reference, no call/time promise) with a deterministic regression test.
+- **NOT RUN:** short owner-assisted voice confirmation check (owner absent); no
+  microphone, latency or benchmark claims added. PostgreSQL/Docker schema paths
+  remain NOT RUN (no PostgreSQL here).
+- **Open blockers unchanged:** P3.1-L1 PARTIAL, P3.1-Q1 FAIL, P3.1-V1 PASS with
+  limits; persistent-Piper runtime not implemented; PR #1 unmerged.
