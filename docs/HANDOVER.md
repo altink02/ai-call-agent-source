@@ -533,3 +533,42 @@ PR #1 remains open/unmerged pending the owner-agreed handover.
 - Genuine 1.7B: ticket flow works with an explicit prompt (`T-5604882827` saved, spoken =
   stored); indirect prompt does not select the tool; callback tool runs but wording is weak.
 - Report: `docs/PHASE_3_1_CORRECTNESS.md` §Round 2.
+## 12. Completion round — connection findings (2026-12-23, same branch)
+
+Five source-review findings reproduced with failing tests, then fixed (full
+table + fresh/upgraded-DB results + WorkBuddy procedure:
+`docs/PHASE_3_1_CORRECTNESS.md` §6):
+
+1. Conversation executor never passed `confirmed` → server-owned `PendingAction`
+   workflow (`agent/confirmation.py`): proposal → validated args → question in
+   the conversation language → strict caller verdict → stored args executed with
+   `confirmed=True`, verified row spoken through the guard. Model-supplied
+   confirmation flags are never trusted.
+2. Guard destroyed valid confirmations (status line read as business hours;
+   callback refs claimed by ticket patterns) → reference-always-claims-its-domain
+   + keyword disambiguation + temporal-anchor requirement for hours decisions.
+3. SQLite startup reconciler never added indexes → `_reconcile_sqlite_indexes`
+   + `_ensure_sqlite_schema` in `db/session.py`; duplicate conflicts reported,
+   never deleted; owner `alembic_version` untouched.
+4. Persistence conflicts left the session dirty → rollback + bounded reread by
+   deterministic reference; twin's saved row returned as `duplicate: true`;
+   only a genuinely missing row raises (uncertain ≠ confirmed failure).
+5. `Ja, bitte!` not recognized → verdict patterns fixed; validation now runs
+   BEFORE the confirmation gate in `tool_sdk.registry.execute`.
+
+**Gates:** ruff clean · mypy 98 files (`apps/api/app` + `tool-sdk`) ·
+**pytest 423 passed** (387 + 36 new: `tests/test_phase31_connections.py` 29 +
+`tests/integration/test_phase31_existing_db.py` 7) · `alembic check` no drift.
+Web untouched this round (round-1 tsc/build/vitest stand).
+
+**Branch note:** Arena restricts this session to
+`arena/f5ba8a97-ai-call-agent-source` — WorkBuddy's running installation and
+tested revision (`91738f1`) are untouched; single-writer handover applies
+(WorkBuddy pins its tested revision; this branch carries the completion patch).
+No force-push, no other branch, PR #1 still unmerged.
+
+**NOT RUN here:** PostgreSQL/Docker schema paths (no PostgreSQL available —
+alembic remains the PostgreSQL path, untested this round), genuine small-model
+tool selection, microphone hardware, owner benchmark (P3.1-L1/Q1/V1 open).
+**Not done by instruction:** persistent-Piper runtime, appointment booking,
+WhatsApp, model downloads, UI redesign.

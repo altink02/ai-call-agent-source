@@ -63,6 +63,9 @@ class ToolResult(BaseModel):
     spoken: str | None = None
     duration_ms: float = 0.0
     simulated: bool = False
+    #: Machine-readable failure kind (e.g. ``confirmation_required``) so the
+    #: executor can react structurally instead of matching error strings.
+    error_code: str | None = None
 
 
 class ToolContext(BaseModel):
@@ -265,20 +268,24 @@ class ToolRegistry:
                 duration_ms=_ms(started),
             )
 
-        # 2. Confirmation gate for side-effecting tools.
-        if definition.requires_confirmation and not context.confirmed:
-            return ToolResult(
-                ok=False,
-                error="caller confirmation required before this action can run",
-                spoken="Soll ich das für Sie erledigen? / Shall I go ahead with that?",
-                duration_ms=_ms(started),
-            )
-
-        # 3. Argument validation against the declared JSON Schema.
+        # 2. Argument validation against the declared JSON Schema. Runs BEFORE the
+        #    confirmation gate so a pending action is only ever created from a
+        #    validated argument set (an invalid proposal must fail as invalid, not
+        #    silently become "awaiting confirmation").
         try:
             _validate_arguments(definition.parameters, arguments)
         except ToolArgumentError as exc:
             return ToolResult(ok=False, error=str(exc), duration_ms=_ms(started))
+
+        # 3. Confirmation gate for side-effecting tools.
+        if definition.requires_confirmation and not context.confirmed:
+            return ToolResult(
+                ok=False,
+                error="caller confirmation required before this action can run",
+                error_code="confirmation_required",
+                spoken="Soll ich das für Sie erledigen? / Shall I go ahead with that?",
+                duration_ms=_ms(started),
+            )
 
         # 4. Declared-but-unimplemented tools must fail honestly rather than pretend.
         if not definition.callable:

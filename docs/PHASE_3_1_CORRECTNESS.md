@@ -224,3 +224,75 @@ runtime changes, no storage/Docker/LucidLink/pagefile changes, no persistent-Pip
    confirmation question; answer „Ja.“ → expect a reference `T-…` and Status: offen; answer
    „Nein.“ to a new proposal → nothing saved.
 5. Restart the API and confirm the saved ticket still appears in the owner's ticket list.
+# 6. Completion round — connection findings (2026-12-23)
+
+A second source review found five gaps between individually-tested components.
+Every finding was first REPRODUCED with a failing regression test, then fixed,
+then re-verified with the same test.
+
+## 6.1 Findings, reproduction, fixes
+
+| # | Finding | Reproduced by (failing first) | Fix | Result |
+|---|---|---|---|---|
+| 1 | The conversation executor never passed `confirmed` into `ToolContext`, so the confirmation-required ticket tool could never persist in a REAL conversation (registry tests hand-approved the context themselves) — 8× `_pending_action` AttributeError before the fix | `test_request_asks_confirmation_then_approval_saves_one_ticket` (turn 1 ended with `AttributeError`) | Server-owned `PendingAction` on the session (`confirmation.py`): proposal → validated args → server-rendered question in the conversation language → strict caller-verdict recognition → stored args executed with `confirmed=True` by the handler, verified row spoken through the guard. The model never sets or sees a confirmation flag; a model-supplied `confirmed: true` argument is ignored | fixed, test green |
+| 2 | Valid handler confirmations destroyed by the output guard: `Status: offen` classified as business hours (neutral → the whole reference sentence dropped), English callback confirmations claimed by the generic ticket pattern | `test_german_ticket_confirmation_survives_the_stream`, `test_english_callback_confirmation_not_dropped` | `_claim_actions` with reference-always-claims-its-domain + ticket/callback keyword disambiguation + verb-first callback claims; business-hours gate now requires a genuine temporal anchor (a stored status line never triggers it) | fixed, tests green |
+| 3 | The SQLite startup reconciler added missing COLUMNS but never missing INDEXES — an existing (owner) database could silently lack the unique `(tenant_id, reference)` index that makes retries duplicate-proof; `create_all` never alters existing tables | `test_existing_database_gets_missing_unique_index_on_startup` (index absent after startup before the fix) | `session._reconcile_sqlite_indexes` + `_ensure_sqlite_schema` (create → verify → reconcile columns → reconcile indexes) wired into `init_models`; pre-existing duplicates are reported at ERROR with an explicit operator action, rows are never deleted | fixed, tests green |
+| 4 | No conflict handling in the persistence service: a losing writer raised out of `create_ticket` with the session left dirty and no reread, even when the twin request had in fact saved the row | `test_conflict_rolls_back_rereads_and_session_stays_usable`, `test_conflict_does_not_report_confirmed_failure` | On write failure: rollback first (session stays usable), then bounded reread by the deterministic reference; a found row returns the confirmed twin result (`duplicate: true`), only a genuinely missing row re-raises (uncertain ≠ confirmed failure) | fixed, tests green |
+| 5 | Approval verdict: the German pattern `ja\s+bitte` missed `Ja, bitte!` | `test_confirmation_verdict_recognizes_approvals_and_rejections` (initial run) | `ja\s*,?\s+bitte` (+ `no thank you`); strict whole-message de/en/sq patterns, rejection wins | fixed, test green |
+
+Also added in this round: validation now runs BEFORE the confirmation gate in
+`tool_sdk.registry.execute` (invalid arguments fail as validation errors, not as
+confirmation prompts — the conversation only stores pending actions from
+*validated* proposals).
+
+## 6.2 Test files and counts (this round)
+
+| File | Tests | Covers |
+|---|---|---|
+| `tests/test_phase31_connections.py` | **29** | findings 1, 2, 4, 5; ticket conversation chain (request → question → approval → ONE ticket → spoken reference); callback conversation chain (validated number → pending record → honest pending announcement); re-proposal supersession; model-flag not trusted; tool-only fallback failure (no false confirmation); streaming with awkward chunk boundaries (de/en/sq) |
+| `tests/integration/test_phase31_existing_db.py` | **7** | finding 3: fresh creation, existing-file index repair, repeated startup idempotency; alembic upgrade of a seeded pre-correctness copy (data/business facts/legacy NULL reference preserved, re-upgrade no-op, workflow after upgrade); SQLite startup reconciler on the same copy (owner's `alembic_version` untouched); duplicate conflict reported without deleting rows; records visible after a full engine restart |
+
+**Full suite after the round: `423 passed` (50 s)** — baseline 387 + 36 new.
+Gates: `ruff check .` clean · `mypy apps/api/app packages/tool-sdk` Success
+(98 files) · `alembic check` no drift (head `p31a0bfref01`) · web untouched this
+round (round-1 `tsc`/`next build`/`vitest` remain valid — no web file changed).
+
+## 6.3 Fresh vs upgraded database results
+
+| Path | Scenario | Result |
+|---|---|---|
+| Fresh | new SQLite file → `_ensure_sqlite_schema` | full schema + phase-3.1 indexes present; repeated startup adds nothing |
+| Upgraded (alembic) | seeded copy at `p31a0bfacts01` → `upgrade head` | column + unique index added; agent business facts, contacts, tickets preserved; legacy callback row keeps `NULL` reference; re-upgrade is a no-op; ticket/callback workflow works after |
+| Upgraded (SQLite startup, owner path) | same seeded copy → `_ensure_sqlite_schema` | same preservation; `callbacks.reference` added; indexes created; `alembic_version` NOT stamped or rewritten; repeated startup idempotent; workflow works |
+| Conflict | duplicate non-NULL `(tenant, reference)` rows, index missing | index NOT created; ERROR logged with explicit action; BOTH rows intact (nothing deleted) |
+| Restart | ticket written → engine disposed → new engine | record visible; further writes work |
+
+## 6.4 Genuinely executed vs NOT RUN
+
+**Executed in this environment:** all 423 deterministic tests (scripted model,
+no inference), alembic upgrade/check on disposable copies of a seeded
+pre-correctness database, SQLite startup reconciliation on disposable copies.
+
+**NOT RUN here:** PostgreSQL/Docker schema paths (no PostgreSQL in this
+environment — the PostgreSQL path remains alembic-only and untested this round);
+genuine small-model tool selection; real microphone hardware; WorkBuddy's owner
+benchmark. Those stay on the owner machine (blockers P3.1-L1/Q1/V1 unchanged).
+
+## 6.5 WorkBuddy procedure for THIS version (short)
+
+1. Fetch this revision on the test branch; do NOT deploy over the running
+   installation without reviewing the diff (conversation executor, guard,
+   registry gate order, SQLite startup, persistence service changed).
+2. **Back up the owner DB first** (stop the app, copy `data/*.db` + `-wal`/`-shm`,
+   or `sqlite3 data/app.db ".backup backup.db"`). No migration is required for
+   SQLite: the startup reconciler adds the column and indexes itself. Alembic
+   (`upgrade head`) remains the PostgreSQL path — do NOT run alembic against the
+   SQLite owner DB; its `alembic_version` is deliberately left untouched.
+3. Run gates: `ruff check .` · `mypy apps/api/app packages/tool-sdk` ·
+   `pytest tests/ -q` · `alembic check`.
+4. Deterministic conversation check: `pytest tests/test_phase31_connections.py tests/integration/test_phase31_existing_db.py -q`.
+5. If the startup log reports `cannot create unique index: pre-existing duplicate
+   references`: resolve the listed duplicate rows MANUALLY (nothing was deleted),
+   then restart. Repeated startups are idempotent.
+6. Genuine-model tool selection, microphone and latency tests remain separate on
+   the owner machine — do not treat the scripted tests as those.
