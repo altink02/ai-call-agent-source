@@ -287,3 +287,61 @@ machine. English and Albanian voices are **not installed**; the Voice tab shows 
 missing and the runtime never substitutes eSpeak. Albanian (`sq_AL-*`) voices exist in the
 Piper voices repository and can be added as `.onnx` + `.onnx.json` files without code
 changes, but they have **not** been listening-tested here.
+### 7a. Upstream inventory — nine repositories (fetched 2026-12-22 via GitHub API + source)
+
+All nine upstreams named by the owner were inspected (repository metadata via
+the GitHub API, code/docs where locally fetchable — not README-only claims).
+**No licence gate was bypassed anywhere; patterns were studied, code was not
+vendored.** Repo-level SPDX is reported as GitHub reports it; every dependency
+that actually ships in this repo is still re-checked by the licence gate.
+
+| Upstream | Licence (repo) | Stars / last push | Maintenance | Fit for this platform |
+|---|---|---|---|---|
+| `pipecat-ai/pipecat` | BSD-2-Clause | 18.1k / 2026-12-22 | Very active | Full voice-agent framework (transport+pipeline+metrics). **Evaluated §7a — not adopted as a dependency.** |
+| `livekit/agents` | Apache-2.0 | 16.0k / 2026-12-22 | Very active | Framework built around LiveKit's SFU/media server; the server component is an extra runtime this platform does not run (existing `LIVEKIT_ENABLED=false` transport stays dormant). |
+| `SYSTRAN/faster-whisper` | MIT | 27.7k / 2026-12-21 | Very active | **Already integrated** as `FasterWhisperSTT` (CTranslate2, CPU int8). Owner machine runs `base int8`. |
+| `ggml-org/whisper.cpp` | MIT | 56.4k / 2026-12-11 | Very active | Alternative local STT engine (own model format `.ggml`). Not integrated — faster-whisper already covers CPU STT; adding a second engine doubles the model-dir surface (§13). |
+| `snakers4/silero-vad` | MIT (code **and** weights) | 11.0k / 2026-11-26 | Active | **Already integrated** as `SileroVAD` (ONNX, no torch). Falls back to the labelled `energy-vad` heuristic when `models/silero_vad.onnx` is absent — the sandbox tests run the heuristic and say so. |
+| `OHF-Voice/piper1-gpl` | **GPL-3.0** | 6.7k / 2026-12-21 | Active | **Already integrated** as `PiperTTS`, strictly out-of-process (subprocess; never imported/linked — D-014). Owner machine runs `piper.exe` from an isolated venv; the licence gate passes only in that isolation. GPL obligations for the *distribution* remain a shipping-time decision — isolation is not a blanket answer. |
+| `hexgrad/kokoro` | Apache-2.0 | 11.0k / **2025-08-06** | Stale-ish (~16 months) | Attractive quality/size (82M) but ships via its own runtime + weight licences; no pip-less CPU path in this repo's constraints. **Rejected for now**: would add a heavy dependency (§13) and the maintenance signal is weak. |
+| `resemble-ai/chatterbox` | MIT (repo) | 29.1k / 2026-11-04 | Active | PyTorch-based (GPU-leaning) TTS; MIT repo licence does not cover the bundled voice assets individually. **Rejected for now**: torch is exactly the heavyweight dependency the owner told us not to take on without justification (§13). |
+| `QwenLM/Qwen3-TTS` | Apache-2.0 | 15.4k / **2026-03-17** | Low activity (~9 months) | Quality candidate, but inference needs its own (large) runtime stack and the project shows little maintenance traffic. **Rejected for now** on the same §13 grounds; revisit if CPU serving becomes first-class. |
+
+### 7b. Pipecat evaluation (contract §6 — "evaluate, choose one primary orchestration")
+
+**Decision: the platform's own orchestration on the provider SDK is the one
+primary voice architecture; Pipecat is not added as a dependency.** Reasons,
+all verifiable in this diff:
+
+1. **The contracts already exist here.** `provider-sdk` ships the exact
+   interfaces a pipeline needs — `VADProvider.process_frame`,
+   `STTProvider.transcribe_segment` (chunked) / `.stream`,
+   `TTSProvider.synthesize_stream`, `TurnDetector` — with the lazy-optional
+   local adapters (faster-whisper, Silero, Piper, plus labelled stand-ins)
+   already licence-audited (ADR-008). Pipecat would re-implement the provider
+   layer we already run.
+2. **Dependency mass.** Pipecat pulls its own transport/service stack; the
+   owner's §13 rule is "lightweight dependencies, no duplicate runtimes". The
+   integration is ~1.1k lines of orchestration (`app/voice/`) with zero new
+   third-party packages — measured, not assumed.
+3. **Native Windows first.** The pipeline runs inside the existing API
+   process; no extra services to install next to llama.cpp + faster-whisper +
+   Piper. Pipecat's deployment story assumes Python services we would have to
+   supervise separately.
+4. **What we took from the evaluation:** Pipecat's *shape* — VAD-segmented
+   turns, barge-in, incremental sentence synthesis, per-stage latency metrics
+   — is mirrored in `app/voice/session.py` (state machine, metrics,
+   interruption), so if the project later adopts Pipecat, the provider
+   adapters and the Wire protocol map over directly.
+5. **WorkBuddy overlap:** WorkBuddy's local (unpushed) work covers the same
+   ground — VAD, sentence chunking, session tickets, WebSocket pipeline. Per
+   the owner's instruction this phase builds **one shared architecture**: their
+   pieces should be reconciled onto `app/voice/` (session states, `start`
+   ticket, chunker, provider contracts) rather than merged as a second
+   pipeline. Nothing of theirs was overwritten or discarded — their pushed
+   commits (docs, manifests, voice-state fix) are all in this branch.
+
+**Licence position unchanged:** Piper stays GPL-3.0 out-of-process with the
+per-voice audit; Silero MIT (code+weights); faster-whisper MIT; pipecat
+BSD-2 / livekit Apache-2 studied but not shipped, so no obligations accrue
+from them.

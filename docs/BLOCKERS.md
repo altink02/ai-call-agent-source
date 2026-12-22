@@ -13,7 +13,9 @@ cross-phase view).
 | **P1-D4** | PostgreSQL-specific behaviour unverified | Reservation concurrency and pgvector path were only exercised on SQLite here | Run the suite against the compose PostgreSQL | none (helper) |
 | **P1-D5** | PowerShell scripts unverified | No PowerShell in Arena | Helper runs `scripts\docker\start.ps1` on Windows | none (helper) |
 | **P2-M1** | Phase 2 implemented but **real inference NOT RUN** | The code path, Model Manager, Studio, playground and honesty rules are implemented and mock-verified (226+35 tests), but no runtime/weights exist in the sandbox — green tests ≠ a working model, and scripted providers are **not** language models | Helper runs `docs/PHASE_2_LOCAL_VERIFICATION.md` §1–§7 (connect one runtime → discover → **Test model** → agent → DE/AL/EN playground) and updates `VERIFICATION_MATRIX.md` row 16 | approve the owner-confirmed `ollama pull` (never automatic) |
-| **P3-V1** | Voice/microphone path (Phase 3) | Not started; needs Phase 2 model first | Phase 3 | none yet |
+| **P3-V1** | Live microphone acceptance (Phase 3) | **Implemented + sandbox-verified, hardware NOT RUN**: one shared pipeline (`app/voice/`, ticketed WebSocket, 8-state machine, barge-in, incremental TTS, measured metrics) is covered by the merged 310-test suite (24 conversation-intelligence + WorkBuddy's 50 `tests/voice/`/unit tests) — but this sandbox has no microphone, no faster-whisper/Piper runtime and no speaker, so real speech was never captured here | Helper runs `docs/PHASE_3_LOCAL_VERIFICATION.md` §15 (mic test → live conversation → interrupt → language matrix) on the owner machine and fills matrix rows P3-19/P3-21/P3-22 | none — needs the owner's hardware |
+| **P3-Q1** | Phase-2 multilingual quality still unaccepted | DE wrong price / ignored objection, SQ repetition, EN answered in German (25-turn suite). Phase 3 shipped the cheap mitigations (compact prompt, top-2 tool schemas, history budget, loop/unknown rules) but their effect is **not yet proven** — quality stays unaccepted until retested | Re-run the 25-turn suite with `AGENT_PROMPT_COMPACT=1` (default) and compare against HANDOVER §7; if still failing, approve a 3-4B quantised download (disk: 8 GB free, LucidLink cache unbounded — check both first) | owner-confirmed model download (never automatic) |
+| **P3-D2** | Silero VAD model presence unverified | The pipeline prefers `models/silero_vad.onnx` (MIT) and falls back to the labelled energy heuristic when absent — the fallback is honest but weaker (noise sensitivity) | `ready.vad.provider` in the Voice Studio shows which one is live on the owner machine; drop the model file in if it says `energy-vad` | optional download of the MIT model (owner-confirmed) |
 | **P4-W1** | WhatsApp live calls blocked | No WABA/token/payment/2000-limit/public webhook URL/country config (see `docs/WHATSAPP_OUTBOUND.md` §4 checklist) | Meta account prerequisites + owner budget approval | **explicit approval required — nothing is bought or enabled automatically** |
 | **P4-W2** | Twilio | Not implemented as a verified connector; must stay off and labelled | Phase 5 | none yet |
 
@@ -41,8 +43,12 @@ authorization.
 ## Update 2026-12-22 (late) — speech providers + multilingual evidence
 
 - **Speech is installed on the dev-lite path:** faster-whisper `base` (int8 CPU) and Piper
-  `de_DE-thorsten-medium` weights on LucidLink, both registered as providers and health-tested;
-  `pipecat-ai` is still **not installed**, so no live microphone call path exists (P3-V1 open).
+  `de_DE-thorsten-medium` weights on LucidLink, both registered as providers and health-tested.
+  **Phase 3 update (2026-12-22):** the live microphone call path now exists in-app
+  (`app/voice/` WebSocket pipeline) and is sandbox-verified with labelled stand-ins;
+  `pipecat-ai` was evaluated and deliberately **not** adopted (decision in
+  `OPEN_SOURCE_DECISIONS.md` §7a) — it is not needed and remains uninstalled.
+  Real-hardware acceptance is P3-V1.
 - **1.7B quality is the main open risk:** 25-turn multilingual suite (HANDOVER §7) shows
   correct DE opening/hours/context, but wrong DE price, ignored DE objection, failing SQ
   (repetition/echo) and EN answered in German. Verified not a prompt bug: the same system

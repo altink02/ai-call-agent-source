@@ -185,6 +185,15 @@ class RetrievalHit:
     score: float = 0.0
 
 
+class _TurnInterrupted(asyncio.CancelledError):
+    """Barge-in signal raised from inside a provider stream.
+
+    Deliberately subclasses ``asyncio.CancelledError`` (a ``BaseException``)
+    so :meth:`ProviderRouter.execute` re-raises it instead of treating it as a
+    provider failure and retrying.
+    """
+
+
 class Retriever:
     """Pluggable knowledge lookup.
 
@@ -293,6 +302,15 @@ class AgentSessionConfig:
     enabled_tools: list[str] = field(default_factory=list)
     permissions: frozenset[str] = frozenset()
     max_tool_iterations: int = 4
+    # Phase 3 - conversation intelligence for small local models (owner contract 4).
+    # Maximum tool schemas sent per request when more are bound; the rest are
+    # relevance-selected out for this turn instead of shipping every schema.
+    tool_top_k: int = 2
+    # History token budget. The system prompt and developer policy are NEVER
+    # trimmed - only older conversation turns are dropped oldest-first.
+    context_budget_tokens: int = 3072
+    # Compact platform style block: same mandatory rules, shorter wording.
+    compact_prompt: bool = True
     history_limit: int = 24
 
 
@@ -327,6 +345,9 @@ class AgentSession:
         self.language = config.default_language
         self.turn_index = 0
         self.latency_samples: list[dict[str, float]] = []
+        # Phase 3: barge-in flag + streamed-text accumulator for interrupted turns.
+        self._interrupt_requested = False
+        self._delta_accum = ""
         self.disclosures_played: list[str] = []
         self._current_task: asyncio.Task[Any] | None = None
         self._started = time.monotonic()
@@ -341,6 +362,7 @@ class AgentSession:
 
     def _prompt_inputs(self, *, knowledge: str = "", caller_context: str = "") -> PromptInputs:
         return PromptInputs(
+            compact=self.config.compact_prompt,
             agent_name=self.config.agent_name,
             company_facts=self.config.company_facts,
             custom_system_prompt=self.config.system_prompt,
@@ -409,7 +431,15 @@ class AgentSession:
                 lines.append(f"{definition.name}: {definition.description}")
         return lines[:40]
 
-    def _available_tool_specs(self) -> list[ToolSpec]:
+    def _available_tool_specs(self, user_text: str = "") -> list[ToolSpec]:
+        """Bound tool specs, relevance-selected down to ``config.tool_top_k``.
+
+        Phase 3 section 4: a small local model loses language adherence when
+        every tool schema ships on every request (owner-machine evidence: 4
+        schemas ~ 1.7k prompt tokens). When more tools are bound than the
+        budget, only the top-k most relevant to this utterance are sent; the
+        selection is deterministic (relevance score, then name).
+        """
         if not self.tools or not self.config.enabled_tools:
             return []
         specs: list[ToolSpec] = []
@@ -426,7 +456,27 @@ class AgentSession:
                         parameters=definition.parameters,
                     )
                 )
-        return specs
+        top_k = self.config.tool_top_k
+        if top_k <= 0 or len(specs) <= top_k:
+            return specs
+
+        import re as _re
+
+        query_tokens = {
+            t for t in _re.findall(r"[a-z0-9äöüß]+", (user_text or "").lower()) if len(t) > 2
+        }
+
+        def score(spec: ToolSpec) -> tuple[int, str]:
+            haystack = f"{spec.name} {spec.description}".lower()
+            hits = sum(1 for t in query_tokens if t in haystack)
+            return (-hits, spec.name)
+
+        specs.sort(key=score)
+        return specs[:top_k]
+
+    def request_interrupt(self) -> None:
+        """Barge-in: stop generation at the next streamed chunk (Phase 3 8/11)."""
+        self._interrupt_requested = True
 
     @property
     def elapsed_seconds(self) -> float:
@@ -490,6 +540,7 @@ class AgentSession:
         *,
         language: str | None = None,
         on_delta: Callable[[str], None] | None = None,
+        on_attempt: Callable[[], None] | None = None,
     ) -> TurnResult:
         """Process one caller turn and produce the agent's reply.
 
@@ -501,6 +552,8 @@ class AgentSession:
 
         started = time.perf_counter()
         result = TurnResult(reply="", language=self.language)
+        self._interrupt_requested = False
+        self._delta_accum = ""
 
         if self.should_end:
             self.machine.to(CallState.ENDING, reason="max call duration reached", force=True)
@@ -543,8 +596,22 @@ class AgentSession:
         generation_started = time.perf_counter()
         try:
             reply, tool_executions, provider, model, simulated = await self._generate_with_tools(
-                hits, result, on_delta=on_delta
+                hits, result, on_delta=on_delta, on_attempt=on_attempt
             )
+        except _TurnInterrupted:
+            # Barge-in: keep whatever text already streamed, mark the turn, and
+            # continue listening. Never fabricate the rest of the answer.
+            partial = self._delta_accum.strip()
+            result.reply = partial
+            result.interrupted = True
+            result.latency["generation_ms"] = _ms(generation_started)
+            result.latency["total_ms"] = _ms(started)
+            if partial:
+                self.history.append(ChatMessage.assistant(partial))
+                self._trim_history()
+            self.latency_samples.append(result.latency)
+            self.machine.to(CallState.LISTENING, reason="interrupted", force=True)
+            return result
         except ProviderNotConfigured:
             # Phase 2 honesty: no model is connected. Do NOT answer with a canned
             # apology (that would be a fake reply), do NOT fall back to the scripted
@@ -589,11 +656,14 @@ class AgentSession:
         result: TurnResult,
         *,
         on_delta: Callable[[str], None] | None = None,
+        on_attempt: Callable[[], None] | None = None,
     ) -> tuple[str, list[ToolExecution], str | None, str | None, bool]:
         """Stream a reply, executing tool calls until the model produces text."""
         knowledge = "\n\n".join(f"[{h.source_name or 'Quelle'}] {h.text}" for h in hits)
         system_prompt = build_system_prompt(self._prompt_inputs(knowledge=knowledge))
-        tool_specs = self._available_tool_specs()
+        # The last history entry is the caller's message for this turn (appended by respond()).
+        user_text = self.history[-1].content if self.history else ""
+        tool_specs = self._available_tool_specs(user_text)
 
         executions: list[ToolExecution] = []
         final_text = ""
@@ -606,7 +676,10 @@ class AgentSession:
             iterations += 1
             request = LLMRequest(
                 messages=build_messages(
-                    system_prompt, self.history, developer_policy=self._developer_policy
+                    system_prompt,
+                    self.history,
+                    developer_policy=self._developer_policy,
+                    budget_tokens=self.config.context_budget_tokens,
                 ),
                 tools=tool_specs,
                 tool_choice="auto" if tool_specs else "none",
@@ -631,9 +704,16 @@ class AgentSession:
                 calls: list[ToolCall] = []
                 is_simulated = False
                 usage_tokens = 0
+                if on_attempt is not None:
+                    on_attempt()
                 async for chunk in provider.stream(_request):
+                    if self._interrupt_requested:
+                        # Barge-in: abandon this attempt immediately. Subclass of
+                        # CancelledError so the router re-raises instead of retrying.
+                        raise _TurnInterrupted()
                     if chunk.text:
                         collected.append(chunk.text)
+                        self._delta_accum += chunk.text
                         if on_delta is not None:
                             on_delta(chunk.text)
                     if chunk.tool_call_delta:

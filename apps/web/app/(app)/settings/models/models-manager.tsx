@@ -178,6 +178,9 @@ function ProviderCard({
 
   const [endpoint, setEndpoint] = useState(provider.base_url ?? "");
   const [model, setModel] = useState(provider.default_model ?? "");
+  const [contextLength, setContextLength] = useState(
+    String((provider.extra as { context_length?: number })?.context_length ?? ""),
+  );
   const [notice, setNotice] = useState<{ tone: Tone; text: string } | null>(null);
   const [discovery, setDiscovery] = useState<ProviderModelsResult | null>(null);
   const [inference, setInference] = useState<InferenceTestResult | null>(null);
@@ -189,6 +192,21 @@ function ProviderCard({
   const saveEndpoint = () =>
     run(async () => {
       const result = await patchProviderAction(provider.id, { base_url: endpoint.trim() });
+      if (!result.ok) say("danger", result.error ?? "Error");
+      else say("ok", t("studio.saved"));
+      onDone();
+    });
+
+  const saveContext = () =>
+    run(async () => {
+      const value = Number(contextLength);
+      const extra = { ...(provider.extra ?? {}) } as Record<string, unknown>;
+      if (contextLength.trim() && Number.isFinite(value) && value > 0) {
+        extra.context_length = Math.round(value);
+      } else {
+        delete extra.context_length;
+      }
+      const result = await patchProviderAction(provider.id, { extra });
       if (!result.ok) say("danger", result.error ?? "Error");
       else say("ok", t("studio.saved"));
       onDone();
@@ -343,6 +361,34 @@ function ProviderCard({
               </button>
             </div>
             <p className="mt-1 text-[11px] text-ink-muted">{t("models.hintSaveModel")}</p>
+          </div>
+
+          <div>
+            <label className={labelClass} htmlFor={`ctx-${provider.id}`}>
+              {t("models.contextLength")}
+            </label>
+            <div className="flex gap-2">
+              <input
+                id={`ctx-${provider.id}`}
+                type="number"
+                min={256}
+                step={256}
+                className={inputClass}
+                value={contextLength}
+                onChange={(e) => setContextLength(e.target.value)}
+                placeholder="4096"
+                spellCheck={false}
+              />
+              <button
+                type="button"
+                onClick={saveContext}
+                disabled={pending}
+                className="shrink-0 rounded-md border border-line-strong bg-surface-overlay px-3 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary disabled:opacity-50"
+              >
+                {t("models.saveContext")}
+              </button>
+            </div>
+            <p className="mt-1 text-[11px] text-ink-muted">{t("models.contextHint")}</p>
           </div>
         </div>
 

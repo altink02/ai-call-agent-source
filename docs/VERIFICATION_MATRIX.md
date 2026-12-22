@@ -146,3 +146,31 @@ NOT RUN. Details: `docs/PHASE_3_LOCAL_VERIFICATION.md`.
 | V22 | Exposed local admin password rotated; no secrets in repo | **PASS** | change-password 204; old password login 401; new login 200; `git grep` for secrets clean; helper scripts read `data/.admin_pass` |
 | V23 | Full backend verify after Phase 3 | **PASS** | licence gate PASS, ruff PASS, mypy PASS, pytest 285 passed / 1 skipped |
 | V24 | Dashboard typecheck + production build | **PASS** | `npx tsc --noEmit` clean; `next build` ok (20 routes incl. voice API routes) |
+## Phase 3 — conversation intelligence, voice pipeline & Voice Studio (2026-12-22)
+
+| # | Check | Status | Evidence / exact command |
+|---|---|---|---|
+| P3-1 | Full gates after merge of WorkBuddy + Phase 3 | **PASS** | `scripts/dev.py verify` → licence + ruff + mypy + **310 tests** green |
+| P3-2 | Tool relevance selection (top-k schemas per request) | **PASS** | `tests/test_conversation_intelligence.py::TestToolSelection` (5 tests: ≤k sent, relevant first, deterministic, within-budget full set) |
+| P3-3 | Context budgeting never trims the system prompt | **PASS** | `TestContextBudgeting` (4 tests: oldest-first trim, system intact over budget, no-budget passthrough, developer policy survives) |
+| P3-4 | Compact prompt keeps every mandatory rule | **PASS** | `TestCompactPrompt` (5 tests incl. safety/language/facts present in both modes; loop+unknown rules in both style variants; example cap 3 vs 6) |
+| P3-5 | Prompt diagnostics (advanced section only) | **PASS** | `TestPromptDiagnostics` (2 tests) + live probe: `prompt-preview` → `diagnostics{mode: compact, estimated_prompt_tokens: 1041, tool_count: 4, tool_schema_tokens: 286, tool_top_k: 2}` |
+| P3-6 | Real knowledge retrieval wired (no fake retrieval) | **PASS** | `TestDbRetriever` (2 tests, `knowledge.search` mapped to `RetrievalHit`; empty-KB → `[]`) |
+| P3-7 | Barge-in keeps streamed partial, never fabricates | **PASS** | `TestInterruption` (3 tests: partial kept + `interrupted=True`, normal turn unaffected, flag resets) |
+| P3-8 | Console/voice config carries Phase-3 defaults | **PASS** | `TestConsoleWiring` (2 tests) + `TestMessageResponse.interrupted` field |
+| P3-9 | Sentence chunking (incremental TTS input) | **PASS** | `TestSentenceChunker` (5 tests: boundaries, flush, hard-split, no loss, quoted ending) |
+| P3-10 | VoiceSession full turn over real built-in providers | **PASS** | `TestVoiceSession::test_full_turn…` — states walk thinking→speaking→listening; user+assistant transcripts; `text_delta`; `audio`; metrics with `stt/ttft/ttfb/turn` all measured; simulated flags true |
+| P3-11 | Empty transcript never fabricates a reply | **PASS** | `test_empty_transcript_never_fabricates_a_reply` |
+| P3-12 | Interrupt before generation skips the LLM | **PASS** | deterministic slow-STT test → `turn_end.interrupted=true`, no assistant transcript |
+| P3-13 | Barge-in threshold + one-conversation-per-tenant | **PASS** | `test_barge_in…` (≥192 ms speech) ; `try_register` → `session_busy` |
+| P3-14 | Session cleanup + archive keeps transcript, never audio | **PASS** | `test_close_emits_disconnected`, `test_session_archive_contains_transcript_not_audio` |
+| P3-15 | WebSocket end-to-end (start → mic bytes → turn_end → stop) | **PASS** | `TestVoiceWebSocket::test_full_live_conversation_over_websocket` (real WS frames through `TestClient`, metrics validated) + named-error tests for bad-start/no-agent |
+| P3-16 | REST honesty: capabilities / STT test / sessions | **PASS** | `TestVoiceRest` (4 tests) + live probes: capabilities reports `stt/tts unavailable` in sandbox; stand-in opt-in returns `simulated: true` |
+| P3-17 | Ticket auth (no token in URLs) | **PASS** | live `POST /voice/session-ticket` → `{ticket, expires_in: 60}`; WS accepts it in `start.access_token`; header bearer path preserved for service clients |
+| P3-18 | Frontend: typecheck, unit tests, production build | **PASS** | `tsc --noEmit` clean; `vitest` 10/10; `next build` exit 0 (Voice tab + diagnostics compile) |
+| P3-19 | Voice Studio UI honesty (8 states, no fake readiness) | **IMPLEMENTED / UI smoke only here** | component renders behind auth; states come from server events (enforced by P3-10/15); full click-through needs the owner browser — steps in `PHASE_3_LOCAL_VERIFICATION.md` §15 |
+| P3-20 | §15 secret scan + demo credential removal | **PASS** | `git diff` scanned (no secrets); `HANDOVER.md` demo password line removed and replaced with a non-reproducing note |
+| P3-21 | DE/AL/EN end-to-end with real speech (§10) | **NOT RUN** | needs owner mic + models — exact steps `PHASE_3_LOCAL_VERIFICATION.md` §15 |
+| P3-22 | Real STT/TTS latency & RAM on owner CPU (§11) | **NOT RUN** | metrics plumbing verified here; numbers must come from the owner run |
+| P3-23 | Docker acceptance (stack.py compose path) | **NOT RUN** | no Docker daemon in sandbox (inherits L13/L14) |
+| P3-24 | Quality retest of Phase-2 failures L8/L9 | **NOT RUN (open)** | mitigations implemented (P3-2..5); acceptance needs owner re-run of the 25-turn suite |

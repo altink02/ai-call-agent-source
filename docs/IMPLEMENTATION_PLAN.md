@@ -70,6 +70,23 @@ mentioned there.
   procedure: `docs/PHASE_3_LOCAL_VERIFICATION.md` §5). Latency is 9–24 s
   speech-end→first audio on this CPU (1.7B, ~1,400-token prompt) — not yet
   conversational; EN/SQ neural voices not installed.**
+- **Phase 3 — microphone conversation:**
+  **Status 2026-12-22: IMPLEMENTED on `arena/f5ba8a97-ai-call-agent-source`**
+  — one shared orchestration inside the API (`app/voice/`: ticketed WebSocket,
+  VAD → STT → streamed conversation → sentence-chunked TTS, 8-state machine,
+  barge-in, measured metrics, session cleanup) on the existing provider-SDK
+  contracts; Pipecat evaluated and **not** adopted as a dependency
+  (`OPEN_SOURCE_DECISIONS.md` §7a); conversation intelligence for small models
+  (compact prompts, top-k tool schemas, history budget, prompt diagnostics,
+  real knowledge retrieval, anti-loop/unknown rules); Voice Studio tab with
+  mic/speaker/STT tests + live transcript; generation/context parameters
+  editable without code changes. Mock/simulated-verified: `verify` PASSED 310
+  tests (24 conversation-intelligence + 50 WorkBuddy voice/unit); `tsc`/
+  `next build` green.
+  **NOT RUN here:** real microphone, real STT/TTS speech, owner-CPU latency
+  numbers, Docker, dialect listening — steps in
+  `docs/PHASE_3_LOCAL_VERIFICATION.md` §15. Phase-2 quality failures (L8/L9)
+  remain open pending retest (BLOCKERS P3-Q1).
 - **Phase 4 — business actions:** safe local knowledge ingestion with real
   embeddings (or labelled lexical mode); "correct this answer" → approved
   example + regression test; allowlisted tools with server-side authorization

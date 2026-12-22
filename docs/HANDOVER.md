@@ -1,4 +1,4 @@
-# docs/HANDOVER.md — start here (Phase 2 implemented, 2026-12-22)
+# docs/HANDOVER.md — start here (Phase 3 implemented, 2026-12-22)
 
 > **Read order for every coding assistant:** `docs/OWNER_REQUIREMENTS.md` →
 > `docs/IMPLEMENTATION_PLAN.md` → **this file** → `docs/VERIFICATION_MATRIX.md`
@@ -24,11 +24,27 @@ abortable playground; templates are trimmed to 5 playbooks; migration
 `p2a7e1x9q0z1`. Verification gates here: `verify` **PASSED 226** (incl. 35 new
 Phase-2 tests), `alembic check` clean, vitest 10/10, `next build` 0.
 
+**Phase 3 (conversation intelligence + live voice) is IMPLEMENTED on this
+branch and simulated-verified.** One shared voice orchestration lives inside
+the API (`app/voice/`: ticketed WebSocket, VAD → STT → streamed conversation →
+sentence-chunked TTS, 8-state machine, barge-in, measured metrics, session
+cleanup) on the existing provider-SDK contracts — Pipecat was evaluated and
+deliberately not adopted (`OPEN_SOURCE_DECISIONS.md` §7a). Compact prompts,
+top-2 tool schemas, history budgeting, prompt diagnostics, real knowledge
+retrieval and anti-loop/unknown rules target the 1.7B quality failures. The
+Studio gained a **Voice** tab (mic/speaker/STT tests, live conversation,
+transcript, 8 state chips, expandable diagnostics) plus editable temperature/
+max-tokens and provider context-length. Verification gates here:
+`verify` **PASSED 310** (24 conversation-intelligence tests + WorkBuddy's
+50-test `tests/voice/`/unit additions), `tsc` clean, `next build` 0.
+
 **The single most important fact:** a green suite is *implementation* evidence
-only. Nothing here proves a real model answers — that requires
-`docs/PHASE_2_LOCAL_VERIFICATION.md` on the owner machine (one runtime is
+only. Nothing here proves a real model answers or a real microphone works —
+that requires `docs/PHASE_2_LOCAL_VERIFICATION.md` and
+`docs/PHASE_3_LOCAL_VERIFICATION.md` §15 on the owner machine (one runtime is
 enough; no paid provider is ever contacted by default). Do not read the suite
-as "the phone system works" or as "Phase 2 locally verified".
+as "the phone system works", "the call sounds natural", or as "Phase 2/3
+locally verified".
 
 ## 1. What was fixed in Phase 1 and why
 
@@ -59,21 +75,25 @@ image commit** can be compared — a restart is not a rebuild.
 ## 2. Tested vs NOT RUN (detail: `docs/VERIFICATION_MATRIX.md`)
 
 **Tested in Arena (PASS):** `scripts/dev.py verify` → **VERIFY PASSED,
-226 passed** (licence · ruff · mypy · tests — incl. the 35-test
-`tests/test_phase2_ai_intelligence.py`) · `alembic check` clean ·
-vitest **10/10** · `next build` (standalone, new routes `/settings/models` +
-`/api/console/test`) · runtime smoke 10/10 · runtime proxy evidence (API
-stopped → useful error, not logout) · bash scripts `bash -n` syntax-clean ·
-live UI probes: Model Manager/Studio render in EN+DE+SQ, playground without a
-model answers `model_not_connected` (never a canned reply), discovery +
-inference with the runtime down return honest failures and preserve config.
+310 passed** (licence · ruff · mypy · tests — incl. 35 Phase-2 intelligence
+tests, 24 Phase-3 conversation-intelligence tests, 50 WorkBuddy voice/unit
+tests incl. WebSocket pipeline, VAD, tickets and API) · `alembic check` clean ·
+`tsc --noEmit` clean · vitest **10/10** · `next build` (standalone) ·
+runtime smoke 10/10 · runtime proxy evidence (API stopped → useful error, not
+logout) · bash scripts `bash -n` syntax-clean · live probes: Model
+Manager/Studio render in EN+DE+SQ, playground without a model answers
+`model_not_connected`, discovery/inference failures stay honest, `/voice/*`
+endpoints respond correctly (capabilities honest, ticket 60 s, STT-test
+labelled, prompt diagnostics populated).
 
-**NOT RUN in Arena (for the local helper):** real Ollama/llama.cpp pull and
-inference (§`PHASE_2_LOCAL_VERIFICATION.md` — the only thing that upgrades
-Phase 2 from "implemented" to "locally verified"); image builds,
-`docker compose up`, fresh-PostgreSQL migration, container-to-container DNS,
-the owner's exact HTTP 500/React #441 page, PowerShell scripts, error-boundary
-live render.
+**NOT RUN in Arena (for the local helper):** real microphone capture, real
+faster-whisper/Piper speech, owner-CPU latency/RAM numbers, DE/AL/EN listening
+tests (§`PHASE_3_LOCAL_VERIFICATION.md` §15 — the only thing that upgrades
+Phase 3 from "implemented" to "locally verified"); real Ollama/llama.cpp
+pull beyond the reported owner run (§`PHASE_2_LOCAL_VERIFICATION.md`);
+image builds, `docker compose up`, fresh-PostgreSQL migration,
+container-to-container DNS, the owner's exact HTTP 500/React #441 page,
+PowerShell scripts, error-boundary live render.
 
 ## 3. Exact local start and verification instructions (owner / helper)
 
@@ -127,7 +147,9 @@ digest in the browser's error page matches `digest …` in section 7. Fix the
 - Python 3.12 venv `.venv`; Node 22 (`apps/web`, Next 16.3.5); disk 14 GB free
   of 21 GB; **no Docker daemon, no PostgreSQL, no GPU, no PowerShell**.
 - Preview (sandbox-only): API `:8000` on `data/dev.db`, web `:3000`,
-  creds `operator@nordwind.example` / `Ae-sp8DR8LhoSMh4` (sandbox demo only).
+  demo-operator credentials come from the Arena session setup — they are
+  deliberately **not** stored in this repository (Phase 3 §15 scan: the
+  previous revision printed them here; that line was removed).
 
 ## 5. Next task for the next assistant
 
@@ -142,9 +164,26 @@ owner-machine work, owned by the helper:
    PR #1; update `VERIFICATION_MATRIX.md` row 16 and close `P2-M1` in
    `BLOCKERS.md`.
 
-**Phase 3 (do not start until Phase-2 real inference passes):** microphone
-conversation on one shared Pipecat runtime — mic input, STT, neural voices,
-streaming audio, interruption handling. `docs/IMPLEMENTATION_PLAN.md` §Phase 3.
+**Phase 3 code is done on this branch.** Remaining Phase-3 acceptance (all
+on the owner machine — `docs/PHASE_3_LOCAL_VERIFICATION.md` §15):
+
+1. `scripts/dev.py verify` → must be PASSED (310) before behavioural tests.
+2. Voice tab: mic test → real transcript (faster-whisper), speaker test →
+   Piper preview; readiness pills must show the real providers, never the
+   stand-in.
+3. Live conversation: state chips walk the 8 stages; interrupt keeps the
+   partial; Stop cleans up; second session while live = `session_busy`.
+4. Language matrix DE/EN/SQ-Standard (re-run the 25-turn quality suite —
+   BLOCKERS **P3-Q1**; Phase-2 quality is still unaccepted).
+5. Record `stt_ms / ttft / ttfb / turn_ms` + RAM for three turns → matrix
+   rows P3-21/P3-22; paste results into PR #1 and close P3-V1.
+
+**WorkBuddy reconciliation:** their unpushed local voice diff (VAD loop,
+chunking, tickets, WS) maps onto `app/voice/` per the table in
+`PHASE_3_LOCAL_VERIFICATION.md` §10 — reconcile onto this architecture; do not
+merge a second pipeline, do not reset or force-push.
+
+**Then Phase 4** (business actions) — see `docs/IMPLEMENTATION_PLAN.md`.
 
 ## 6. Local-model milestone on the owner machine (2026-12-22, real inference PASSED)
 

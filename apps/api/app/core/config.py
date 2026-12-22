@@ -128,6 +128,14 @@ class Settings(BaseSettings):
     pii_redaction_enabled: bool = True
     default_disclosure_required: bool = True
 
+    # --- Phase 3: conversation intelligence defaults for small local models ---
+    #: Compact platform style block (shorter prompt, same mandatory rules).
+    agent_prompt_compact: bool = True
+    #: Maximum tool schemas sent per request when more are bound (relevance-selected).
+    agent_tool_top_k: int = 2
+    #: Token budget for conversation history (system prompt + tools are NEVER trimmed).
+    agent_context_budget_tokens: int = 3072
+
     # -- derived --------------------------------------------------------------------
     cors_origins: list[str] = Field(default_factory=list)
 

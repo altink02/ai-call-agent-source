@@ -484,6 +484,8 @@ export interface ProviderConfigPublic {
   /** Phase 2: the last *genuine* generation — health alone is not proof. */
   last_inference_at: string | null;
   last_inference: Record<string, unknown>;
+  /** Phase 3: non-credential settings such as context_length (budgeting). */
+  extra: Record<string, unknown>;
   created_at: string;
   updated_at: string;
 }
@@ -507,6 +509,19 @@ export interface ExamplePublic {
 }
 
 /** Phase 2 — the assembled system prompt with its provenance. */
+/** Phase 3 §4 — advanced prompt diagnostics (token costs, tool schemas). */
+export interface PromptDiagnostics {
+  mode: "compact" | "full";
+  estimated_prompt_tokens: number;
+  sections: Array<{ label: string; tokens: number }>;
+  tool_schema_tokens: number;
+  tool_count: number;
+  history_tokens: number;
+  context_budget_tokens: number | null;
+  tool_top_k?: number;
+  max_tokens_reply: number;
+}
+
 export interface PromptPreview {
   system_prompt: string;
   prompt_hash: string;
@@ -514,6 +529,7 @@ export interface PromptPreview {
   source: "draft" | "published";
   config_version: number | null;
   approved_examples: number;
+  diagnostics?: PromptDiagnostics;
 }
 
 /** Phase 2 — one turn of the playground/console. */

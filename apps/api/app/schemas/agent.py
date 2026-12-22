@@ -319,6 +319,8 @@ class TestMessageResponse(BaseModel):
     blocked_reason: str | None = None
     #: Total tokens for this turn when the provider reported usage (0 = not reported).
     tokens: int = 0
+    #: Phase 3: true when the caller barged in mid-generation (kept partial reply).
+    interrupted: bool = False
     #: Which configuration produced this reply: the editable draft or a published
     #: snapshot, plus that snapshot's version number (None while still draft).
     config_source: str = "draft"

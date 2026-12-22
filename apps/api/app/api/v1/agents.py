@@ -17,9 +17,10 @@ from app.agent.conversation import (
     AgentSessionConfig,
     InMemoryRetriever,
 )
-from app.agent.prompt import PromptInputs, build_system_prompt
+from app.agent.prompt import PromptInputs, build_system_prompt, prompt_diagnostics
 from app.agent.templates import get_template, list_templates, render
 from app.api.deps import DbSession, PaginationParams, TenantPrincipal
+from app.core.config import get_settings
 from app.core.errors import Conflict, Forbidden, NotFound
 from app.core.hardware import check_model_fit, detect_hardware
 from app.core.licensing import assert_commercial_ok, is_rejected
@@ -28,6 +29,7 @@ from app.db.types import utcnow
 from app.models.agent import (
     Agent,
     AgentExample,
+    AgentKnowledgeBinding,
     AgentStatus,
     AgentToolBinding,
     AgentVersion,
@@ -650,6 +652,11 @@ def _session_config(
         "enabled_tools": [b.tool_name for b in bindings],
         "permissions": frozenset({f"tool:{b.tool_name}" for b in bindings})
         | principal.permissions,
+        # Phase 3 conversation-intelligence defaults (owner contract 4/5):
+        # compact prompts, relevance-limited tool schemas, history budget.
+        "compact_prompt": get_settings().agent_prompt_compact,
+        "tool_top_k": get_settings().agent_tool_top_k,
+        "context_budget_tokens": get_settings().agent_context_budget_tokens,
     }
 
     if overlay:
@@ -674,6 +681,26 @@ def _session_config(
                     values[key] = value
 
     return AgentSessionConfig(**values)
+
+
+async def _build_retriever(db: Any, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> Any:
+    """Real knowledge retrieval when the agent has knowledge bases bound
+    (Phase 3 §4); the empty in-memory stand-in otherwise — never a silent
+    fake that pretends retrieval ran."""
+    from app.services.retrieval import DbRetriever
+
+    rows = (
+        await db.execute(
+            select(AgentKnowledgeBinding.knowledge_base_id).where(
+                AgentKnowledgeBinding.agent_id == agent_id,
+                AgentKnowledgeBinding.tenant_id == tenant_id,
+                AgentKnowledgeBinding.enabled.is_(True),
+            )
+        )
+    ).scalars().all()
+    if not rows:
+        return InMemoryRetriever([])
+    return DbRetriever(db, tenant_id, list(rows))
 
 
 @router.get("/{agent_id}/prompt-preview")
@@ -732,6 +759,7 @@ async def prompt_preview(
             timezone=str(pick("timezone", agent.timezone)),
             output_language=str(pick("default_language", agent.default_language)),
             approved_examples=_format_examples(examples, str(pick("default_language", agent.default_language))),
+            compact=get_settings().agent_prompt_compact,
         )
         prompt_hash = version.prompt_hash
         version_number: int | None = version.version_number
@@ -757,11 +785,42 @@ async def prompt_preview(
             timezone=agent.timezone,
             output_language=agent.default_language,
             approved_examples=_format_examples(examples, agent.default_language),
+            compact=get_settings().agent_prompt_compact,
         )
         prompt_hash = _prompt_hash(agent)
         version_number = None
 
     prompt = build_system_prompt(inputs)
+    # Phase 3 §4: advanced diagnostics — what the prompt costs and why.
+    # Bound tool schemas (not selected ones) are measured, so the owner sees
+    # the worst-case request size that a small model has to absorb.
+    tool_specs = []
+    if principal.can("agent:read"):
+        from app.services.tool_catalogue import get_tool_registry
+
+        registry = get_tool_registry()
+        binding_names = list(
+            (
+                await db.execute(
+                    select(AgentToolBinding.tool_name).where(
+                        AgentToolBinding.agent_id == agent_id,
+                        AgentToolBinding.tenant_id == principal.tenant_id,
+                    )
+                )
+            ).scalars().all()
+        )
+        for name in binding_names:
+            try:
+                definition = registry.get(name)
+            except Exception:
+                continue
+            if definition is not None and definition.callable:
+                from app.agent.prompt import tool_specs_from_definitions
+
+                tool_specs.extend(tool_specs_from_definitions([definition]))
+    diagnostics = prompt_diagnostics(inputs, prompt, tool_specs=tool_specs, history=[])
+    diagnostics["context_budget_tokens"] = get_settings().agent_context_budget_tokens
+    diagnostics["tool_top_k"] = get_settings().agent_tool_top_k
     return {
         "system_prompt": prompt,
         "prompt_hash": prompt_hash,
@@ -769,6 +828,7 @@ async def prompt_preview(
         "source": source,
         "config_version": version_number,
         "approved_examples": len(examples),
+        "diagnostics": diagnostics,
     }
 
 
@@ -874,7 +934,7 @@ async def test_agent(
             config,
             router=built.router,
             tools=registry,
-            retriever=InMemoryRetriever([]),
+            retriever=await _build_retriever(db, principal.tenant_id, agent.id),
             commercial_mode=principal.tenant_id is not None,
             # Without this every tool that needs to read or write outside itself takes its
             # degraded path — which is how an opt-out request came to be acknowledged without
@@ -911,6 +971,7 @@ async def test_agent(
         simulated=result.simulated,
         blocked_reason=result.blocked_reason,
         tokens=result.tokens,
+        interrupted=result.interrupted,
         config_source=config_source,
         config_version=config_version,
     )

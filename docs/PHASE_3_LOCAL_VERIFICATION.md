@@ -1,4 +1,4 @@
-# PHASE_3_LOCAL_VERIFICATION.md — real-time voice on the owner machine
+# PHASE_3_LOCAL_VERIFICATION.md — real-time voice: owner-machine evidence + build record
 
 **Status (2026-12-22, branch `arena/f5ba8a97-ai-call-agent-source`):** the voice
 runtime, the browser Voice Playground and the authenticated WebSocket PCM transport are
@@ -292,3 +292,329 @@ confirmed.
 * **Monitoring utility:** `python scripts/storage_monitor.py [--json]` (read-only;
   thresholds <15 GiB limited, <10 GiB defer, <5 GiB suspend; warns when the LucidLink
   cache is ≥90 % of its limit).
+
+---
+
+## Part 2 — what was built in this sandbox and what was actually run
+
+**Branch:** `arena/f5ba8a97-ai-call-agent-source` · **Date:** 2026-12-22
+**Companion docs:** `OWNER_REQUIREMENTS.md` (Phase-3 addendum), `OPEN_SOURCE_DECISIONS.md` §7
+(upstream research + Pipecat evaluation), `VERIFICATION_MATRIX.md` (Phase-3 rows),
+`BLOCKERS.md` (P3-*), `HANDOVER.md` (state + next actions).
+
+Honesty rule applied throughout: **implemented ≠ locally verified ≠
+owner-verified.** Every claim below says which bucket it is in. Nothing in
+this document claims microphone audio quality, dialect coverage, or latency
+improvements that were not measured here.
+
+---
+
+## 10. Architecture — one shared voice pipeline (build record)
+
+```
+browser mic (16 kHz PCM16, ScriptProcessor)
+   │  binary frames
+   ▼
+WebSocket /api/v1/voice/ws ── start frame carries a 60 s ticket (§15)
+   │
+   ▼
+VoiceSession (apps/api/app/voice/session.py)     ← the ONE orchestration
+   ├─ VADProvider.process_frame      (Silero ONNX, else labelled energy heuristic)
+   ├─ segmenter (silence-to-end, barge-in frames)
+   ├─ STTProvider.transcribe_segment (faster-whisper on owner machine)
+   ├─ AgentSession.respond(on_delta…)  ← same conversation core as the console:
+   │      prompt (compact) → history budget → relevance-limited tools →
+   │      streamed LLM → sentence chunker
+   ├─ TTSProvider.synthesize_stream  (Piper subprocess on owner machine)
+   └─ bounded outbox → JSON events (state/transcript/text_delta/audio/metrics)
+```
+
+* **States (contract §9, exactly eight):** `connecting → listening →
+  understanding → thinking → speaking → interrupted → disconnected / error`.
+  Each transition is emitted from the server state machine — the UI never
+  guesses a state locally.
+* **One conversation per tenant** (`try_register` → `session_busy` error),
+  full cleanup on socket close (turn task cancelled, queues drained,
+  archive appended).
+* **Barge-in:** ≥192 ms of sustained caller speech during `speaking` triggers
+  `interrupt()` — generation aborts at the next streamed chunk
+  (`_TurnInterrupted`, a `CancelledError` subclass so the router does *not*
+  retry), the streamed partial is kept as the assistant's reply, playback
+  queue is dropped, state returns to `listening`.
+* **Metrics are measured** (`perf_counter`): `stt_ms`, `ttft_ms` (first LLM
+  delta), `ttfb_ms` (first audio chunk), `turn_ms`, `audio_chunks`,
+  `queue_drops`, `interrupted`. Surfaced in the Studio's expandable
+  diagnostics and in `turn_end`.
+* **Ticket auth:** the browser never holds a long-lived JWT (httpOnly-cookie
+  architecture). `POST /voice/session-ticket` mints a 60-second access token
+  with the normal signing key; it travels once inside the `start` frame —
+  never in a URL/query string.
+* **Recording stays off:** audio frames go to the socket only; nothing is
+  written to disk or uploaded. The session archive keeps transcript + metrics
+  (Phase-4 persistence shape), never audio.
+
+**Relationship to `apps/voice-worker/`:** that directory is an empty scaffold
+from `master` (package shells only, no implementation). Its optional
+`livekit`/`audio` extras are **not installed** (§13). It was left untouched;
+folding it into `app/voice/` or deleting it is a Phase-4 decision, not a
+Phase-3 fork of the architecture.
+
+**Relationship to WorkBuddy's unpushed work (owner instruction: coordinate,
+do not duplicate/overwrite):** WorkBuddy's pushed commits (docs, model
+manifests, `voice-state.ts` React fix, prompt disclosure by language, sqlite
+reconciler, AttemptLog fix) are all in this branch — none were reverted. Their
+*reported local* work (VAD loop, sentence chunking, session tickets,
+WebSocket pipeline) has **not been pushed**; this phase implements the single
+shared architecture those pieces belong to. Reconciliation points for their
+local diff:
+
+| WorkBuddy piece | Where it belongs now |
+|---|---|
+| VAD frame loop | `VoiceSession.feed_audio` / `_on_frame` (provider contract unchanged) |
+| Sentence chunking | `app/voice/chunker.py` (`SentenceChunker`, bounded buffer) |
+| Session ticket | `POST /voice/session-ticket` + `start.access_token` |
+| WebSocket pipeline | `app/voice/ws.py` protocol (documented in its module docstring) |
+| STT/TTS provider rows | unchanged — the pipeline consumes them via `router.chain(...)` |
+
+No conflicting code exists on the remote; nothing was force-pushed, reset or
+discarded.
+
+---
+
+## 11. Upstream research (contract §7)
+
+Full table with licences, activity, compatibility and rejection reasons:
+`docs/OPEN_SOURCE_DECISIONS.md` §7. Headlines:
+
+* **Adopted (already in-tree):** faster-whisper (MIT), Silero VAD (MIT,
+  code+weights), Piper (GPL-3.0, subprocess-only, per-voice audit), plus the
+  labelled offline stand-ins (scripted-stt / tone-tts / energy-vad).
+* **Evaluated, not adopted:** Pipecat (BSD-2) — §7a documents why the
+  provider-SDK orchestration won (existing contracts, zero new dependencies,
+  native-Windows fit) and what was borrowed from its design.
+* **Rejected for now:** kokoro (stale maintenance, heavy runtime), chatterbox
+  (torch), Qwen3-TTS (large runtime, low activity) — all §13 grounds.
+* **No licence gate was bypassed; no code was vendored from these repos.**
+
+---
+
+## 12. What changed (implemented)
+
+### Conversation intelligence (§4)
+* **Compact platform style** (`TELEPHONE_STYLE_COMPACT`): same mandatory
+  rules, shorter wording; enabled by default (`AGENT_PROMPT_COMPACT`).
+  Safety block, disclosure, language rules and owner content are never
+  affected by compaction; example budget drops 6 → 3 in compact mode.
+* **Anti-loop + unknown-info rules added to *both* style variants** ("if you
+  already asked the same question…", "never invent facts — say so and offer a
+  callback").
+* **Relevance-limited tool selection:** when more tools are bound than
+  `AGENT_TOOL_TOP_K` (default **2**), only the top-k by deterministic
+  relevance score ship with the request. Owner machine's 4 schemas ≈ 1.7k
+  prompt tokens is the failure this fixes.
+* **Context budgeting:** `build_messages(budget_tokens=…)` trims *history
+  oldest-first, whole messages only*; the system prompt and developer policy
+  are **never** trimmed (no silent truncation of important instructions).
+  Default `AGENT_CONTEXT_BUDGET_TOKENS=3072`.
+* **Prompt diagnostics** (advanced only): `prompt_diagnostics()` → per-section
+  token estimates, tool-schema cost, history cost, mode, budget — returned by
+  `GET …/prompt-preview` as `diagnostics` and rendered in the Studio's
+  collapsed "Prompt diagnostics" panel.
+* **Real knowledge retrieval:** `DbRetriever` (`app/services/retrieval.py`)
+  wires `knowledge.search` (same search as the Knowledge module, same
+  lexical/vector honesty labelling) into console and voice turns when the
+  agent has knowledge bases bound; empty in-memory stand-in otherwise —
+  never a fake that pretends retrieval ran.
+* **Barge-in plumbing in the core:** `AgentSession.respond(on_delta=…,
+  on_attempt=…)` + `request_interrupt()`; interrupted turns keep the streamed
+  partial, set `TurnResult.interrupted`, and roll back to listening.
+
+### Voice pipeline (§6/§8/§11/§12)
+* `app/voice/{session,chunker,ws}.py` + REST: `GET /voice/capabilities`,
+  `POST /voice/stt-test`, `POST /voice/session-ticket`, `GET /voice/sessions`.
+* Incremental TTS: sentences synthesise as soon as they complete (TTFA ≈
+  first sentence, not full reply); bounded sentence queue (64) with drop
+  counters; playback wait capped at 30 s; silence-to-end clamped to 1.9 s
+  floor/ceiling logic so callers never wait multi-second pauses.
+* Warm-up: STT model loads during `start()` (silence transcribe) and the
+  measured `warmup_ms` is reported in `ready`.
+* Console and voice share the **same** `AgentSession` wiring (registry,
+  retriever, router, prompt, tools) — one conversation architecture.
+
+### Voice Studio UI (§9) + model flexibility (§5)
+* New **Voice** tab in Agent Studio (`voice-studio.tsx`): honest component
+  readiness pills (from `/voice/capabilities` — no fake green lights), voice/
+  language/speed/style/pause settings (persisted through the normal agent
+  PATCH), mic test with level meter → real STT round-trip, speaker preview
+  through the configured TTS, opt-in labelled stand-ins checkbox, start/
+  interrupt/stop live conversation, live transcript with simulated labels,
+  the eight runtime state chips, component-named errors, and an expandable
+  diagnostics table (measured per-turn metrics).
+* **Generation parameters** (temperature, max-reply-tokens) editable in
+  Overview; **context length** (`extra.context_length`) editable per provider
+  in Model Manager and exposed on `ProviderConfigPublic`.
+* Light+dark: all new UI uses the existing design tokens (theme-safe).
+
+### Tests (§14 — simulated, labelled)
+* `tests/test_conversation_intelligence.py` — **24 tests**: tool top-k +
+  determinism, history budget (system never trimmed), compact/full prompt
+  parity of mandatory blocks, loop/unknown rules, diagnostics shape + no
+  secrets, interruption partials + flag reset, DbRetriever mapping, console
+  config wiring, response schema.
+* `tests/test_voice_pipeline.py` — **20 tests**: chunker (incl. hard-split,
+  no loss), full turn over real built-in providers (states, transcripts,
+  deltas, audio, metrics), empty-transcript honesty, deterministic pre-LLM
+  interrupt, barge-in threshold, close/disconnect, one-conversation-per-
+  tenant, archive-without-audio, REST honesty (capabilities/stt-test/
+  sessions), and **WebSocket end-to-end** (start → mic bytes → turn_end with
+  metrics → stop → closed).
+
+---
+
+## 13. Evidence buckets
+
+### Ran here (sandbox) — genuine local execution
+| Check | Result |
+|---|---|
+| `scripts/dev.py verify` (licence gate + ruff + mypy + pytest) | **PASSED** — 310 tests, 0 failures (24 conversation-intelligence + 50 WorkBuddy voice/unit) |
+| `tests/test_conversation_intelligence.py` | 24/24 passed |
+| `tests/test_voice_pipeline.py` | 20/20 passed (WS end-to-end included) |
+| `tsc --noEmit` (apps/web) | clean |
+| `vitest run` | 10/10 passed |
+| `next build` | exit 0 (standalone; all routes compile) |
+| Live API probes (authenticated): `/voice/capabilities` | honest `stt/tts: unavailable`, `vad: silero-vad`, `llm: ollama:Local_Ollama`, `recording: false` |
+| Live `/voice/session-ticket` | `{ticket, expires_in: 60}` |
+| Live `/voice/stt-test` (opt-in stand-in) | `simulated: true`, `provider: scripted-stt`, latency measured |
+| Live `prompt-preview` | `diagnostics: {mode: compact, estimated_prompt_tokens: 1041, tool_count: 4, tool_schema_tokens: 286, context_budget_tokens: 3072, tool_top_k: 2}` |
+| Web pages `/login`, `/agents` | 200 / correct auth redirect |
+| §15 secret scan of the diff + docs | clean; the demo credential previously printed in `HANDOVER.md` was **removed** |
+
+### Simulated / labelled (tests + stand-ins — not speech quality)
+* All voice tests run on `energy-vad` (heuristic), `scripted-stt` (canned
+  transcript) and `tone-tts` (shaped tone). Every surface labels them
+  `simulated` — `ready`, transcripts, metrics, STT-test responses, UI pills.
+* No claim of human-equivalent voice quality, no dialect claim, no latency
+  *improvement* claim (only measurements of this implementation).
+
+### NOT RUN in this sandbox (must run on the owner machine)
+* **Real microphone capture** (no audio hardware here) — exact steps in §15.
+* **faster-whisper transcription of real speech**, **Piper playback of real
+  speech**, barge-in against real echo, end-to-end DE/AL/EN calls with
+  listening (§10 dialect honesty unchanged: untested = untested).
+* **RAM/TTFT/TTFA measurements on the owner CPU** — the metrics plumbing is
+  in place; the numbers must come from that run, not from here.
+* **Docker acceptance** (no daemon in sandbox) — `scripts/stack.py` exists
+  (WorkBuddy) but Docker paths stay NOT RUN (P3-D1).
+* **Silero model presence on the owner machine** — if
+  `models/silero_vad.onnx` is absent the pipeline falls back to the labelled
+  energy heuristic (reported in `ready.vad`).
+
+### Reported evidence from WorkBuddy (accepted as reported, not re-run here)
+llama.cpp b13584 + Qwen3-1.7B Q4_K_M (6.8 tok/s, 4096 ctx), faster-whisper
+1.2.1 base int8, Piper 1.9.2 isolated venv, 25 genuine console turns, TTFT
+0.93 s warm, TTS preview 178,688 B — see `HANDOVER.md` §6–7. Quality
+failures (L8/L9) remain **open**; Phase-3 mitigations (§12) are
+implemented but their effect on those exact failures needs the owner's
+re-run.
+
+---
+
+## 14. Model / voice quality limits (be honest with the owner)
+
+1. The 1.7B model under a ~2,000-token prompt with 4 tool schemas lost
+   language adherence (DE price errors, SQ echo, EN answered in German).
+   Phase 3 reduces prompt size (compact style, top-2 tools, history budget)
+   — **the fix is plausible, not yet proven on the owner machine.** Quality
+   is not "accepted" until L8/L9-style retests pass.
+2. If quality is still insufficient after these mitigations, the next lever
+   is a 3–4B model (disk allowing) — cheaper prompts first, per BLOCKERS.
+3. Piper/espeak previews are not evidence of naturalness; eSpeak remains a
+   labelled diagnostic only.
+4. `sq_AL` (Kosovo/Gheg) dialect claims stay off until genuinely tested.
+
+---
+
+## 15. Exact local acceptance tests for the owner machine (contract §14/§16)
+
+Run from the repo root on Windows (native path — Docker optional):
+
+```powershell
+# 0. Gates (must be green before testing behaviour)
+.venv\Scripts\python scripts\dev.py verify
+
+# 1. Component honesty (no browser needed)
+#    Login at the dashboard, then in the browser console or via curl:
+#    GET /api/v1/voice/capabilities
+#    expect: stt.available=true (faster-whisper), tts.available=true (piper),
+#            vad.available=true, llm.available=true, recording=false
+
+# 2. Mic + STT round-trip (Studio → Voice tab)
+#    - "Test microphone (3.5 s)": speak a German sentence
+#    - expect the transcript to match what you said; latency shown in ms;
+#      provider = faster-whisper; "Test stand-in" pill must NOT appear
+#    - Speaker test: audible preview through the selected Piper voice
+
+# 3. Live conversation (Voice tab → Start conversation)
+#    - state chips must walk: Connecting → Listening → Understanding →
+#      Thinking → Speaking (and back to Listening), never skipping stages
+#    - transcript shows both sides; diagnostics show real stt/ttft/ttfb
+#    - say something while the agent speaks → Interrupt: playback stops,
+#      partial answer is kept, state → Interrupted → Listening
+#    - Stop → state Disconnected, socket closes, a second Start works
+#      (session cleanup); starting a second conversation while one is live
+#      must return "session_busy"
+
+# 4. Language matrix (§10) — run #2/#3 once per language
+#    DE: prices/objections from company facts, no invented numbers
+#    EN: must answer in English (this failed pre-Phase-3 — re-verify)
+#    SQ Standard: no echo/repetition loops; Gheg claims stay OFF until tested
+#    Switch language mid-call → transcript language_changed event fires
+
+# 5. Tool/schema budget (§4)
+#    - prompt-preview → diagnostics: tool_schema_tokens reflects ALL bound
+#      tools; a live turn's request carries at most tool_top_k=2 schemas
+#      (verify in llama-server logs if desired)
+
+# 6. No-fallback audit (§14)
+#    - with the STT provider row disabled: mic test must show the named
+#      "not connected" error — it must NOT silently use the stand-in
+#    - allow-stand-ins checkbox OFF by default; when ON, every surface is
+#      labelled "Test stand-in"
+
+# 7. Session metrics sanity (§11)
+#    - record stt_ms / ttft / ttfb / turn_ms from three consecutive turns;
+#      cold first turn vs warm turns (model warm-up effect)
+#    - RAM: watch process memory during a 5-minute conversation — no growth
+#      per turn (queues bounded, session cleaned up)
+```
+
+**Docker (optional, not required):** `python scripts/stack.py status` then
+`up` — compose paths remain NOT RUN in this sandbox (no daemon); treat any
+Docker result as a separate evidence row.
+
+---
+
+## 7. Native Windows startup (what the owner actually runs)
+
+1. `scripts/stack.py status` — shows which pieces are up (API, web, models).
+2. API: `.venv\Scripts\python -m uvicorn app.main:app --port 8000` with the
+   repo's `DATABASE_URL` (unchanged from Phase 2).
+3. Web: `npm run dev` in `apps/web` (or the standalone build).
+4. Models stay where they are (external model-dir config preserved — §13);
+   no downloads happen at startup; a missing model directory degrades with
+   named component errors, it does not crash the app.
+5. llama.cpp server as configured in Phase 2 (b13584, Qwen3-1.7B, 4096 ctx).
+
+---
+
+## 8. Remaining conflicts / follow-ups (explicitly not done here)
+
+* **Quality retest (L8/L9)** — mitigations implemented, acceptance pending.
+* **WhatsApp / Phase 4** — not started (per instruction).
+* **Docker acceptance** — NOT RUN (no daemon).
+* **voice-worker scaffold** — left in place, empty (Phase-4 decision).
+* **WorkBuddy local diff** — reconcile onto §10's mapping; do not merge as a
+  second pipeline.
+* **Dynamic per-provider context budget** — `extra.context_length` is stored
+  and displayed; the session budget still comes from
+  `AGENT_CONTEXT_BUDGET_TOKENS` (documented, not silently derived).

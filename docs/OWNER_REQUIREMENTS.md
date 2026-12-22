@@ -126,3 +126,92 @@ history are local. Direct WhatsApp and optional Twilio are separate, explicitly
 enabled channels.
 
 Cloud-storage offers are intentionally outside this implementation pack.
+
+## Phase-3 owner addendum (confirmed 2026-12-22)
+
+Durable form of the owner's Phase-3 instructions. Where these addenda and an
+older document disagree, this section wins for Phase 3.
+
+1. **Inspect and coordinate existing work first.** WorkBuddy may hold
+   unpushed voice work (VAD, sentence chunking, session tickets, WebSocket
+   pipeline). Identify overlap, build **one shared voice architecture**, do
+   not duplicate or overwrite, never reset/force-push/discard.
+2. **Phase-2 multilingual quality is not accepted yet** (DE price errors,
+   SQ echo, EN answered in German). Investigate capacity vs prompt
+   complexity; a bigger model is not the assumed fix. Quality work proceeds
+   in parallel; neither phase is accepted without its own local evidence.
+3. **Conversation intelligence for small models (§4):** compact prompts with
+   mandatory security/business rules intact; clear language instructions;
+   relevance-limited tool selection (not every schema every request);
+   controlled history budgeting that never silently truncates important
+   instructions; relevant approved examples; prompt-token diagnostics in an
+   advanced section only; knowledge retrieval wired to real ingested
+   knowledge; internal tool instructions separated from spoken text;
+   unknown-info handling; anti-question-loop protection; short natural
+   answers; authoritative business data for prices/appointments/records;
+   never invent a successful booking/callback/payment; regression tests from
+   actual failures.
+4. **Model switching without code changes (§5):** language model, STT model,
+   TTS engine/voice, conversation language, context size, response length,
+   generation parameters. Expose only real capabilities. No automatic
+   downloads, no paid services.
+5. **One voice pipeline (§6):** mic → transport → VAD → STT → conversation →
+   LLM → incremental neural TTS → playback, using faster-whisper + Piper
+   behind the provider interfaces. Evaluate Pipecat and WorkBuddy's work;
+   choose ONE primary orchestration; no heavyweight dependencies without
+   justification; native Windows first, Docker compatible later; do not
+   assume Docker runs.
+6. **Upstream research (§7):** nine named repositories, source/docs rather
+   than READMEs; document compatibility, resources, maintenance, licences;
+   no licence-gate bypass; Piper's isolation does not resolve every
+   obligation by itself.
+7. **Naturalness (§8):** greetings, short replies, pauses, follow-ups,
+   clarification, interruption, speed, style, pronunciation, silence,
+   closing; no canned German loops; never read markdown/JSON/reasoning
+   aloud; eSpeak never the normal voice; honest AI identification.
+8. **Voice Studio (§9):** beginner UI in Agent Studio — voice/gender/
+   language selection, preview, speed, style, pauses, mic/speaker/STT tests,
+   start/end live conversation, live transcript; **eight runtime states**
+   (Connecting/Listening/Understanding/Thinking/Speaking/Interrupted/
+   Disconnected/Error) mapped to the real pipeline; component-specific
+   errors; no fake readiness; light+dark theme support; expandable advanced
+   diagnostics.
+9. **Languages (§10):** DE / AL (Standard + Kosovo/Gheg) / EN (US)
+   end-to-end across STT → prompt → TTS → voice, with honest per-language
+   availability indicators; no untested dialect claims.
+10. **CPU performance (§11):** warm-up, streaming, incremental sentence
+    synthesis, bounded audio queues, cancellation, session cleanup, context
+    efficiency, one-conversation limit, no duplicate model loads, bounded
+    logs; measure STT delay / TTFT / first audio / interruption latency /
+    end-to-end / RAM; never claim unmeasured improvements.
+11. **Transcript & archive preparation (§12):** live transcript during tests;
+    prepare Phase-4 archive architecture (history, customer, transcript,
+    recording, summary, outcome, model, voice, config version, appointments,
+    callbacks, errors); recording OFF by default with consent/retention/
+    deletion; no auto-upload of private data.
+12. **Storage (§13):** lightweight dependencies; no duplicate runtimes, GPU
+    libraries, auto-downloads or giant stacks; optional deps documented
+    separately; external model-dir config preserved; bounded logs; app-only
+    startup; graceful handling of a missing/disconnected model directory; no
+    cloud-mounting or database on LucidLink.
+13. **Verify everything runnable (§14):** regression tests for routing,
+    model switching, language consistency, context budgeting, tool
+    selection, authoritative facts, no invented results, mic transport, STT
+    events, streaming synthesis, interruption, cancellation, echo, session
+    ownership/cleanup, provider failures, no scripted/paid fallback;
+    simulated evidence kept separate from genuine; NOT RUN what cannot run;
+    prepare exact local tests for WorkBuddy; run every available check.
+14. **Security (§15):** demo credentials never presented as production
+    defaults; inspect docs/logs/commits for exposed secrets and do not
+    reproduce them; keep auth/tenant/provider boundaries; no public exposure
+    without authorization.
+15. **Final delivery (§16):** update AGENTS.md, IMPLEMENTATION_PLAN,
+    OWNER_REQUIREMENTS, HANDOVER, BLOCKERS, VERIFICATION_MATRIX,
+    OPEN_SOURCE_DECISIONS and add `docs/PHASE_3_LOCAL_VERIFICATION.md`
+    (architecture, upstream research, changes, reused WorkBuddy work,
+    remaining conflicts, real vs mocked evidence, model/voice quality
+    limits, native Windows startup, Docker status, exact local mic
+    acceptance tests); commit and push every intended change including
+    lockfiles/scripts; verify the remote; update PR #1; leave nothing
+    necessary in Arena; no weights/credentials/recordings/databases/private
+    info in the repo; no force-push; no WhatsApp/Phase-4 work in this phase.

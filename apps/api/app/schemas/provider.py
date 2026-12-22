@@ -72,6 +72,10 @@ class ProviderConfigPublic(ORMModel):
     #: inference — Phase 2 keeps the two records apart on purpose.
     last_inference_at: datetime | None = None
     last_inference: dict = Field(default_factory=dict)
+    #: Phase 3: non-credential provider settings (e.g. ``context_length`` used
+    #: for prompt budgeting). Never contains secrets — credentials live only
+    #: in the encrypted ``credential`` column and are never serialised.
+    extra: dict = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 

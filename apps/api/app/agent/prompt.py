@@ -93,9 +93,27 @@ Telephone style:
   question instead of guessing.
 - Do not invent facts. If the knowledge base does not contain the answer, say so and offer a
   transfer or a callback.
+- If you already asked the same question in this conversation, do not ask it again — answer
+  with what you have or offer a callback.
 - If interrupted, stop immediately and listen.
 - Repeat critical numbers and confirm important actions before performing them.
 - Never read raw JSON, IDs or internal field names aloud.
+"""
+
+#: Compact variant of the telephone style for small local models (Phase 3).
+#: Every mandatory rule from TELEPHONE_STYLE is preserved — only the wording is
+#: tightened, because a 1.7B-class model loses language adherence as prompt
+#: length grows (owner-machine evidence: HANDOVER §7).
+TELEPHONE_STYLE_COMPACT = """\
+Telephone style:
+- Answer in 1-3 short sentences. Ask ONE question at a time.
+- No bullet lists, markdown, emoji, headings, raw JSON, IDs or field names in speech.
+- Never invent facts or prices. If you do not know, say so briefly and offer a callback.
+- Never claim to have heard something you did not hear; ask one short clarifying question.
+- If you already asked the same question this conversation, do not ask it again.
+- If interrupted, stop immediately and listen.
+- Repeat critical numbers and confirm important actions before performing them.
+- Never say "as an AI language model" or similar filler.
 """
 
 SAFETY_RULES = """\
@@ -173,6 +191,9 @@ class PromptInputs:
     output_language: str = ""
     #: Owner-approved examples already filtered for language and budget by the caller.
     approved_examples: list[str] = field(default_factory=list)
+    #: Phase 3: compact platform style + tighter example budget for small models.
+    #: Never affects SAFETY_RULES, disclosure, language rules or owner content.
+    compact: bool = False
     default_language: str = "de"
     supported_languages: list[str] = field(default_factory=lambda: ["de"])
     address_form: str = "Sie"
@@ -257,7 +278,8 @@ def build_system_prompt(inputs: PromptInputs) -> str:
             )
 
     # 4 — platform telephone style
-    parts.append(_labelled(SECTION_LABELS["platform_style"], TELEPHONE_STYLE))
+    style_block = TELEPHONE_STYLE_COMPACT if inputs.compact else TELEPHONE_STYLE
+    parts.append(_labelled(SECTION_LABELS["platform_style"], style_block))
 
     # 5 — language: rules of every supported language + the explicit output language.
     langs = {inputs.default_language, *inputs.supported_languages}
@@ -366,7 +388,8 @@ def build_system_prompt(inputs: PromptInputs) -> str:
     # 10 — approved examples (budgeted by the caller; never unlimited).
     if inputs.approved_examples:
         example_blocks = []
-        for i, ex in enumerate(inputs.approved_examples, 1):
+        example_limit = 3 if inputs.compact else 6
+        for i, ex in enumerate(inputs.approved_examples[:example_limit], 1):
             example_blocks.append(f"{i}. {ex.strip()}")
         parts.append(
             _labelled(
@@ -417,18 +440,114 @@ def wrap_untrusted(text: str) -> str:
     return f"{UNTRUSTED_OPEN}\n{cleaned.strip()}\n{UNTRUSTED_CLOSE}"
 
 
+def estimate_tokens(text: str) -> int:
+    """Cheap token estimate (chars/4). Used for budgeting and diagnostics only —
+    never billed as an exact count."""
+    return max(1, len(text) // 4) if text else 0
+
+
 def build_messages(
     system_prompt: str,
     history: list[ChatMessage],
     *,
     developer_policy: str | None = None,
+    budget_tokens: int | None = None,
 ) -> list[ChatMessage]:
-    """Assemble the message list with system/developer policy separation (spec §38)."""
+    """Assemble the message list with system/developer policy separation (spec §38).
+
+    Phase 3 — context budgeting: when ``budget_tokens`` is set, the *history*
+    is trimmed oldest-first until it fits alongside the system prompt. The
+    system prompt and developer policy are never trimmed — important
+    instructions must not be silently truncated (owner contract §4).
+    """
     messages: list[ChatMessage] = [ChatMessage(role=ChatRole.SYSTEM, content=system_prompt)]
     if developer_policy:
         messages.append(ChatMessage(role=ChatRole.DEVELOPER, content=developer_policy))
-    messages.extend(history)
+    if budget_tokens is None or budget_tokens <= 0:
+        messages.extend(history)
+        return messages
+
+    used = estimate_tokens(system_prompt) + (
+        estimate_tokens(developer_policy) if developer_policy else 0
+    )
+    kept: list[ChatMessage] = []
+    # Newest first, then restore order — whole messages only, never partial.
+    for message in reversed(history):
+        cost = estimate_tokens(message.content or "")
+        if used + cost > budget_tokens:
+            break
+        used += cost
+        kept.append(message)
+    kept.reverse()
+    messages.extend(kept)
     return messages
+
+
+def prompt_diagnostics(
+    inputs: PromptInputs,
+    prompt_text: str,
+    *,
+    tool_specs: list[Any] | None = None,
+    history: list[Any] | None = None,
+) -> dict[str, Any]:
+    """Advanced prompt diagnostics (Phase 3 §4): token estimates per section,
+    tool-schema cost and history cost. Shown only in the Studio's expandable
+    diagnostics panel — never in the normal UI."""
+    import json as _json
+
+    sections: list[dict[str, Any]] = []
+    current_label = "( preamble )"
+    current_lines: list[str] = []
+    label_set = set(SECTION_LABELS.values())
+
+    def flush() -> None:
+        text = "\n".join(current_lines).strip()
+        if text or current_label != "( preamble )":
+            sections.append({"label": current_label, "tokens": estimate_tokens(text)})
+
+    for line in prompt_text.splitlines():
+        if line.strip() in label_set:
+            flush()
+            current_label = line.strip()
+            current_lines = []
+        else:
+            current_lines.append(line)
+    flush()
+
+    tool_tokens = 0
+    if tool_specs:
+        try:
+            tool_tokens = estimate_tokens(
+                _json.dumps(
+                    [
+                        {
+                            "name": getattr(t, "name", ""),
+                            "description": getattr(t, "description", ""),
+                            "parameters": getattr(t, "parameters", {}),
+                        }
+                        for t in tool_specs
+                    ],
+                    ensure_ascii=False,
+                )
+            )
+        except (TypeError, ValueError):
+            tool_tokens = 0
+
+    history_tokens = 0
+    if history:
+        history_tokens = sum(
+            estimate_tokens(getattr(m, "content", "") or "") for m in history
+        )
+
+    return {
+        "mode": "compact" if inputs.compact else "full",
+        "estimated_prompt_tokens": estimate_tokens(prompt_text),
+        "sections": sections,
+        "tool_schema_tokens": tool_tokens,
+        "tool_count": len(tool_specs or []),
+        "history_tokens": history_tokens,
+        "max_tokens_reply": inputs.max_tokens,
+    }
 
 
 def tool_specs_from_definitions(definitions: list[Any]) -> list[ToolSpec]:

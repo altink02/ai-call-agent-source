@@ -227,6 +227,8 @@ function OverviewTab({ agent, locale }: StudioProps) {
   const [facts, setFacts] = useState(agent.company_facts ?? "");
   const [model, setModel] = useState(agent.llm_model_key ?? "");
   const [language, setLanguage] = useState(agent.default_language);
+  const [temperature, setTemperature] = useState(String(agent.temperature));
+  const [maxTokens, setMaxTokens] = useState(String(agent.max_tokens));
 
   const hasModel = Boolean(agent.llm_model_key);
   const isPublished = agent.current_version_id !== null;
@@ -337,6 +339,44 @@ function OverviewTab({ agent, locale }: StudioProps) {
             >
               {t("playground.gotoModels")} →
             </Link>
+            {/* Phase 3 §5: generation parameters without editing source. */}
+            <div className="grid grid-cols-2 gap-2 border-t border-line-subtle pt-3">
+              <Field label={t("studio.temperature")}>
+                <input
+                  type="number"
+                  min={0}
+                  max={2}
+                  step={0.1}
+                  className={inputClass}
+                  value={temperature}
+                  onChange={(e) => setTemperature(e.target.value)}
+                />
+              </Field>
+              <Field label={t("studio.maxTokens")}>
+                <input
+                  type="number"
+                  min={16}
+                  max={4096}
+                  step={16}
+                  className={inputClass}
+                  value={maxTokens}
+                  onChange={(e) => setMaxTokens(e.target.value)}
+                />
+              </Field>
+            </div>
+            <button
+              type="button"
+              disabled={pending}
+              onClick={() =>
+                save({
+                  temperature: Number(temperature),
+                  max_tokens: Number(maxTokens),
+                })
+              }
+              className="rounded-md border border-line-strong bg-surface-overlay px-3 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary disabled:opacity-50"
+            >
+              {t("studio.save")}
+            </button>
           </CardBody>
         </Card>
 
@@ -680,10 +720,76 @@ function PromptTab({ draftPrompt, publishedPrompt, locale }: StudioProps) {
             <pre className="max-h-[32rem] overflow-auto rounded-lg border border-line-subtle bg-surface-overlay p-3 font-mono text-[11px] leading-relaxed whitespace-pre-wrap text-ink-secondary">
               {shown.system_prompt}
             </pre>
+            {shown.diagnostics ? (
+              <PromptDiagnosticsPanel diagnostics={shown.diagnostics} locale={locale} />
+            ) : null}
           </>
         )}
       </CardBody>
     </Card>
+  );
+}
+
+// --------------------------------------------------------------------------------------
+// Prompt diagnostics (Phase 3 §4) — advanced, collapsed by default
+// --------------------------------------------------------------------------------------
+
+function PromptDiagnosticsPanel({
+  diagnostics,
+  locale,
+}: {
+  diagnostics: NonNullable<import("@/lib/types").PromptPreview["diagnostics"]>;
+  locale: Locale;
+}) {
+  const t = translator(locale);
+  const [open, setOpen] = useState(false);
+
+  return (
+    <div className="rounded-lg border border-line-subtle bg-surface-overlay p-3">
+      <button
+        type="button"
+        className="flex w-full items-center justify-between text-left text-xs font-medium text-ink-secondary"
+        onClick={() => setOpen((v) => !v)}
+      >
+        <span>{t("studio.promptDiagnostics")}</span>
+        <span aria-hidden>{open ? "−" : "+"}</span>
+      </button>
+      {open ? (
+        <div className="mt-2 space-y-2 text-[11px] text-ink-secondary">
+          <div className="flex flex-wrap gap-3">
+            <span>
+              {t("studio.diagMode")}: {diagnostics.mode}
+            </span>
+            <span>
+              {t("studio.diagPromptTokens")}: ≈{diagnostics.estimated_prompt_tokens}
+            </span>
+            <span>
+              {t("studio.diagToolSchemas")}: {diagnostics.tool_count} ≈
+              {diagnostics.tool_schema_tokens}
+            </span>
+            <span>
+              {t("studio.diagHistory")}: ≈{diagnostics.history_tokens}
+            </span>
+            {diagnostics.context_budget_tokens != null ? (
+              <span>
+                {t("studio.diagBudget")}: {diagnostics.context_budget_tokens}
+              </span>
+            ) : null}
+          </div>
+          <table className="w-full font-mono">
+            <tbody>
+              {diagnostics.sections.map((section) => (
+                <tr key={section.label} className="border-t border-line-subtle">
+                  <td className="py-0.5 pr-4">{section.label}</td>
+                  <td className="py-0.5 text-right">≈{section.tokens}</td>
+                </tr>
+              ))}
+            </tbody>
+          </table>
+          <p className="text-ink-muted">{t("studio.diagHint")}</p>
+        </div>
+      ) : null}
+    </div>
   );
 }
 
