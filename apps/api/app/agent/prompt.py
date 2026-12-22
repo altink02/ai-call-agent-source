@@ -33,6 +33,22 @@ LANGUAGE_NAMES = {
     "sr": "Serbian",
 }
 
+#: Language-aware default disclosure used when the agent has no custom disclosure text.
+#: The German wording is unchanged; the others stop an English or Albanian call from being
+#: forced open with a German sentence.
+DEFAULT_DISCLOSURE_BY_LANGUAGE = {
+    "de": (
+        "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer "
+        "Person geführt."
+    ),
+    "en": (
+        "I am an automated voice assistant. This conversation is not conducted by a person."
+    ),
+    "sq": (
+        "Jam një asistent automatik zanor. Biseda nuk zhvillohet nga një person."
+    ),
+}
+
 GERMAN_RULES = """\
 Deutsch-Regeln (verbindlich):
 - Sprich natürliches Geschäftsdeutsch, keine wörtlichen Übersetzungen aus dem Englischen.
@@ -312,10 +328,11 @@ def build_system_prompt(inputs: PromptInputs) -> str:
         parts.append(_labelled(SECTION_LABELS["context"], "\n\n".join(context_lines)))
 
     if inputs.disclosure_required:
-        disclosure = inputs.disclosure_text.strip() or (
-            "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer "
-            "Person geführt."
+        active_lang = inputs.output_language or inputs.default_language
+        default_disclosure = DEFAULT_DISCLOSURE_BY_LANGUAGE.get(
+            active_lang, DEFAULT_DISCLOSURE_BY_LANGUAGE["de"]
         )
+        disclosure = inputs.disclosure_text.strip() or default_disclosure
         parts.append(
             "DISCLOSURE (mandatory, do not skip):\n"
             f'- At the start of the call, say exactly this, then continue: "{disclosure}"\n'

@@ -1,0 +1,52 @@
+"""The system prompt must speak the conversation's output language, not only the default one.
+
+Regression: a 1.7B local model answered English and Albanian callers in German because the
+default disclosure sentence was always German even when the conversation language was English
+or Albanian. Phase 2 added the explicit ``output_language`` directive; these tests pin the
+directive and the language-aware default disclosure.
+"""
+
+from __future__ import annotations
+
+from app.agent.prompt import PromptInputs, build_system_prompt
+
+
+def _inputs(**overrides) -> PromptInputs:
+    base = {
+        "agent_name": "Reception",
+        "default_language": "de",
+        "supported_languages": ["de", "sq", "en"],
+        "disclosure_required": True,
+    }
+    base.update(overrides)
+    return PromptInputs(**base)
+
+
+def test_output_language_is_stated_and_disclosure_is_localized() -> None:
+    prompt = build_system_prompt(_inputs(output_language="en"))
+    assert "OUTPUT LANGUAGE FOR THIS CONVERSATION: English (en)" in prompt
+    assert "I am an automated voice assistant." in prompt
+    assert "Ich bin ein automatischer Sprachassistent" not in prompt
+
+
+def test_albanian_conversation_gets_albanian_disclosure() -> None:
+    prompt = build_system_prompt(_inputs(output_language="sq"))
+    assert "OUTPUT LANGUAGE FOR THIS CONVERSATION: Albanian (Shqip) (sq)" in prompt
+    assert "Jam një asistent automatik zanor." in prompt
+
+
+def test_default_language_prompt_keeps_german_disclosure_without_output_language() -> None:
+    prompt = build_system_prompt(_inputs())
+    assert "OUTPUT LANGUAGE FOR THIS CONVERSATION" not in prompt
+    assert (
+        'say exactly this, then continue: "Ich bin ein automatischer Sprachassistent. '
+        'Das Gespräch wird nicht von einer Person geführt."'
+    ) in prompt
+
+
+def test_custom_disclosure_text_still_wins() -> None:
+    prompt = build_system_prompt(
+        _inputs(output_language="en", disclosure_text="Custom English notice.")
+    )
+    assert "Custom English notice." in prompt
+    assert "I am an automated voice assistant." not in prompt

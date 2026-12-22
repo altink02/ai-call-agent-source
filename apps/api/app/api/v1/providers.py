@@ -12,7 +12,7 @@ import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, status
-from provider_sdk import LicenseRisk, ProviderKind
+from provider_sdk import HealthState, LicenseRisk, ProviderKind
 from provider_sdk.builtin import PROVIDER_TYPES, canonical_type
 from sqlalchemy import func, select
 from sqlalchemy.ext.asyncio import AsyncSession
@@ -513,7 +513,7 @@ async def test_provider(
         if info.simulated:
             detail = f"{detail} [SIMULATED STAND-IN — not a real model]"
         return ProviderTestResult(
-            ok=health.state.value == "up",
+            ok=health.state == HealthState.HEALTHY,
             provider=row.display_name,
             latency_ms=round(latency_ms, 2),
             detail=detail,
