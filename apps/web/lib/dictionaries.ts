@@ -406,6 +406,8 @@ const en = {
   "voiceTest.unavailable": "Voice unavailable",
   "voiceTest.note":
     "Replies run through the real agent console; a scripted stand-in always labels itself. Audio is local espeak-ng (robotic by design) — quality voices need model downloads this machine cannot reach.",
+  "voiceTest.play": "Play reply",
+  "voiceTest.autoplayBlocked": "Your browser blocked autoplay — press Play reply to hear it.",
   "voiceTest.noAgents": "Create an agent first — the test console needs one.",
 
   "settings.title": "Settings",
@@ -1057,6 +1059,8 @@ const de: Dictionary = {
   "voiceTest.unavailable": "Sprache nicht verfügbar",
   "voiceTest.note":
     "Antworten laufen über die echte Agenten-Konsole; ein Skript-Ersatz kennzeichnet sich immer. Audio ist lokales espeak-ng (bewusst robotrig) — Qualitätsstimmen erfordern Modell-Downloads, die diese Maschine nicht erreicht.",
+  "voiceTest.play": "Antwort abspielen",
+  "voiceTest.autoplayBlocked": "Der Browser hat Autoplay blockiert — klicke auf „Antwort abspielen“.",
   "voiceTest.noAgents": "Zuerst einen Agenten anlegen — die Konsole braucht einen.",
 
   "settings.title": "Einstellungen",
@@ -1710,6 +1714,8 @@ const sq: Dictionary = {
   "voiceTest.unavailable": "Zëri i padisponueshëm",
   "voiceTest.note":
     "Përgjigjet kalojnë përmes konsolës reale të agjentit; një zëvendësues skripti gjithmonë vetëdeklarohet. Audio është espeak-ng lokale (robotike me qëllim) — zëra me cilësi kërkojnë shkarkime modelesh që kjo makinë nuk arrin.",
+  "voiceTest.play": "Luaj përgjigjen",
+  "voiceTest.autoplayBlocked": "Shfletuesi bllokoi luajtjen automatike — kliko „Luaj përgjigjen“.",
   "voiceTest.noAgents": "Krijo më parë një agjent — konsola ka nevojë për të.",
 
   "settings.title": "Cilësimet",

@@ -46,7 +46,12 @@ export default async function OverviewPage() {
         .sort((a, b) =>
           a.status === b.status ? 0 : a.status === "published" ? -1 : 1,
         )
-        .map((agent) => ({ id: agent.id, name: agent.name }))
+        .map((agent) => ({
+          id: agent.id,
+          name: agent.name,
+          defaultLanguage: agent.default_language,
+          languages: agent.supported_languages,
+        }))
     : [];
 
   return (

@@ -47,6 +47,8 @@ export async function voiceTalkAction(
   if (typeof agentId === "string" && agentId) body.agent_id = agentId;
   const sessionId = formData.get("session_id");
   if (typeof sessionId === "string" && sessionId) body.session_id = sessionId;
+  const language = formData.get("language");
+  if (typeof language === "string" && language) body.language = language;
 
   // Synthesis plus the console turn can exceed the default 8s read deadline.
   const result = await apiPost<VoiceTalkResponse>(
