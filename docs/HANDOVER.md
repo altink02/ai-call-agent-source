@@ -511,3 +511,25 @@ PR #1 remains open/unmerged pending the owner-agreed handover.
 0.36 s/phrase — see §10/F-9; no product wiring), Phase 4, WhatsApp, model downloads.
 **Still open:** P3.1-L1 PARTIAL / Q1 FAIL / V1 PASS-with-limits (final acceptance
 §10), schema `timezone` default decision (F21).
+
+---
+
+## 11. Correctness round 2 — end-to-end connections (2026-12-22 evening)
+
+- Base `e9fcec4`; bounded completion patch on `arena/f5ba8a97-ai-call-agent-source`.
+- Server-owned pending action + localized confirmation question in `conversation.py`;
+  approval executes only the pending action with bound arguments; rejection cancels; changed
+  arguments and repeated requests require new confirmation; unbound tools refused; registry
+  permissions still checked.
+- FactGuard: structured `render_confirmation()` from stored `Evidence(action, record_id,
+  reference, status)`; status phrases excluded from hours detection; callback/ticket domain
+  disambiguation; wrong/unrelated references and raw UUIDs blocked; sentence spacing fixed.
+- SQLite upgrade: `_reconcile_sqlite_indexes()` (idempotent, duplicate-reporting, no row
+  deletion) called from `init_models`; `verify_schema` reports duplicate conflicts.
+- Persistence: `_insert_idempotent()` handles concurrent duplicates (IntegrityError/locked →
+  rollback → re-read → same stored result for both callers).
+- Tests: `tests/test_phase31_end_to_end.py` (27 new) + updated intentional assertions in
+  `test_phase31_correctness.py`; gates: **413 passed / 1 skipped**, ruff/mypy clean.
+- Genuine 1.7B: ticket flow works with an explicit prompt (`T-5604882827` saved, spoken =
+  stored); indirect prompt does not select the tool; callback tool runs but wording is weak.
+- Report: `docs/PHASE_3_1_CORRECTNESS.md` §Round 2.

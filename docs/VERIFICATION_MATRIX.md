@@ -269,3 +269,22 @@ no model-quality, microphone or latency claims.
 | P31C-18 | Full regression baseline preserved | **PASS 2026-12-22** | **384 passed** (was 341); ruff clean; mypy 95 files; tsc 0; `next build` ok; vitest 10/10 |
 | P31C-19 | Persistent-Piper feasibility (startup overhead, boundaries, cancel, sample rate) | **PROBE ONLY — RUN PENDING** | `scripts/piper_persist_probe.py` opt-in, no downloads, **no gain claimed**; owner machine |
 | P31C-20 | Deterministic tests ≠ multilingual/mic/latency proof | **ACKNOWLEDGED** | P3.1-L1/Q1/V1 remain open (BLOCKERS) |
+
+---
+
+## Phase 3.1 correctness round 2 — end-to-end connections (2026-12-22 evening, base e9fcec4 + patch)
+
+Deterministic tests (scripted model) unless marked genuine. Full detail: `docs/PHASE_3_1_CORRECTNESS.md` §Round 2.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| C2-1 | Server-owned ticket confirmation workflow (request → localized question → explicit yes → one saved ticket → matching reference → owner-visible) | **PASS** | `tests/test_phase31_end_to_end.py::TestTicketConfirmationWorkflow` (8 tests); no row before approval; rejection/changed-args/repeated/old-yes/unbound-tool/authorization covered |
+| C2-2 | Valid ticket & callback spoken strings survive the output guard (de/en/sq; streaming chunk sizes; tool-only fallback) | **PASS** | `TestConfirmationsSurviveGuard` (11 tests): reference + stored status preserved, no neutral replacement, no invented callback time, raw UUID blocked |
+| C2-3 | Negative confirmations never succeed (failed write, wrong action, unrelated record, wrong reference) | **PASS** | `TestConfirmationsSurviveGuard::test_negative_cases_never_confirm` + `TestCompleteDemonstration::test_C_failed_write_never_confirms` |
+| C2-4 | Existing SQLite DB upgrade (column + indexes, rows/config preserved, repeated startup safe, conflict reporting without deletion) | **PASS** | `TestSqliteUpgrade` (2 tests); disposable copy of owner dev.db: column + `ix_callbacks_reference` + `uq_callbacks_tenant_reference` created, data identical, idempotent; real dev.db upgraded at startup (backup taken) |
+| C2-5 | Concurrent duplicate requests with separate sessions | **PASS** | `TestConcurrentDuplicateRequests` (2 tests): one row, same reference, one duplicate flag, sessions usable, different requests not merged |
+| C2-6 | Complete demonstration A–D (ticket, callback, failure, engine restart) | **PASS (deterministic)** | `TestCompleteDemonstration` (4 tests) |
+| C2-7 | Genuine Qwen3-1.7B ticket flow through the real app | **PASS with limitation** | explicit prompt → model called tool → confirmation question → „Ja.“ → `T-5604882827` saved, spoken and stored match; indirect prompt did NOT select the tool (model limitation) |
+| C2-8 | Genuine Qwen3-1.7B callback flow | **PARTIAL** | tool called, row `R-C61428B650` pending stored; model wording poor (raw UUID/odd sentence) — raw-UUID guard added; wording remains P3.1-Q1 limitation |
+| C2-9 | Gates | **PASS** | ruff clean, mypy clean, pytest **413 passed / 1 skipped** |
+| C2-10 | Human microphone / latency / benchmarks / web build | **NOT RUN (not in scope this round)** | unchanged from Phase 3.1 final acceptance |

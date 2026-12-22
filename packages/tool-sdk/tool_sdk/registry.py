@@ -202,6 +202,23 @@ class ToolRegistry:
         except KeyError as exc:
             raise ToolNotFound(name) from exc
 
+    def validate_arguments(self, name: str, arguments: dict[str, Any]) -> str | None:
+        """Validate arguments against the declared schema without executing anything.
+
+        Returns an error message when invalid, ``None`` when the arguments are acceptable.
+        Used by the conversation layer to validate a proposed action BEFORE asking the
+        caller to confirm it, so an invalid proposal never becomes a pending action.
+        """
+        try:
+            definition = self.get(name)
+        except ToolNotFound:
+            return f"unknown tool '{name}'"
+        try:
+            _validate_arguments(definition.parameters, arguments)
+        except ToolArgumentError as exc:
+            return str(exc)
+        return None
+
     def all(self) -> list[ToolDefinition]:
         return sorted(self._tools.values(), key=lambda t: t.name)
 

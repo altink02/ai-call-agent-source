@@ -412,9 +412,12 @@ class TestFactGuardActionEvidence:
         claim = "Ihr Anliegen ist gespeichert. Die Vorgangsnummer ist T-ABC123DEF."
         assert _guard().approve(claim, evidence=[]) == NEUTRAL_DE
         passed = _guard().approve(
-            claim, evidence=[Evidence("support_ticket_created", "id", "T-ABC123DEF")]
+            claim, evidence=[Evidence("support_ticket_created", "id", "T-ABC123DEF", "open")]
         )
-        assert passed == claim
+        # Round 2: a verified claim is rendered as the structured, action-specific
+        # confirmation built from the stored record (reference + stored status).
+        assert "T-ABC123DEF" in passed and "Status: offen" in passed
+        assert passed != NEUTRAL_DE
 
     def test_other_action_cannot_authorize_claim(self) -> None:
         claim = "Ihr Anliegen ist gespeichert. Die Vorgangsnummer ist T-ABC123DEF."
@@ -459,9 +462,15 @@ class TestFactGuardActionEvidence:
     )
     def test_claim_passes_with_matching_evidence(self, lang: str, claim: str) -> None:
         out = _guard(lang).approve(
-            claim, evidence=[Evidence("support_ticket_created", "id", "T-ABC123DEF")]
+            claim, evidence=[Evidence("support_ticket_created", "id", "T-ABC123DEF", "open")]
         )
-        assert out == claim
+        # Round 2: structured confirmation from the stored result — reference preserved,
+        # stored status added, never the neutral replacement.
+        from app.agent.fact_guard import neutral
+
+        assert "T-ABC123DEF" in out and out != neutral(lang)
+        expected_status = {"de": "offen", "en": "open", "sq": "hapur"}[lang]
+        assert expected_status in out.lower()
 
     def test_negated_claim_is_not_a_claim(self) -> None:
         claim = "Ich habe Ihren Rückrufwunsch nicht notiert."

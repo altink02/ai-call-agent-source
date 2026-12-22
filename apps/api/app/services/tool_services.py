@@ -24,12 +24,14 @@ record of the request outliving the request is the point.
 
 from __future__ import annotations
 
+import asyncio
 import hashlib
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
 
 from sqlalchemy import select
+from sqlalchemy.exc import IntegrityError, OperationalError
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.errors import AppError
@@ -190,6 +192,73 @@ class ToolServices:
         key = "|".join("" if part is None else str(part) for part in parts)
         return f"{prefix}-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:10].upper()}"
 
+    @staticmethod
+    def _ticket_payload(row: SupportTicket, *, duplicate: bool) -> dict[str, Any]:
+        status = row.status.value if hasattr(row.status, "value") else str(row.status)
+        return {
+            "action": "support_ticket_created",
+            "record_id": str(row.id),
+            "reference": row.reference,
+            "status": status,
+            "duplicate": duplicate,
+        }
+
+    @staticmethod
+    def _callback_payload(row: Callback, *, duplicate: bool) -> dict[str, Any]:
+        status = row.status.value if hasattr(row.status, "value") else str(row.status)
+        return {
+            "action": "callback_requested",
+            "record_id": str(row.id),
+            "reference": row.reference,
+            "status": status,
+            "duplicate": duplicate,
+        }
+
+    async def _reread_after_conflict(self, lookup: Callable[[], Awaitable[Any]]) -> Any:
+        """After a rollback, look the row up again — the competing writer may still be
+        committing, so poll briefly before giving up (the row then really is uncertain)."""
+        for attempt in range(12):
+            existing = await lookup()
+            if existing is not None:
+                return existing
+            await asyncio.sleep(0.05 * (attempt + 1) / 2)
+        return None
+
+    async def _insert_idempotent(
+        self,
+        row: Any,
+        lookup: Callable[[], Awaitable[Any]],
+    ) -> tuple[Any, bool]:
+        """Insert ``row``; on a concurrent duplicate, roll back and return the stored row.
+
+        The lookup before insertion is an optimisation, not the guarantee: two sessions
+        can both miss it. The unique index on (tenant_id, reference) decides the winner;
+        the loser rolls back and re-reads the committed row so both callers obtain the
+        SAME stored reference/status instead of one being told the save failed.
+        Returns (stored_row, duplicate).
+        """
+        self.db.add(row)
+        try:
+            await self.db.commit()
+        except IntegrityError:
+            await self.db.rollback()
+            existing = await self._reread_after_conflict(lookup)
+            if existing is None:
+                raise
+            return existing, True
+        except OperationalError as exc:
+            # SQLite busy/locked: the transaction did not commit. Roll back and see
+            # whether the competing transaction actually stored the row.
+            await self.db.rollback()
+            if "locked" not in str(exc).lower() and "busy" not in str(exc).lower():
+                raise
+            existing = await self._reread_after_conflict(lookup)
+            if existing is None:
+                raise
+            return existing, True
+        await self.db.refresh(row)
+        return row, False
+
     async def create_ticket(
         self,
         *,
@@ -202,31 +271,38 @@ class ToolServices:
     ) -> dict[str, Any]:
         """Persist a support ticket. Returns the STORED record — never a placeholder.
 
-        Returns a dict with ``action``, ``record_id``, ``reference``, ``status`` and
-        ``duplicate``. Raises only when the row neither exists nor can be written, so
-        the caller can report an *uncertain* outcome instead of inventing success.
+        Idempotent: the same session/action/arguments derive the same reference, a
+        retry (even a simultaneous one from another DB session) finds the stored row
+        and both callers get the same reference and stored status. Raises only when
+        the row neither exists nor can be written (uncertain outcome), so the caller
+        reports a failure rather than inventing success.
         """
         contact = self._coerce_uuid(contact_id)
         call = self._coerce_uuid(call_id) or self.call_id
         reference = self._deterministic_reference(
-            "T", self.tenant_id, call, contact, subject, description[:200]
+            "T",
+            self.tenant_id,
+            call,
+            contact,
+            subject,
+            description[:200],
+            priority or "normal",
+            category or "",
         )
-        existing = (
-            await self.db.execute(
-                select(SupportTicket).where(
-                    SupportTicket.tenant_id == self.tenant_id,
-                    SupportTicket.reference == reference,
+
+        async def lookup() -> SupportTicket | None:
+            return (
+                await self.db.execute(
+                    select(SupportTicket).where(
+                        SupportTicket.tenant_id == self.tenant_id,
+                        SupportTicket.reference == reference,
+                    )
                 )
-            )
-        ).scalar_one_or_none()
+            ).scalar_one_or_none()
+
+        existing = await lookup()
         if existing is not None:
-            return {
-                "action": "support_ticket_created",
-                "record_id": str(existing.id),
-                "reference": existing.reference,
-                "status": existing.status.value if hasattr(existing.status, "value") else str(existing.status),
-                "duplicate": True,
-            }
+            return self._ticket_payload(existing, duplicate=True)
         row = SupportTicket(
             tenant_id=self.tenant_id,
             contact_id=contact,
@@ -238,16 +314,8 @@ class ToolServices:
             category=category,
             status=TicketStatus.OPEN,
         )
-        self.db.add(row)
-        await self.db.commit()
-        await self.db.refresh(row)
-        return {
-            "action": "support_ticket_created",
-            "record_id": str(row.id),
-            "reference": row.reference,
-            "status": row.status.value if hasattr(row.status, "value") else str(row.status),
-            "duplicate": False,
-        }
+        stored, duplicate = await self._insert_idempotent(row, lookup)
+        return self._ticket_payload(stored, duplicate=duplicate)
 
     async def queue_callback(
         self,
@@ -260,31 +328,30 @@ class ToolServices:
     ) -> dict[str, Any]:
         """Persist a callback REQUEST (status pending). No call is placed here.
 
-        Same idempotency contract as :meth:`create_ticket`. The returned status is
-        always the stored one — a request that is saved is *pending*, never
-        *scheduled*, *completed* or guaranteed at any particular time.
+        Same idempotency contract as :meth:`create_ticket` (including concurrent
+        retries from separate sessions). The returned status is always the stored
+        one — a request that is saved is *pending*, never *scheduled*, *completed*
+        or guaranteed at any particular time.
         """
         contact = self._coerce_uuid(contact_id)
         call = self._coerce_uuid(call_id) or self.call_id
         reference = self._deterministic_reference(
-            "R", self.tenant_id, call, phone, reason[:120]
+            "R", self.tenant_id, call, phone, reason[:120], preferred_language or ""
         )
-        existing = (
-            await self.db.execute(
-                select(Callback).where(
-                    Callback.tenant_id == self.tenant_id,
-                    Callback.reference == reference,
+
+        async def lookup() -> Callback | None:
+            return (
+                await self.db.execute(
+                    select(Callback).where(
+                        Callback.tenant_id == self.tenant_id,
+                        Callback.reference == reference,
+                    )
                 )
-            )
-        ).scalar_one_or_none()
+            ).scalar_one_or_none()
+
+        existing = await lookup()
         if existing is not None:
-            return {
-                "action": "callback_requested",
-                "record_id": str(existing.id),
-                "reference": existing.reference,
-                "status": existing.status.value if hasattr(existing.status, "value") else str(existing.status),
-                "duplicate": True,
-            }
+            return self._callback_payload(existing, duplicate=True)
         row = Callback(
             tenant_id=self.tenant_id,
             contact_id=contact,
@@ -295,16 +362,8 @@ class ToolServices:
             reason=reason or None,
             preferred_language=preferred_language,
         )
-        self.db.add(row)
-        await self.db.commit()
-        await self.db.refresh(row)
-        return {
-            "action": "callback_requested",
-            "record_id": str(row.id),
-            "reference": row.reference,
-            "status": row.status.value if hasattr(row.status, "value") else str(row.status),
-            "duplicate": False,
-        }
+        stored, duplicate = await self._insert_idempotent(row, lookup)
+        return self._callback_payload(stored, duplicate=duplicate)
 
     def as_dict(self) -> dict[str, Any]:
         """Keyed by the names the tools already use, so no tool body had to change to use them."""

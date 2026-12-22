@@ -10,7 +10,7 @@ from collections.abc import AsyncIterator
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from sqlalchemy import Column, Table, event, text
+from sqlalchemy import Column, Table, UniqueConstraint, event, text
 from sqlalchemy.dialects import sqlite as sqlite_dialect
 from sqlalchemy.ext.asyncio import (
     AsyncEngine,
@@ -24,6 +24,9 @@ from app.core.config import settings
 from app.db.base import Base
 
 logger = logging.getLogger(__name__)
+
+#: Unique-index conflicts found by the last SQLite startup reconciliation (duplicate rows).
+_last_reconcile_conflicts: list[dict[str, object]] = []
 
 #: Repository root, derived from this file (apps/api/app/db/session.py -> parents[4]).
 #: Used to locate alembic.ini so the schema check works regardless of the working directory.
@@ -241,6 +244,98 @@ async def _reconcile_sqlite_columns(conn: object, *, dry_run: bool = False) -> l
     return added
 
 
+
+async def _reconcile_sqlite_indexes(
+    conn: object, *, dry_run: bool = False
+) -> tuple[list[str], list[dict[str, object]]]:
+    """Create indexes declared in the models that are missing from an existing SQLite DB.
+
+    ``create_all`` creates missing tables but never adds an index to an existing table.
+    The Phase-3.1 correctness round added ``callbacks.reference`` with a unique index
+    ``uq_callbacks_tenant_reference``; an existing dev database therefore got the column
+    (via :func:`_reconcile_sqlite_columns`) but not the uniqueness guarantee. This adds
+    every missing model index, idempotently.
+
+    For a UNIQUE index, pre-existing duplicate rows are **reported, never deleted**: the
+    index is skipped, a conflict entry is returned/logged (and :func:`verify_schema`
+    reports the database as degraded) so the owner can resolve the rows deliberately.
+    """
+    import app.models  # noqa: F401  (side effect: registers every mapper)
+
+    created: list[str] = []
+    conflicts: list[dict[str, object]] = []
+    for table in Base.metadata.sorted_tables:
+        exists = await conn.execute(  # type: ignore[attr-defined]
+            text("SELECT name FROM sqlite_master WHERE type='table' AND name = :name"),
+            {"name": table.name},
+        )
+        if exists.scalar_one_or_none() is None:
+            continue
+        idx_rows = (
+            await conn.execute(  # type: ignore[attr-defined]
+                text("SELECT name FROM sqlite_master WHERE type='index' AND tbl_name = :t"),
+                {"t": table.name},
+            )
+        ).fetchall()
+        existing_names = {row[0] for row in idx_rows}
+        # Inline UNIQUE constraints get sqlite_autoindex_* names; remember their column
+        # sets so an equivalent named UniqueConstraint is not duplicated.
+        unique_sets: set[tuple[str, ...]] = set()
+        for pragma_row in (
+            await conn.execute(text(f'PRAGMA index_list("{table.name}")'))  # type: ignore[attr-defined]
+        ).fetchall():
+            if int(pragma_row[2]) == 1:
+                cols_rows = (
+                    await conn.execute(text(f'PRAGMA index_info("{pragma_row[1]}")'))  # type: ignore[attr-defined]
+                ).fetchall()
+                unique_sets.add(tuple(str(c[2]) for c in cols_rows))
+
+        specs: list[tuple[str, list[str], bool]] = []
+        for idx in table.indexes:
+            specs.append((str(idx.name), [c.name for c in idx.columns], bool(idx.unique)))
+        for constraint in table.constraints:
+            if isinstance(constraint, UniqueConstraint):
+                cols = [c.name for c in constraint.columns]
+                name = str(constraint.name or f"uq_{table.name}_{'_'.join(cols)}")
+                specs.append((name, cols, True))
+
+        for name, cols, unique in specs:
+            if name in existing_names:
+                continue
+            if unique and tuple(cols) in unique_sets:
+                continue
+            if dry_run:
+                created.append(f"{table.name}.{name}")
+                continue
+            cols_sql = ", ".join(f'"{c}"' for c in cols)
+            if unique:
+                not_null = " AND ".join(f'"{c}" IS NOT NULL' for c in cols)
+                dup_sql = (
+                    f'SELECT {cols_sql}, COUNT(*) AS n FROM "{table.name}" '
+                    f"WHERE {not_null} GROUP BY {cols_sql} HAVING COUNT(*) > 1 LIMIT 5"
+                )
+                dups = (await conn.execute(text(dup_sql))).fetchall()  # type: ignore[attr-defined]
+                if dups:
+                    samples = [{"key": [str(v) for v in r[:-1]], "count": int(r[-1])} for r in dups]
+                    conflict: dict[str, object] = {
+                        "table": table.name,
+                        "index": name,
+                        "columns": cols,
+                        "duplicates": samples,
+                    }
+                    conflicts.append(conflict)
+                    logger.error(
+                        "sqlite unique index not created: pre-existing duplicate rows preserved",
+                        extra=conflict,
+                    )
+                    continue
+            unique_sql = "UNIQUE " if unique else ""
+            await conn.execute(  # type: ignore[attr-defined]
+                text(f'CREATE {unique_sql}INDEX IF NOT EXISTS "{name}" ON "{table.name}" ({cols_sql})')
+            )
+            created.append(f"{table.name}.{name}")
+    return created, conflicts
+
 async def init_models() -> None:
     """Ensure the schema exists, using the strategy appropriate to the backend.
 
@@ -303,6 +398,22 @@ async def init_models() -> None:
             # change. Reconcile it here, and say so at WARNING level so the drift is visible in
             # the log rather than discovered later as a mysterious empty table.
             reconciled = await _reconcile_sqlite_columns(conn)
+            indexes_created, index_conflicts = await _reconcile_sqlite_indexes(conn)
+            _last_reconcile_conflicts[:] = index_conflicts
+            if indexes_created:
+                logger.warning(
+                    "schema drift repaired: missing indexes were created",
+                    extra={"backend": "sqlite (dev-lite)", "indexes_created": indexes_created},
+                )
+            if index_conflicts:
+                logger.error(
+                    "schema reconciliation found duplicate rows; unique index(es) not created",
+                    extra={
+                        "backend": "sqlite (dev-lite)",
+                        "conflicts": index_conflicts,
+                        "note": "rows were preserved; resolve the duplicates manually, then restart",
+                    },
+                )
             if reconciled:
                 logger.warning(
                     "schema drift repaired: columns missing from the database were added",
@@ -331,6 +442,14 @@ async def verify_schema() -> tuple[bool, str]:
     should surface as a specific, actionable reason rather than a generic failure.
     """
     if settings.is_sqlite:
+        if _last_reconcile_conflicts:
+            names = ", ".join(
+                f"{c['table']}.{c['index']}" for c in _last_reconcile_conflicts
+            )
+            return False, (
+                "sqlite schema has duplicate rows; unique index(es) missing: "
+                f"{names} (rows preserved — resolve duplicates and restart)"
+            )
         return True, "sqlite schema created by create_all (dev-lite)"
 
     head = alembic_head_revision()

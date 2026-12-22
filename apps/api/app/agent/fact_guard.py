@@ -248,6 +248,9 @@ _CLAIM_PATTERNS: dict[str, list[re.Pattern[str]]] = {
         re.compile(r"(?:\bwe(?:'ll| will| would| are going to)|\bi(?:'ll| will))\s+[^.]{0,40}"
                    r"(?:call\s+you|ring\s+you|follow\s+up|get\s+back|reach\s+out)", re.I),
         re.compile(r"(?:we|you)\s+(?:will|shall|should|can)\s+[^.]{0,30}expect\s+[^.]{0,20}call", re.I),
+        re.compile(r"callback\w*[^.]{0,60}(?:saved|created|logged|recorded|noted|pending|requested|taken\s+down)", re.I),
+        re.compile(r"(?:saved|created|logged|recorded|noted|taken)[^.]{0,40}(?:callback|r[üu]ckruf|thirrje)", re.I),
+        re.compile(r"(?:your\s+)?callback\s+request\b[^.]{0,50}(?:saved|recorded|noted|taken|logged)", re.I),
         re.compile(r"(?:thirrja|k[eë]rkesa(?:\s+\w+){0,3}\s+p[eë]r\s+thirrje)\b[^.]{0,50}"
                    r"(?:ruajt\w*|regjistruar|u\s+sh[eë]nua|n[eë]\s+pritje)", re.I),
         re.compile(r"(?:do\s+tu\s+ju|do\s+ju)\s+[^.]{0,30}telefon[^.]{0,30}", re.I),
@@ -459,6 +462,7 @@ class Evidence:
     action: str
     record_id: str
     reference: str | None
+    status: str | None = None
 
 
 def evidence_from_executions(executions: list[Any]) -> list[Evidence]:
@@ -476,11 +480,100 @@ def evidence_from_executions(executions: list[Any]) -> list[Evidence]:
             if getattr(ex, "name", "") == "transfer_call":
                 out.append(Evidence("transfer", record_id or "call", None))
             continue
-        out.append(Evidence(str(action), record_id, data.get("reference")))
+        out.append(Evidence(str(action), record_id, data.get("reference"), data.get("status")))
     return out
 
 
 _REFERENCE = re.compile(r"\b([TR]-[0-9A-Z]{6,})\b", re.IGNORECASE)
+_RAW_UUID = re.compile(r"\b[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}\b", re.IGNORECASE)
+
+# Domain words decide WHICH action a sentence claims (a callback request that was
+# saved is not a ticket claim, even though it contains "request ... saved").
+_CALLBACK_DOMAIN = re.compile(
+    r"\b(?:r[üu]ckruf\w*|ruckruf\w*|callback\w*|thirrje\w*|call\s+back|call\s+you|"
+    r"ring\s+you|zur[üu]ckruf\w*|telefonisch\w*)\b",
+    re.IGNORECASE,
+)
+_TICKET_DOMAIN = re.compile(
+    r"\b(?:ticket\w*|anliegen|vorgang\w*|vorgangsnummer|fallnummer|tiketa|referenca)\b",
+    re.IGNORECASE,
+)
+# "Status: offen" / "status: open" / "statusi: hapur" is an action status value,
+# never an opening-hours statement.
+_STATUS_PHRASE = re.compile(r"\b(?:status|statusi)\s*[:：\-]?\s*[A-Za-zÀ-ÿ_]+", re.IGNORECASE)
+_ACTION_CONTEXT = re.compile(
+    r"\b(?:vorgangsnummer|referenz|reference|referenca|ticket|anliegen|r[üu]ckruf\w*|callback\w*|"
+    r"vorgemerkt|pending|gespeichert|saved|statusi?|k[eë]rkesa\w*|thirrje)\b",
+    re.IGNORECASE,
+)
+
+#: Localized status values shown to the caller — always the STORED status.
+_STATUS_LOCALIZED: dict[str, dict[str, str]] = {
+    "open": {"de": "offen", "en": "open", "sq": "hapur"},
+    "pending": {"de": "vorgemerkt", "en": "pending", "sq": "në pritje"},
+    "in_progress": {"de": "in Bearbeitung", "en": "in progress", "sq": "në proces"},
+    "waiting_on_customer": {"de": "wartet auf Rückmeldung", "en": "waiting on customer", "sq": "në pritje të klientit"},
+    "resolved": {"de": "gelöst", "en": "resolved", "sq": "e zgjidhur"},
+    "closed": {"de": "geschlossen", "en": "closed", "sq": "e mbyllur"},
+    "scheduled": {"de": "geplant", "en": "scheduled", "sq": "planifikuar"},
+    "cancelled": {"de": "abgesagt", "en": "cancelled", "sq": "anuluar"},
+    "completed": {"de": "abgeschlossen", "en": "completed", "sq": "përfunduar"},
+    "failed": {"de": "fehlgeschlagen", "en": "failed", "sq": "dështuar"},
+}
+
+
+def localized_status(status: str | None, language: str | None) -> str:
+    """Localized label for a STORED status value; unknown values are shown verbatim."""
+    lang = _lang_of(language)
+    raw = (status or "").strip()
+    if not raw:
+        return ""
+    return _STATUS_LOCALIZED.get(raw.lower(), {}).get(lang, raw)
+
+
+def render_confirmation(
+    action: str, reference: str, status: str | None, language: str | None
+) -> str:
+    """Structured, action-specific confirmation built from the VERIFIED saved result.
+
+    Only the stored reference and stored status are used — never model text, never
+    a callback time, never a claim that a call was placed.
+    """
+    if not action or not reference:
+        return ""
+    lang = _lang_of(language)
+    st = localized_status(status or ("open" if action == "support_ticket_created" else "pending"), lang)
+    if action == "support_ticket_created":
+        if lang == "en":
+            return f"Your request is saved. Reference {reference}, status: {st}."
+        if lang == "sq":
+            return f"Kërkesa juaj është ruajtur. Referenca {reference}, statusi: {st}."
+        return f"Ihr Anliegen ist gespeichert. Vorgangsnummer {reference}, Status: {st}."
+    if action == "callback_requested":
+        if lang == "en":
+            return (
+                f"Your callback request is saved — reference {reference}, status: {st}. "
+                "No callback time has been confirmed yet."
+            )
+        if lang == "sq":
+            return (
+                f"Kërkesa juaj për thirrje është ruajtur — referenca {reference}, statusi: {st}. "
+                "Ende nuk është konfirmuar asnjë orar."
+            )
+        return (
+            f"Ihre Rückrufanfrage ist gespeichert — Referenz {reference}, Status: {st}. "
+            "Es ist noch kein Rückrufzeitpunkt bestätigt."
+        )
+    return ""
+
+
+def confirmation_from_result(data: dict[str, Any] | None, language: str | None) -> str:
+    """Confirmation text from a tool's stored-result dict (action/reference/status)."""
+    if not isinstance(data, dict):
+        return ""
+    return render_confirmation(
+        str(data.get("action") or ""), str(data.get("reference") or ""), data.get("status"), language
+    )
 
 
 # --------------------------------------------------------------------------------------
@@ -535,6 +628,14 @@ class TurnGuard:
     def _emit(self, text: str) -> None:
         if not text:
             return
+        # Sentences are chunked without their trailing space; keep the spoken/transcript
+        # text readable when pieces are concatenated ("…? Bitte …", not "…?Bitte …").
+        if (
+            self.emitted
+            and not self.emitted[-1].endswith((" ", "\n"))
+            and text[0] not in " \n.,!?;:"
+        ):
+            text = " " + text
         self.emitted.append(text)
         if self.on_emit is not None:
             self.on_emit(text)
@@ -560,6 +661,19 @@ class TurnGuard:
         stripped = sentence.strip()
         if not stripped:
             return ""
+        # Internal record ids (raw UUIDs) are never spoken to the caller, even when a
+        # tool ran successfully this turn.
+        if _RAW_UUID.search(stripped):
+            self._record("internal_id_leak", "internal_id", stripped)
+            return neutral(self.language)
+        # A sentence already present verbatim in the emitted confirmation (e.g. the
+        # callback caveat repeated after the canonical text) is not emitted twice.
+        if (
+            self.emitted
+            and len(_norm(stripped)) > 24
+            and _norm(stripped) in _norm(" ".join(self.emitted))
+        ):
+            return ""
 
         # 1) action-claim evidence binding (same action AND record this turn)
         claim_action = self._claim_action(stripped)
@@ -577,6 +691,29 @@ class TurnGuard:
                 )
                 if match is None:
                     self._record("action_reference_mismatch", claim_action, stripped)
+                    return neutral(self.language)
+            if not self._negated(stripped):
+                # Structured confirmation from the VERIFIED saved result: guarantees the
+                # stored reference and status are spoken, drops invented extras (times,
+                # call promises) and never depends on the model copying the reference.
+                saved = next(
+                    (e for e in evidence if e.action == claim_action and e.reference), None
+                )
+                if saved is not None and saved.reference:
+                    rendered = render_confirmation(
+                        claim_action, saved.reference, saved.status, self.language
+                    )
+                    if rendered:
+                        return rendered
+        else:
+            # A reference mentioned outside a claim sentence (e.g. "Reference T-….")
+            # must belong to a record saved in this turn; an unrelated reference is
+            # never allowed to sound like a confirmation.
+            mentioned = _REFERENCE.search(stripped)
+            if mentioned:
+                ref = mentioned.group(1).upper()
+                if not any((e.reference or "").upper() == ref for e in evidence):
+                    self._record("action_reference_mismatch", "reference", stripped)
                     return neutral(self.language)
 
         # 2) price claims — must bind to exactly one service record
@@ -630,10 +767,24 @@ class TurnGuard:
     # -- detectors -----------------------------------------------------------------------
 
     def _claim_action(self, sentence: str) -> str | None:
-        for action, patterns in _CLAIM_PATTERNS.items():
-            for pattern in patterns:
+        # Domain words win over generic "request ... saved" patterns: a saved
+        # callback request is a callback, never a support ticket.
+        if _CALLBACK_DOMAIN.search(sentence) and any(
+            p.search(sentence) for p in _CLAIM_PATTERNS["callback_requested"]
+        ):
+            return "callback_requested"
+        for action in ("support_ticket_created", "appointment_booked", "transfer"):
+            for pattern in _CLAIM_PATTERNS[action]:
                 if pattern.search(sentence):
+                    if (
+                        action == "support_ticket_created"
+                        and _CALLBACK_DOMAIN.search(sentence)
+                        and not _TICKET_DOMAIN.search(sentence)
+                    ):
+                        continue
                     return action
+        if any(p.search(sentence) for p in _CLAIM_PATTERNS["callback_requested"]):
+            return "callback_requested"
         return None
 
     @staticmethod
@@ -673,9 +824,14 @@ class TurnGuard:
         """Validate time-range / open-closed statements; None = not a critical hours claim."""
         now = datetime.now(self.zone)
         today_key = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"][now.weekday()]
-        time_match = _TIME_RANGE.search(sentence)
-        open_claim = bool(_OPEN_WORDS.search(sentence))
-        closed_claim = bool(_CLOSED_WORDS.search(sentence))
+        # Action statuses ("Status: offen/open/hapur") and reference sentences are
+        # not business-hours statements.
+        if _REFERENCE.search(sentence) and _ACTION_CONTEXT.search(sentence):
+            return None
+        scrub = _STATUS_PHRASE.sub(" ", sentence)
+        time_match = _TIME_RANGE.search(scrub)
+        open_claim = bool(_OPEN_WORDS.search(scrub))
+        closed_claim = bool(_CLOSED_WORDS.search(scrub))
         if not time_match and not open_claim and not closed_claim:
             return None
 

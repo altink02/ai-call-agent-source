@@ -28,6 +28,7 @@ from tool_sdk import (
     load_catalogue,
 )
 
+from app.agent.fact_guard import confirmation_from_result
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -264,13 +265,16 @@ def _register_call_control(registry: ToolRegistry) -> None:
                 "status": status,
                 "duplicate": bool(saved.get("duplicate")),
             },
-            spoken=_say(context.language, {
+            spoken=confirmation_from_result(
+                {"action": "callback_requested", "reference": reference, "status": status},
+                context.language,
+            )
+            or _say(context.language, {
                 "de": f"Ihre Rückrufanfrage ist gespeichert — Referenz {reference}, Status: "
-                "vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt.",
-                "en": f"Your callback request is saved — reference {reference}, status: "
-                "pending. No callback time has been confirmed yet.",
+                f"{status}.",
+                "en": f"Your callback request is saved — reference {reference}, status: {status}.",
                 "sq": f"Kërkesa juaj për thirrje është ruajtur — referenca {reference}, "
-                "statusi: në pritje. Ende nuk është konfirmuar asnjë orar.",
+                f"statusi: {status}.",
             }),
         )
 
@@ -962,10 +966,14 @@ def _register_support(registry: ToolRegistry) -> None:
                 "status": status,
                 "duplicate": bool(created.get("duplicate")),
             },
-            spoken=_say(context.language, {
-                "de": f"Ihr Anliegen ist gespeichert. Vorgangsnummer {reference}, Status: offen.",
-                "en": f"Your request is saved. Reference {reference}, status: open.",
-                "sq": f"Kërkesa juaj është ruajtur. Referenca {reference}, statusi: hapur.",
+            spoken=confirmation_from_result(
+                {"action": "support_ticket_created", "reference": reference, "status": status},
+                context.language,
+            )
+            or _say(context.language, {
+                "de": f"Ihr Anliegen ist gespeichert. Vorgangsnummer {reference}, Status: {status}.",
+                "en": f"Your request is saved. Reference {reference}, status: {status}.",
+                "sq": f"Kërkesa juaj është ruajtur. Referenca {reference}, statusi: {status}.",
             }),
         )
 

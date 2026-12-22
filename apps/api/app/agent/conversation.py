@@ -20,8 +20,11 @@ What it implements from the spec:
 from __future__ import annotations
 
 import asyncio
+import hashlib
+import json
 import re
 import time
+import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
@@ -41,7 +44,7 @@ from provider_sdk import (
 )
 from tool_sdk import ToolContext, ToolRegistry, ToolResult
 
-from app.agent.fact_guard import FactIndex, TurnGuard, evidence_from_executions
+from app.agent.fact_guard import FactIndex, TurnGuard, evidence_from_executions, render_confirmation
 from app.agent.prompt import (
     PromptInputs,
     build_messages,
@@ -365,6 +368,103 @@ class AgentSessionConfig:
     history_limit: int = 24
 
 
+# --------------------------------------------------------------------------------------
+# Server-owned caller confirmation for side-effecting tools
+# --------------------------------------------------------------------------------------
+
+#: Words that can approve a pending action. The decision is only consulted while a
+#: server-owned pending action exists; anything else (questions, extra content) never
+#: counts as approval and discards the proposal.
+_APPROVE_WORDS = frozenset({
+    "ja", "jawohl", "j", "yes", "yeah", "yep", "y", "sure", "bestätigen", "bestätige",
+    "confirm", "confirmed", "po", "patjetër", "patjeter", "dakord", "vazhdo", "bëje",
+    "beje", "genau", "stimmt", "einverstanden", "go", "ahead", "do", "it", "mach",
+    "machen", "erledigen", "ok", "okay", "klar", "alles",
+})
+_REJECT_WORDS = frozenset({
+    "nein", "no", "nope", "n", "nicht", "jo", "nuk", "mos", "abbrechen", "cancel", "stop",
+    "stopp", "anulo", "nee", "kein", "keine", "ne",
+})
+_FILLER_WORDS = frozenset({
+    "bitte", "gerne", "danke", "please", "thanks", "thank", "you", "schön", "sehr", "mal",
+    "doch", "denn", "und", "sie", "das", "so", "noch", "einmal",
+})
+
+
+def _approval_decision(text: str) -> str | None:
+    """Classify a caller's answer to a confirmation question: approve / reject / None."""
+    raw = (text or "").strip().lower()
+    if not raw or "?" in raw:
+        return None
+    norm = re.sub(r"[^\wäöüßà-ÿëç' ]+", " ", raw)
+    tokens = [t for t in norm.split() if t]
+    if not tokens or len(tokens) > 8:
+        return None
+    if any(t in _REJECT_WORDS for t in tokens):
+        return "reject"
+    if not all(t in _APPROVE_WORDS or t in _FILLER_WORDS for t in tokens):
+        return None
+    return "approve" if any(t in _APPROVE_WORDS for t in tokens) else None
+
+
+def _confirmation_question(action: str, arguments: dict[str, Any], language: str) -> str:
+    """Localized confirmation question for a proposed action (server-owned wording)."""
+    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
+    subject = str(arguments.get("subject") or "").strip()[:120]
+    if action == "create_support_ticket":
+        if lang == "en":
+            return f"Shall I save your request “{subject}” as a support ticket? Please answer yes or no."
+        if lang == "sq":
+            return f"A duhet ta ruaj kërkesën tuaj „{subject}“ si tiketë? Ju lutemi përgjigjuni po ose jo."
+        return f"Soll ich Ihr Anliegen „{subject}“ als Vorgang speichern? Bitte antworten Sie mit Ja oder Nein."
+    if action == "save_opt_out":
+        if lang == "en":
+            return "Shall I add you to our do-not-call list? Please answer yes or no."
+        if lang == "sq":
+            return "A duhet t'ju shtoj në listën tonë të mos-thirrjes? Ju lutemi përgjigjuni po ose jo."
+        return "Soll ich Sie auf unsere Anrufsperrliste setzen? Bitte antworten Sie mit Ja oder Nein."
+    if action == "send_confirmation_message":
+        if lang == "en":
+            return "Shall I send this confirmation message? Please answer yes or no."
+        if lang == "sq":
+            return "A duhet ta dërgoj këtë mesazh konfirmimi? Ju lutemi përgjigjuni po ose jo."
+        return "Soll ich diese Bestätigungsnachricht senden? Bitte antworten Sie mit Ja oder Nein."
+    if lang == "en":
+        return f"Shall I carry out “{action}”? Please answer yes or no."
+    if lang == "sq":
+        return f"A duhet ta kryej „{action}“? Ju lutemi përgjigjuni po ose jo."
+    return f"Soll ich „{action}“ ausführen? Bitte antworten Sie mit Ja oder Nein."
+
+
+def _cancel_reply(language: str) -> str:
+    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
+    if lang == "en":
+        return "Okay, I haven't saved anything."
+    if lang == "sq":
+        return "Në rregull, nuk ruajta asgjë."
+    return "In Ordnung, ich habe nichts gespeichert."
+
+
+def _failure_reply(language: str) -> str:
+    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
+    if lang == "en":
+        return "I couldn't carry that out — nothing was saved."
+    if lang == "sq":
+        return "Nuk mund ta kryeja atë — asgjë nuk u ruajt."
+    return "Das konnte ich nicht ausführen — es wurde nichts gespeichert."
+
+
+@dataclass(slots=True)
+class _PendingAction:
+    """A validated, side-effecting action waiting for the caller's explicit approval."""
+
+    action: str
+    arguments: dict[str, Any]
+    fingerprint: str
+    question: str
+    created_turn: int
+
+
 class AgentSession:
     """One conversation. Holds history, state machine, turn detector and latency accounting."""
 
@@ -414,6 +514,9 @@ class AgentSession:
         # Phase 3: barge-in flag + streamed-text accumulator for interrupted turns.
         self._interrupt_requested = False
         self._delta_accum = ""
+        #: Server-owned pending action waiting for the caller's explicit yes/no. Bound
+        #: to this session/action/customer/argument set; never set from model output.
+        self._pending_action: _PendingAction | None = None
         self.disclosures_played: list[str] = []
         self._current_task: asyncio.Task[Any] | None = None
         self._started = time.monotonic()
@@ -669,6 +772,17 @@ class AgentSession:
 
         self.history.append(ChatMessage.user(user_text))
 
+        # 1b. Server-owned pending action: an explicit yes/no answer either executes
+        # exactly the proposed action with its bound arguments or cancels it. Any
+        # other caller turn discards the proposal, so an old "yes" can never be
+        # reused for a different request later.
+        if self._pending_action is not None:
+            handled = await self._handle_pending_reply(
+                user_text, result, on_delta=on_delta, started=started
+            )
+            if handled is not None:
+                return handled
+
         # 2. Retrieval, wrapped as untrusted data.
         retrieve_started = time.perf_counter()
         hits = await self.retriever.retrieve(
@@ -739,6 +853,80 @@ class AgentSession:
         self.machine.to(CallState.LISTENING, reason="reply ready", force=True)
         return result
 
+    async def _handle_pending_reply(
+        self,
+        user_text: str,
+        result: TurnResult,
+        *,
+        on_delta: Callable[[str], None] | None,
+        started: float,
+    ) -> TurnResult | None:
+        """Handle the caller's answer to the server-owned confirmation question."""
+        from app.agent.state import CallState
+
+        pending = self._pending_action
+        if pending is None:
+            return None
+        decision = _approval_decision(user_text)
+        if decision is None:
+            # Not an answer to the question: drop the proposal; normal flow resumes.
+            self._pending_action = None
+            return None
+        self._pending_action = None
+        self.machine.to(CallState.THINKING, reason="confirmation answer", force=True)
+        gen_started = time.perf_counter()
+
+        if decision == "reject":
+            reply = _cancel_reply(self.language)
+            if on_delta is not None:
+                on_delta(reply)
+            result.reply = reply
+            result.latency["generation_ms"] = _ms(gen_started)
+            result.latency["total_ms"] = _ms(started)
+            self.history.append(ChatMessage.assistant(reply))
+            self._trim_history()
+            self.latency_samples.append(result.latency)
+            self.machine.to(CallState.LISTENING, reason="confirmation rejected", force=True)
+            return result
+
+        # Approval: execute ONLY the pending action with its bound arguments. The
+        # registry still enforces permissions outside the model.
+        call = ToolCall(
+            id=f"confirm-{uuid.uuid4().hex[:8]}",
+            name=pending.action,
+            arguments=dict(pending.arguments),
+        )
+        execution = await self._execute_tool(call, approved=True)
+        result.tool_executions = [execution]
+        data = execution.result if isinstance(execution.result, dict) else {}
+        confirmation = ""
+        if execution.ok and data.get("reference"):
+            confirmation = render_confirmation(
+                str(data.get("action") or ""),
+                str(data.get("reference") or ""),
+                data.get("status"),
+                self.language,
+            )
+        if confirmation:
+            reply = confirmation
+        elif not execution.ok and execution.spoken:
+            reply = execution.spoken
+        else:
+            reply = _failure_reply(self.language)
+        if on_delta is not None:
+            on_delta(reply)
+        result.reply = reply
+        result.provider = "tool"
+        result.latency["generation_ms"] = _ms(gen_started)
+        result.latency["total_ms"] = _ms(started)
+        self.history.append(ChatMessage.assistant("", tool_calls=[call]))
+        self.history.append(ChatMessage.tool(call.id, _tool_result_for_model(execution), name=call.name))
+        self.history.append(ChatMessage.assistant(reply))
+        self._trim_history()
+        self.latency_samples.append(result.latency)
+        self.machine.to(CallState.LISTENING, reason="confirmation executed", force=True)
+        return result
+
     async def _generate_with_tools(
         self,
         hits: list[RetrievalHit],
@@ -781,6 +969,7 @@ class AgentSession:
         simulated = False
         iterations = 0
         tool_total_ms = 0.0
+        pending_question: str | None = None
 
         while iterations <= self.config.max_tool_iterations:
             iterations += 1
@@ -899,7 +1088,12 @@ class AgentSession:
                 )
                 result.latency[f"tool_{call.name}_ms"] = execution.duration_ms
                 tool_total_ms += float(execution.duration_ms or 0.0)
+                if isinstance(execution.result, dict) and execution.result.get("pending_confirmation"):
+                    pending_question = execution.spoken or str(execution.result.get("question") or "")
 
+            if pending_question:
+                # Stop the loop: the server-owned confirmation question is the reply.
+                break
             if iterations > self.config.max_tool_iterations:
                 logger.warning("tool loop limit reached", extra={"agent": self.config.agent_id})
                 break
@@ -912,13 +1106,19 @@ class AgentSession:
         # called tools gets its curated spoken line through the same gate (and, in
         # streaming mode, actually reaches the voice queue).
         evidence = evidence_from_executions(executions)
-        approved = guard.flush(evidence)
-        if approved:
-            final_text = approved
-        elif executions:
-            final_text = guard.emit_fallback(
-                executions[-1].spoken or _tool_only_reply(self.language), evidence
-            )
+        if pending_question:
+            # Deterministic confirmation question in the conversation language. Model
+            # text that claimed success before confirmation was held by the guard and
+            # is discarded (no evidence exists yet).
+            final_text = guard.emit_fallback(pending_question, evidence)
+        else:
+            approved = guard.flush(evidence)
+            if approved:
+                final_text = approved
+            elif executions:
+                final_text = guard.emit_fallback(
+                    executions[-1].spoken or _tool_only_reply(self.language), evidence
+                )
 
         # Redacted, bounded guard diagnostics on the call timeline — never the
         # customer's words, never secrets (sha256 prefix + length only).
@@ -933,7 +1133,23 @@ class AgentSession:
 
         return final_text, executions, provider_name, model_name, simulated
 
-    async def _execute_tool(self, call: ToolCall) -> ToolExecution:
+    def _action_fingerprint(self, action: str, arguments: dict[str, Any]) -> str:
+        """Bind a pending approval to this session, action, customer and argument set."""
+        payload = json.dumps(
+            {
+                "tenant": self.config.tenant_id,
+                "call": self.config.call_id,
+                "contact": self.config.contact_id,
+                "action": action,
+                "arguments": arguments,
+            },
+            sort_keys=True,
+            ensure_ascii=False,
+            default=str,
+        )
+        return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    async def _execute_tool(self, call: ToolCall, *, approved: bool = False) -> ToolExecution:
         from app.agent.state import CallState
 
         if self.tools is None:
@@ -946,6 +1162,65 @@ class AgentSession:
                 duration_ms=0.0,
             )
 
+        # Authorization boundary outside the model: only tools bound to this agent
+        # may run, even if the model emits a call for another tool name.
+        if call.name not in set(self.config.enabled_tools or ()):
+            return ToolExecution(
+                name=call.name,
+                arguments=call.arguments,
+                ok=False,
+                result={},
+                error=f"tool '{call.name}' is not enabled for this agent",
+                duration_ms=0.0,
+            )
+        try:
+            definition = self.tools.get(call.name)
+        except Exception:
+            return ToolExecution(
+                name=call.name,
+                arguments=call.arguments,
+                ok=False,
+                result={},
+                error=f"unknown tool '{call.name}'",
+                duration_ms=0.0,
+            )
+
+        confirmed = False
+        if definition.requires_confirmation:
+            if approved:
+                confirmed = True
+            else:
+                # Validate BEFORE asking: an invalid proposal never becomes pending.
+                validation_error = self.tools.validate_arguments(call.name, call.arguments)
+                if validation_error is not None:
+                    return ToolExecution(
+                        name=call.name,
+                        arguments=call.arguments,
+                        ok=False,
+                        result={},
+                        error=validation_error,
+                        duration_ms=0.0,
+                    )
+                fingerprint = self._action_fingerprint(call.name, call.arguments)
+                question = _confirmation_question(call.name, call.arguments, self.language)
+                self._pending_action = _PendingAction(
+                    action=call.name,
+                    arguments=dict(call.arguments),
+                    fingerprint=fingerprint,
+                    question=question,
+                    created_turn=self.turn_index,
+                )
+                self.machine.to(CallState.THINKING, reason="awaiting caller confirmation", force=True)
+                return ToolExecution(
+                    name=call.name,
+                    arguments=call.arguments,
+                    ok=False,
+                    result={"pending_confirmation": True, "action": call.name, "question": question},
+                    error="confirmation_required",
+                    duration_ms=0.0,
+                    spoken=question,
+                )
+
         self.machine.to(CallState.TOOL_RUNNING, reason=f"tool {call.name}", force=True)
         context = ToolContext(
             tenant_id=self.config.tenant_id,
@@ -954,6 +1229,7 @@ class AgentSession:
             contact_id=self.config.contact_id,
             language=self.language,
             permissions=self.config.permissions,
+            confirmed=confirmed,
             services={**self.tool_services, **self._derived_services},
         )
         try:

@@ -154,3 +154,22 @@ authorization.
   `arena/f5ba8a97-ai-call-agent-source` (rebased onto `91738f1`); PR #1 not merged.
 - Unchanged open items from earlier rounds still apply (disk 9.6–10.2 GiB, LucidLink
   cache, Docker cleanup approvals, 1.7B instruction-following).
+
+## Update 2026-12-22 (correctness round 2 — end-to-end connections)
+
+- **FIXED (deterministic, 27 new tests):** ticket confirmation is now server-owned (localized
+  question, approval bound to session/customer/action/arguments, rejection cancels, changed
+  arguments re-ask, repeated requests re-ask, old "yes" not reused, unbound tools refused,
+  permissions still enforced on approval); ticket status "offen" is no longer read as opening
+  hours; callbacks are not misclassified as tickets; structured confirmations preserve the
+  stored reference/status and drop invented callback times; raw internal UUIDs are blocked.
+- **FIXED (SQLite upgrade):** startup reconciliation creates missing model indexes
+  (`ix_callbacks_reference`, `uq_callbacks_tenant_reference`) idempotently, reports pre-existing
+  duplicate references without deleting rows, and `verify_schema` reports the degraded state.
+  Owner `dev.db` upgraded at startup after a SQLite backup (`data/backups/…`, not committed).
+- **FIXED (concurrency):** concurrent duplicate ticket/callback writes from separate sessions
+  now roll back, re-read and both return the same stored reference/status; sessions stay usable.
+- **Genuine 1.7B limitation:** the model selects `create_support_ticket` only for an explicit
+  request ("Erstelle bitte ein Support-Ticket …"), not for an indirect one; callback wording
+  can be poor. This is the existing P3.1-Q1 model-quality blocker, not a wiring defect.
+- **NOT RUN this round:** human microphone re-test, latency, benchmarks, web build.

@@ -93,3 +93,134 @@ behaviour, or latency — those remain owner-machine blockers P3.1-L1/Q1/V1.
 - No appointment booking: the tool stays visibly unavailable and its claims stay blocked.
 - No automatic outbound calling: a saved callback is a queued request, nothing dials.
 - WorkBuddy's P3.1-L1 / Q1 / V1 blockers remain open.
+
+---
+
+## Round 2 — end-to-end connections (bounded completion patch, 2026-12-22 evening)
+
+Base: `e9fcec4de801706f2473e7e5d53ba96885711024`. Each finding was first reproduced with a
+failing regression test (`tests/test_phase31_end_to_end.py`), then fixed; the suite below is
+deterministic (scripted model/provider). Genuine-inference results are reported separately
+(§2.7) and are NOT mixed into the deterministic evidence.
+
+### 2.1 Findings
+
+| # | Finding | Reproduced | Disposition |
+|---|---|---|---|
+| R1 | Conversation executor never passed `confirmed` to `ToolContext` and had no pending-action state — a ticket call through the conversation always returned "confirmation required", so no ticket could ever be saved from a real conversation | YES (`test_request_asks_confirmation_and_approval_saves_exactly_one_ticket` failed: reply was neutral, no pending question) | **FIXED** — server-owned pending action in `AgentSession` (`_pending_action`): proposed action + validated arguments stored server-side, localized confirmation question (de/en/sq), approval bound to session/tenant/call/contact/action/arguments, approval executes ONLY the pending action with `confirmed=True`, rejection cancels, any unrelated caller turn discards the proposal, changed arguments create a new proposal/question, repeated request asks again, unbound tool names are refused outside the model, registry permission checks still run on approval |
+| R2 | Ticket status wording ("Status: offen") interpreted as a business opening-hours claim → spoken ticket confirmation replaced by the neutral sentence (reference lost) | YES (ticket `spoken` through `TurnGuard` returned neutral for de/en/sq) | **FIXED** — `_STATUS_PHRASE` is masked before hours detection and reference+action-context sentences are exempt from hours classification; `test_ticket_status_is_not_an_opening_hours_claim`, `test_ticket_spoken_text_through_guard_stream_and_fallback` |
+| R3 | Generic ticket/request patterns took precedence over callbacks ("Your callback request is saved…" classified as ticket claim → neutral) | YES (`test_callback_spoken_text_is_not_a_ticket_claim_and_keeps_reference` failed) | **FIXED** — domain words decide the action (`_CALLBACK_DOMAIN` before ticket; callback patterns cover saved/pending word order); `test_callback_claim_not_misclassified_as_ticket`, existing paraphrase tests still blocked |
+| R4 | Confirmation references dropped from the streamed reply / model text without reference trusted | YES (model text "Your request is saved." with evidence returned without reference) | **FIXED** — structured action-specific rendering from verified `Evidence(action, record_id, reference, status)`: `render_confirmation()` produces canonical de/en/sq confirmation with the STORED reference and STORED status; invented extras (callback time) are dropped; reference-only sentences with a wrong/unrelated reference are blocked; raw internal UUIDs are blocked; sentences are space-joined correctly |
+| R5 | Existing SQLite DB got the new column only via `_reconcile_sqlite_columns`; the new unique/normal indexes were never created; duplicate pre-existing references undetected | YES (`_reconcile_sqlite_indexes` missing; disposable copy of the owner DB lacked `callbacks.reference` and both indexes) | **FIXED** — `_reconcile_sqlite_indexes()` creates missing model indexes idempotently, skips unique indexes when duplicate rows exist (rows preserved, conflict reported via log + returned list + `verify_schema` degraded reason); `init_models` calls it after column reconciliation |
+| R6 | Concurrent retries on separate DB sessions could raise IntegrityError and report failure even though a row was saved | YES (`test_simultaneous_callback_retries_create_one_pending_row` failed) | **FIXED** — `ToolServices._insert_idempotent()`: insert → on IntegrityError/locked rollback → poll-re-read committed row → both callers get the SAME stored reference/status; sessions remain usable; different requests keep different references (priority/category/language included in the reference hash) |
+| R7 | Tool handler spoken text hardcoded status ("offen"/"pending") instead of the stored status | YES (inspection; covered by R2/R4 tests) | **FIXED** — ticket/callback handlers use `confirmation_from_result()` with the stored status |
+
+Not reproduced / unchanged: no other gaps found in the reviewed paths. No model downloads, no
+runtime changes, no storage/Docker/LucidLink/pagefile changes, no persistent-Piper work.
+
+### 2.2 Confirmation workflow rules implemented
+
+- Pending action is created only after schema validation of the arguments; invalid arguments
+  never become a pending question.
+- Fingerprint = sha256(tenant, call, contact, action, canonical arguments) — approval is
+  bound to this session/customer/action/argument set.
+- The confirmation question is server-owned and localized (de/en/sq); model text that
+  claimed success before confirmation is held by the guard and discarded.
+- On approval the server executes the pending action directly (model is not asked again),
+  then speaks the structured confirmation built from the stored result.
+- Any caller turn that is not an unambiguous yes/no discards the proposal; "yes" with a
+  question mark or extra content is not an approval. Questions > 8 words are never approvals.
+- Permission checks and the enabled-tool binding list are enforced in the registry/session,
+  never by the model; `confirmed=True` is only ever set by the approval path.
+
+### 2.3 Tests added (`tests/test_phase31_end_to_end.py`, 27 tests)
+
+- `TestTicketConfirmationWorkflow` (8): request→question→approval→one row→same reference→
+  owner-visible list; localized questions (en/sq); rejection cancels + later "yes" ignored;
+  changed arguments new confirmation; unrelated turn clears proposal; repeated request asks
+  again and does not duplicate; authorization outside model (permission denied on approval);
+  unbound tool refused.
+- `TestConfirmationsSurviveGuard` (11): ticket and callback spoken strings through
+  `approve`, streaming with chunk sizes 1/5/9/13/whole, and `emit_fallback` for de/en/sq
+  (reference preserved, no neutral, no invented callback time); ticket status not hours;
+  callback not ticket; missing-reference claim gets structured confirmation; negative cases
+  (failed write, wrong action, unrelated record, wrong reference, raw UUID).
+- `TestSqliteUpgrade` (2): pre-correctness DB → column + both indexes created, rows/config
+  preserved, repeated reconcile idempotent, writes work afterwards; pre-existing duplicate
+  references reported, rows NOT deleted, unique index skipped.
+- `TestConcurrentDuplicateRequests` (2): simultaneous ticket and callback retries from
+  separate sessions → one row, same reference, one duplicate flag, sessions usable,
+  different request not merged.
+- `TestCompleteDemonstration` (4): A ticket, B callback, C failed write, D engine restart.
+- Existing `test_phase31_correctness.py`: 4 assertions updated for the intentional
+  structured-rendering change (claims with matching evidence now return the canonical
+  confirmation with stored status instead of the model's exact sentence); 41 tests still pass.
+
+### 2.4 Gates (this round)
+
+| Gate | Result |
+|---|---|
+| `ruff check .` | clean |
+| `mypy apps/api/app packages/provider-sdk packages/tool-sdk` | Success |
+| `pytest -m "not voice and not sip and not gpu and not load"` | **413 passed, 1 skipped** |
+| `tests/test_phase31_correctness.py` + `tests/test_phase31_end_to_end.py` | 68 passed |
+| `alembic check` | unchanged (no model changes; `p31a0bfref01` head) |
+| Web build | not rebuilt (no web changes) |
+
+### 2.5 Database results — fresh vs upgraded
+
+- **Fresh DB (tests):** `create_all` creates the schema with `callbacks.reference` and both
+  indexes; all tests green.
+- **Disposable copy of the owner's pre-correctness `dev.db`:** column `callbacks.reference`
+  added; indexes `ix_callbacks_reference` + `uq_callbacks_tenant_reference` created; row
+  counts and the agent's `business_facts` identical before/after; second reconcile run
+  created nothing; conflicts none.
+- **Owner's real `dev.db` (live startup on this code):** backup first
+  (`<workspace>/data/backups/dev.db.pre-correctness2-*.bak`, SQLite backup API, WAL-safe);
+  API startup logged "schema drift repaired: missing indexes were created"; `callbacks.reference`
+  and both indexes verified present; existing data unchanged (8 agents, 3 tenants).
+
+### 2.6 SQLite/WAL backup and recovery (short)
+
+1. Stop the API (the only writer).
+2. Copy `data/dev.db`, `data/dev.db-wal` and `data/dev.db-shm` together, or use the SQLite
+   backup API (`sqlite3 dev.db ".backup backup.db"` / Python `sqlite3.Connection.backup`) —
+   a plain copy of `dev.db` alone while WAL is non-empty loses recent commits.
+3. Store the backup outside the repository; never upload the owner's database.
+4. Recovery: stop the API, replace all three files with the backup set, restart; startup
+   reconciliation re-adds missing columns/indexes idempotently.
+5. Duplicate references: startup reports them and keeps the rows; resolve manually, then
+   restart to create the unique index.
+
+### 2.7 Genuine inference vs deterministic tests
+
+- **Deterministic (executed):** all 27 tests above with a scripted model.
+- **Genuine Qwen3-1.7B via the real app (executed, recorded separately):**
+  * Prompt „Bitte legen Sie einen Vorgang an: Termin verschieben.“ → model did NOT call
+    `create_support_ticket`; it asked for appointment details. **Limitation:** the 1.7B model
+    does not reliably select the ticket tool from an indirect request.
+  * Prompt „Erstelle bitte ein Support-Ticket. Betreff: Termin verschieben.“ → model called
+    `create_support_ticket`; server held it and asked „Soll ich Ihr Anliegen „Termin
+    verschieben“ als Vorgang speichern? Bitte antworten Sie mit Ja oder Nein.“; caller „Ja.“
+    → „Ihr Anliegen ist gespeichert. Vorgangsnummer T-5604882827, Status: offen.“ and the row
+    `T-5604882827 / Termin verschieben / open` existed. (Test row and temporary tool binding
+    removed afterwards.)
+  * Callback prompt „Bitte rufen Sie mich unter 0170 1234567 zurück.“ → model called
+    `request_callback` and the row `R-C61428B650 / pending` was stored, but the model's own
+    wording was poor (mentioned a raw record UUID and an odd sentence); the new raw-UUID
+    guard blocks such IDs, but the general wording weakness of the 1.7B remains a model
+    limitation (BLOCKERS P3.1-Q1). Test row removed.
+- **NOT RUN this round:** human microphone re-test, latency, model benchmarks, web build.
+
+### 2.8 WorkBuddy procedure to test this exact version
+
+1. `git pull` (branch `arena/f5ba8a97-ai-call-agent-source`); `python scripts/dev.py verify`
+   → expect **413 passed, 1 skipped**.
+2. Back up the database (see §2.6), then start `python start_llm.py` and
+   `python run_local.py --no-browser`; `GET /api/v1/system/version` shows the tested revision.
+3. Check `data/dev.db`: `callbacks` has `reference`, indexes `ix_callbacks_reference` and
+   `uq_callbacks_tenant_reference` exist.
+4. In the console: send „Erstelle bitte ein Support-Ticket. Betreff: Test“ → expect a German
+   confirmation question; answer „Ja.“ → expect a reference `T-…` and Status: offen; answer
+   „Nein.“ to a new proposal → nothing saved.
+5. Restart the API and confirm the saved ticket still appears in the owner's ticket list.
