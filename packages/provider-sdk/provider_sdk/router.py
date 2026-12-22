@@ -17,7 +17,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, TypeVar
 
 from .errors import (
@@ -239,7 +239,7 @@ class ProviderRouter:
 
         raise ProviderUnavailable(
             f"every {kind.value} provider failed for tenant={tenant_id or '-'}",
-            detail=[a.__dict__ for a in attempts],
+            detail=[asdict(a) for a in attempts],
         ) from last_error
 
     async def health_all(self) -> dict[str, HealthState]:
