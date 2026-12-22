@@ -85,3 +85,16 @@ mentioned there.
   evidence; final source handover with manifests, scripts, capability matrix,
   blockers and next-task instructions; final diff/status/secret review and
   remote SHA verification.
+
+## Addendum 2026-12-22 — local-model milestone (owner machine)
+
+- **Phase 2 real-inference prerequisite is met on the dev-lite path:** CPU-only llama.cpp
+  b13584 + Qwen3-1.7B-Q4_K_M loaded from LucidLink, registered as `llamacpp` provider,
+  answering through the agent console (`simulated=false`). Details: `docs/HANDOVER.md` §6,
+  evidence: `docs/VERIFICATION_MATRIX.md` §"Local-model milestone".
+- Fixed on that path (with regression tests): provider health verdict, per-provider timeout
+  floor over `LLMRequest.timeout_s`, active-language prompt directive + localized default
+  disclosure. Added `docs/model-manifests/qwen3-1.7b-q4_k_m.json`, `scripts/stack.py`
+  (status/diagnostics/start/stop), `host.docker.internal` for host-run model servers.
+- Still open: Docker Compose boot with the `local` profile; speech (STT/TTS) weights after the
+  disk reserve is restored; larger-model benchmark for Albanian quality.

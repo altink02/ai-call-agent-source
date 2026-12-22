@@ -21,3 +21,19 @@ Standing prohibitions (from the contract — not blockers, hard rules): no paid
 services, no volume deletion, no secret exposure, no customer calls, no
 destructive DB resets, no force-push, no merging to master without
 authorization.
+
+## Update 2026-12-22 — owner-machine local model
+
+- **P1-D3 / P2-M1 are superseded for the dev-lite path:** a real CPU-only model now runs and
+  answers through the app (llama.cpp b13584 + Qwen3-1.7B-Q4_K_M on LucidLink; see
+  `docs/HANDOVER.md` §6). Still **NOT RUN** inside Docker Compose (P1-D1 stays open: the owner
+  must create `infra/docker/.env` + `app.env` and free disk for image builds).
+- **Disk reserve:** C: free ~6.1 GB vs the 10 GB target. Candidates needing owner approval:
+  `docker_data.vhdx` 19.4 GB (hosts an unrelated running Supabase stack), `hiberfil.sys`
+  6.7 GB, `pagefile.sys` ~9.7 GB, LucidLink cache 1.6 GB. Speech models stay deferred.
+- **LucidLink trial:** weights live only on the mount `C:\Volumes\localai\test`. If the trial
+  expires, `start_llm.py` refuses to start; re-download the same GGUF and verify the SHA256 in
+  the manifest, or renew.
+- **Model quality:** 1.7B Q4 answers DE/EN correctly, SQ in Albanian with imperfect wording,
+  and can lapse to German on later mixed-language turns. Next: benchmark a 3-4B quantised model
+  when disk/RAM allow, without changing the provider abstraction.
