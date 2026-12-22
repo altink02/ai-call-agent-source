@@ -146,7 +146,18 @@ def test_templates_cover_three_languages(client, admin_session):
     response = client.get("/api/v1/agents/templates", headers=admin_session)
     assert response.status_code == 200
     templates = response.json()
-    assert len(templates) >= 20, "spec §18 requires 25 use-case templates"
+
+    # Phase 2 (owner decision): the catalogue was trimmed to five outbound
+    # playbooks. Voice gender is not a template axis.
+    keys = {t["key"] for t in templates}
+    assert keys == {
+        "custom_blank",
+        "lead_qualification",
+        "technical_support_intake",
+        "appointment_booking",
+        "post_purchase_followup",
+    }, f"unexpected template set: {keys}"
+    assert len(templates) == 5
 
     for template in templates:
         assert template["greeting_de"], f"{template['key']} has no German greeting"
@@ -194,11 +205,18 @@ def test_agent_lifecycle(client, admin_session):
 
 
 def test_text_conversation_through_the_real_agent_loop(client, admin_session, agent_id):
-    """The test console drives the real prompt, router, tool registry and state machine."""
+    """The test console drives the real prompt, router, tool registry and state machine.
+
+    Phase 2: the scripted stand-in is opt-in only (``allow_simulated``) and the
+    response names the configuration source that produced it.
+    """
     response = client.post(
         f"/api/v1/agents/{agent_id}/test",
         headers=admin_session,
-        json={"message": "Guten Tag, ich möchte einen Termin vereinbaren."},
+        json={
+            "message": "Guten Tag, ich möchte einen Termin vereinbaren.",
+            "allow_simulated": True,  # labelled developer simulation
+        },
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -206,8 +224,35 @@ def test_text_conversation_through_the_real_agent_loop(client, admin_session, ag
     assert body["reply"], "the agent produced no reply"
     assert body["language"] in ("de", "sq", "en")
     assert body["simulated"] is True, "the scripted stand-in must declare itself"
+    assert body["config_source"] == "draft"
     assert "latency" in body
     assert isinstance(body["tool_calls"], list)
+
+
+def test_owner_console_never_falls_back_to_the_scripted_stand_in(
+    client, admin_session, agent_id
+):
+    """Phase 2: no silent scripted fallback on the owner's real console.
+
+    Without an explicit allow_simulated opt-in and without a connected model,
+    the console must refuse honestly (empty reply + model_not_connected) rather
+    than answer with the canned stand-in — or a fake apology.
+    """
+    response = client.post(
+        f"/api/v1/agents/{agent_id}/test",
+        headers=admin_session,
+        json={"message": "Ist da jemand?"},
+    )
+    assert response.status_code == 200, response.text
+    body = response.json()
+    assert body["reply"] == "", "an empty reply is honest; a scripted one is not"
+    # Either no model is configured, or the configured runtime is unreachable —
+    # both are honest refusals. What must never happen is the canned stand-in.
+    assert body["blocked_reason"] in {"model_not_connected"} or str(
+        body["blocked_reason"]
+    ).startswith("llm_unavailable")
+    # The stand-in did not run: nothing was produced, nothing was faked.
+    assert body["reply"] != "Hallo! Sie sprechen mit einem Testsystem."
 
 
 def test_knowledge_ingest_and_retrieve(client, admin_session):

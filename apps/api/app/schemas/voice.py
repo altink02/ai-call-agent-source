@@ -22,6 +22,8 @@ class VoiceTalkRequest(BaseModel):
     language: str | None = None
     #: Continue an existing console session; omit to start a new one.
     session_id: str | None = None
+    #: Lab opt-in to the scripted stand-in — the owner UI never sets this.
+    allow_simulated: bool = False
 
 
 class VoiceEngineInfo(BaseModel):

@@ -264,8 +264,10 @@ async def build_router_for_tenant(
         )
         routes.setdefault(kind, []).append(provider.name)
 
-        # The scripted stand-in must always stay last so a real provider always wins.
-        if kind is ProviderKind.LLM:
+        # The scripted stand-in must always stay last so a real provider always wins —
+        # and it must not exist at all when the caller asked for a real-only router
+        # (the owner playground; Phase 2: no silent scripted fallback).
+        if kind is ProviderKind.LLM and include_scripted:
             router.register_route(
                 ProviderRoute("scripted", kind, priority=10_000, is_fallback=True)
             )

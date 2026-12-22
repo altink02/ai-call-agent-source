@@ -210,6 +210,8 @@ async def voice_talk(
             message=payload.message,
             language=base_language,
             session_id=payload.session_id,
+            # Lab opt-in only — the owner console never sets this (Phase 2).
+            allow_simulated=payload.allow_simulated,
         ),
         principal=principal,
         db=db,

@@ -275,6 +275,10 @@ export interface AgentDetail extends AgentPublic {
   webhook_ids: string[];
   custom_vocabulary: string[];
   pronunciation_lexicon: Record<string, string>;
+  /** Phase 2 structured configuration (draft). */
+  playbook: Record<string, unknown>;
+  instructions: Record<string, unknown>;
+  agent_rules: Record<string, unknown>;
 }
 
 export interface TemplateInfo {
@@ -477,8 +481,62 @@ export interface ProviderConfigPublic {
   last_health_detail: string | null;
   last_health_at: string | null;
   last_latency_ms: number | null;
+  /** Phase 2: the last *genuine* generation — health alone is not proof. */
+  last_inference_at: string | null;
+  last_inference: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+}
+
+/** Phase 2 — an owner-approved example or a playground correction (draft until approved). */
+export interface ExamplePublic {
+  id: string;
+  agent_id: string;
+  customer_says: string;
+  assistant_should_say: string;
+  action_hint: string;
+  why: string;
+  language: string;
+  scenario: string;
+  status: "draft" | "approved" | "disabled";
+  origin: "manual" | "correction";
+  source_message: string;
+  source_reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Phase 2 — the assembled system prompt with its provenance. */
+export interface PromptPreview {
+  system_prompt: string;
+  prompt_hash: string;
+  estimated_tokens: string;
+  source: "draft" | "published";
+  config_version: number | null;
+  approved_examples: number;
+}
+
+/** Phase 2 — one turn of the playground/console. */
+export interface TestTurn {
+  session_id: string;
+  reply: string;
+  language: string;
+  tool_calls: Array<{
+    name: string;
+    arguments: Record<string, unknown>;
+    ok: boolean;
+    error: string | null;
+    duration_ms: number;
+  }>;
+  retrieved: number;
+  latency: Record<string, number>;
+  provider: string;
+  model: string | null;
+  simulated: boolean;
+  blocked_reason: string | null;
+  tokens: number;
+  config_source: "draft" | "published";
+  config_version: number | null;
 }
 
 export interface ModelWithFit {

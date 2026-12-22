@@ -45,3 +45,38 @@ code evidence, then the fix verified).
 | Backend suite at `5cf6197` (round 2) | PASS | verify = 0, 162 tests |
 | WhatsApp outbound control plane (round 3) | PASS (fixture) / NOT RUN (live) | `tests/integration/test_wa_outbound.py` 27 tests; live blocked → `docs/BLOCKERS.md` B-02 + `docs/WHATSAPP_OUTBOUND.md` |
 | Web build, six-group nav, EN/DE/SQ dicts | PASS | vitest + build + dict parity (1044 keys ×3) |
+
+---
+
+## Phase 2 — real AI intelligence, model management & Agent Studio
+
+**Tested commit:** see `git log -1` (Phase 2 push, 2026-12-22).
+**Environment:** same Arena sandbox as Phase 1 — **no Ollama, no llama.cpp,
+no model weights, no Docker**. "Real inference" rows are therefore **NOT RUN**
+here by definition; everything below distinguishes *implemented + mock-verified*
+from *end-to-end verified on a real model*.
+
+| # | Check | Status | Evidence / exact command |
+|---|---|---|---|
+| 1 | Licence gate + ruff + mypy + test suite | **PASS** | `.venv/bin/python scripts/dev.py verify` → `VERIFY PASSED … 226 passed` |
+| 2 | Phase-2 intelligence tests (new) | **PASS** | `pytest tests/test_phase2_ai_intelligence.py` → **35/35**: local-endpoint policy (8 allowed + 5 refused + DNS fail-closed + extra-hosts), prompt composition (13 labelled sections, explicit output language, language-filtered/budgeted examples, safety last, no secrets), discovery via mock transport (ok / unsupported / refused-public-URL), genuine inference test + persistence + failure record, external-AI gate on the inference endpoint (flag off ⇒ zero packets), model id reaches the wire, draft-vs-published config source, no-silent-scripted on the console, examples CRUD + approval→prompt + agent scoping + correction origin, prompt-preview sources, streaming (ordered chunks + final usage), consumer-break teardown, timeout→ProviderError |
+| 3 | Full suite regression | **PASS** | 226 passed / 0 failed (all Phase-1 tests still green, incl. voice `/voice/talk`, smoke conversation, external-AI gate, migrations) |
+| 4 | Migration ↔ models drift | **PASS** | `alembic check` → "No new upgrade operations detected" (new migration `p2a7e1x9q0z1`: `agent_examples`, `agents.playbook/instructions/agent_rules`, `provider_configs.last_inference*`) |
+| 5 | Frontend typecheck + unit tests | **PASS** | `cd apps/web && npx tsc --noEmit` clean (dict parity enforced by `TranslationKey` type across en/de/sq, +130 keys each); `npx vitest run` → 10/10 |
+| 6 | Production web build | **PASS** | `npx next build` exit 0; new routes `/settings/models`, `/api/console/test` in the route table; `.next/standalone` intact |
+| 7 | bash syntax of scripts | **PASS** | `bash -n scripts/docker/*.sh` |
+| 8 | Live UI probes (dev servers, API + Next dev) | **PASS** | `/settings/models`, `/agents`, `/settings`, `/providers`, `/agents/{id}` all HTTP 200 with session cookie; Studio tabs render; **DE** locale shows "Verbindung testen / Modelle entdecken / Modell testen"; **SQ** studio shows "Përmbledhje / Udhëzime / Rregulla / Versionet" |
+| 9 | No silent scripted fallback (live) | **PASS** | `POST /api/console/test` (no `allow_simulated`) → `reply:""`, `blocked_reason:"model_not_connected"`, `simulated:false` — the UI shows "Your AI model is not connected." + link to AI Models |
+| 10 | Discovery / inference honesty with runtime **down** (live) | **PASS** | discovery → `failed` + "cannot reach …/models (ConnectError)" + `manual_entry_required:true`; inference-test → `ok:false`, `recorded:true`, provider's own error text; health test → `ok:false`. Saved endpoint/model untouched |
+| 11 | Local endpoint policy (SSRF class) | **PASS** | unit rows in #2 + create/patch/call-time enforcement in `providers.py`; public URL on a local row → 409 / refused discovery |
+| 12 | Paid fallback never engages | **PASS** | `test_external_ai_is_never_called_when_the_flag_is_off` (flag on → create row → flag off → inference endpoint refuses without contacting) + existing `test_external_ai_gate.py` (still green) |
+| 13 | Streaming + cancellation + timeout | **PASS (mock transport) / NOT RUN (real runtime)** | rows in #2; real-runtime streaming/Stop against Ollama/llama.cpp → helper: §6 of `docs/PHASE_2_LOCAL_VERIFICATION.md` |
+| 14 | Templates trimmed to 5 outbound playbooks | **PASS** | `test_templates_cover_three_languages` asserts exactly `{custom_blank, lead_qualification, technical_support_intake, appointment_booking, post_purchase_followup}` + 3-language greetings; removed templates still resolve for old rows (fallback) |
+| 15 | Prompt construction / instruction persistence / language selection | **PASS (mock) / NOT RUN (real model)** | prompt unit rows in #2; persistence via agent PATCH + preview source rows; **varied DE/AL/EN questions against a real model → helper §6, NOT RUN here** |
+| 16 | Real inference (Ollama **or** llama.cpp, owner machine) | **NOT RUN** | no runtime/weights in sandbox. Exact steps: `docs/PHASE_2_LOCAL_VERIFICATION.md` §1–§4 (DeepSeek helper flow). On success update this row + close P2-M1 |
+| 17 | Docker stack + PostgreSQL + original HTTP 500 / #441 | **NOT RUN** | carried from Phase 1 (P1-D1…D5) — unchanged, never marked passed |
+| 18 | Downloads owner-confirmed, no auto-download, no duplicate copies | **PASS (design + code)** | no download endpoint exists in the API; Model Manager prints terminal commands only ("never automatic" copy); model id is owner-entered or discovery-selected — no silent copy paths |
+
+Status key as above. Rows 16–17 are the ones that gate the phrase
+**"Phase 2 locally verified"** — until they are PASS, the honest claim is
+**"Phase 2 implemented"**.

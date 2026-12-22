@@ -48,6 +48,13 @@ mentioned there.
   actions, examples, language/model/voice, draft/save/test/publish/rollback,
   version snapshots per conversation); disable scripted LLMs and eSpeak in the
   ordinary owner test path.
+  **Status 2026-12-22: IMPLEMENTED on `arena/f5ba8a97-ai-call-agent-source`
+  (both runtimes through one OpenAI-compatible provider path, Model Manager at
+  `/settings/models`, 8-tab Agent Studio, abortable playground, examples &
+  corrections, 5 playbooks, migration `p2a7e1x9q0z1`) and mock-verified
+  (verify PASSED 226 + 35 Phase-2 tests). REAL INFERENCE NOT RUN in the
+  sandbox — owner verification steps: `docs/PHASE_2_LOCAL_VERIFICATION.md`;
+  do not describe Phase 2 as locally verified until those pass.**
 - **Phase 3 — microphone conversation:** one shared Pipecat runtime; mic
   permission/device/meter/transcript; local faster-whisper STT (CPU/int8);
   local VAD, barge-in, interruption safety; Piper/sherpa-onnx neural voices

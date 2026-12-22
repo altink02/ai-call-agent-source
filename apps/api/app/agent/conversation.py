@@ -33,6 +33,7 @@ from provider_sdk import (
     LLMRequest,
     ProviderError,
     ProviderKind,
+    ProviderNotConfigured,
     ProviderRouter,
     ToolCall,
     ToolSpec,
@@ -277,6 +278,16 @@ class AgentSessionConfig:
     custom_vocabulary: list[str] = field(default_factory=list)
     pronunciation_lexicon: dict[str, str] = field(default_factory=dict)
     timezone: str = "Europe/Berlin"
+    #: Exact runtime model id to request (agent.llm_model_key / playground override).
+    #: None = let the provider use its configured default_model.
+    llm_model: str | None = None
+    #: Phase-2 structured config — rendered into the effective prompt by prompt.py.
+    playbook: dict = field(default_factory=dict)
+    instructions: dict = field(default_factory=dict)
+    agent_rules: dict = field(default_factory=dict)
+    #: Approved examples (already tenant/agent scoped by the caller). Each item:
+    #: {"language", "customer_says", "assistant_should_say", "action_hint", "why"}.
+    approved_examples: list[dict] = field(default_factory=list)
     #: Tool names bound to this agent. Empty means "knowledge and call control only".
     enabled_tools: list[str] = field(default_factory=list)
     permissions: frozenset[str] = frozenset()
@@ -348,7 +359,41 @@ class AgentSession:
             tool_summary=self._tool_summary(),
             current_time=time.strftime("%A, %d %B %Y %H:%M"),
             timezone=self.config.timezone,
+            playbook=dict(self.config.playbook),
+            instructions=dict(self.config.instructions),
+            agent_rules=dict(self.config.agent_rules),
+            output_language=self.language,
+            approved_examples=self._approved_example_texts(),
         )
+
+    def _approved_example_texts(self) -> list[str]:
+        """Budget the approved examples for *this* conversation's language.
+
+        Contract: use relevant examples within the available context budget rather
+        than inserting an unlimited number into every request. Language must match
+        the live conversation ("all" is the explicit universal marker) — a German
+        example never leaks into an English turn.
+        """
+        matches: list[str] = []
+        for ex in self.config.approved_examples:
+            ex_lang = str(ex.get("language") or "").lower()
+            if ex_lang not in {"all", self.language}:
+                continue
+            customer = str(ex.get("customer_says") or "").strip()[:400]
+            assistant = str(ex.get("assistant_should_say") or "").strip()[:400]
+            if not customer or not assistant:
+                continue
+            line = f"Customer: {customer}\nAssistant: {assistant}"
+            action = str(ex.get("action_hint") or "").strip()
+            if action:
+                line += f"\nAction: {action[:200]}"
+            why = str(ex.get("why") or "").strip()
+            if why:
+                line += f"\nWhy: {why[:300]}"
+            matches.append(line)
+            if len(matches) >= 6:
+                break
+        return matches
 
     def _tool_summary(self) -> list[str]:
         if not self.tools or not self.config.enabled_tools:
@@ -478,14 +523,28 @@ class AgentSession:
             reply, tool_executions, provider, model, simulated = await self._generate_with_tools(
                 hits, result
             )
+        except ProviderNotConfigured:
+            # Phase 2 honesty: no model is connected. Do NOT answer with a canned
+            # apology (that would be a fake reply), do NOT fall back to the scripted
+            # stand-in, and roll the turn back so a retry starts clean.
+            logger.info("no LLM provider configured for this tenant")
+            self.machine.to(CallState.LISTENING, reason="no model", force=True)
+            self.history.pop()  # remove the user message we just appended
+            result.reply = ""
+            result.blocked_reason = "model_not_connected"
+            result.latency["generation_ms"] = _ms(generation_started)
+            result.latency["total_ms"] = _ms(started)
+            return result
         except ProviderError as exc:
             logger.warning("all LLM providers failed: %s", exc)
             self.machine.to(CallState.LISTENING, reason="llm failure", force=True)
-            result.reply = _apology(self.language)
+            # Same honesty as above: an empty reply with the real reason beats a
+            # scripted sentence that pretends the agent tried.
+            self.history.pop()
+            result.reply = ""
             result.blocked_reason = f"llm_unavailable: {exc}"
             result.latency["generation_ms"] = _ms(generation_started)
             result.latency["total_ms"] = _ms(started)
-            self.history.append(ChatMessage.assistant(result.reply))
             return result
 
         result.reply = reply
@@ -525,6 +584,7 @@ class AgentSession:
                 ),
                 tools=tool_specs,
                 tool_choice="auto" if tool_specs else "none",
+                model=self.config.llm_model,
                 temperature=self.config.temperature,
                 max_tokens=self.config.max_tokens,
                 call_id=self.config.call_id,
@@ -536,7 +596,7 @@ class AgentSession:
 
             async def _stream(
                 provider: LLMProvider, _request: LLMRequest = request
-            ) -> tuple[str, list[ToolCall], bool]:
+            ) -> tuple[str, list[ToolCall], bool, str | None, int]:
                 # `request` is rebound on every turn of the enclosing loop, so it is bound as a
                 # default argument here rather than closed over. Closing over it happens to work
                 # only while this coroutine is awaited immediately; the moment the router retries
@@ -544,11 +604,17 @@ class AgentSession:
                 collected: list[str] = []
                 calls: list[ToolCall] = []
                 is_simulated = False
+                usage_tokens = 0
                 async for chunk in provider.stream(_request):
                     if chunk.text:
                         collected.append(chunk.text)
                     if chunk.tool_call_delta:
                         calls.append(chunk.tool_call_delta)
+                    if chunk.usage is not None:
+                        usage_tokens = int(
+                            (chunk.usage.prompt_tokens or 0)
+                            + (chunk.usage.completion_tokens or 0)
+                        )
                     if chunk.finish_reason is FinishReason.CANCELLED:
                         break
                 info = provider.info()
@@ -559,7 +625,11 @@ class AgentSession:
                     "energy-vad",
                     "hashing-embedding",
                 }
-                return "".join(collected), calls, is_simulated
+                # The exact model that answered: the request's override, else the
+                # provider's configured default. Phase 2: the playground must show
+                # the real model, not an empty field.
+                used_model = _request.model or getattr(info, "default_model", None)
+                return "".join(collected), calls, is_simulated, used_model, usage_tokens
 
             outcome = await self.router.execute(
                 ProviderKind.LLM,
@@ -570,6 +640,9 @@ class AgentSession:
             text_parts.append(outcome.value[0])
             pending_calls = outcome.value[1]
             simulated = outcome.value[2]
+            model_name = outcome.value[3] or model_name
+            if outcome.value[4]:
+                result.tokens = outcome.value[4]
             provider_name = outcome.provider
 
             text = "".join(text_parts).strip()

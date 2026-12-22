@@ -93,6 +93,10 @@ class ProviderConfig(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base)
     last_health_detail: Mapped[str | None] = mapped_column(Text, nullable=True)
     last_health_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
     last_latency_ms: Mapped[float | None] = mapped_column(Float, nullable=True)
+    #: When the last *genuine inference* test ran (POST /providers/{id}/inference-test).
+    #: Distinct from last_health_at: an HTTP 200 is not a model generating text.
+    last_inference_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
+    last_inference: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict, server_default="{}")
 
     __table_args__ = (
         UniqueConstraint("tenant_id", "display_name", name="uq_provider_config_tenant_name"),

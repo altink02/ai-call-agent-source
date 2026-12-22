@@ -1,5 +1,9 @@
 # Test Report
 
+> **Stale snapshot.** Recorded 2026-09-18 (pre-Phase-1). For current results
+> see [`VERIFICATION_MATRIX.md`](VERIFICATION_MATRIX.md) — Phase 2 implemented,
+> 226 tests green in the Arena sandbox, real inference NOT RUN.
+
 **Date:** 2026-09-18 · **Platform:** Windows 11 · Python 3.13 · pytest 9.1.1
 
 What was actually run, and what it actually proved. Not a plan — a record.

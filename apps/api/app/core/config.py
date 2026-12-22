@@ -27,6 +27,10 @@ class Settings(BaseSettings):
 
     # -- runtime mode ---------------------------------------------------------------
     environment: Literal["development", "staging", "production", "test"] = "development"
+    #: Comma-separated hostnames the owner trusts as *local* AI endpoints even when DNS
+    #: cannot resolve them yet (e.g. ``ollama-cpu`` before the compose network exists).
+    #: Used by ``app.core.local_endpoints.validate_local_endpoint`` — never a wildcard.
+    local_provider_extra_hosts: str = ""
     development_mode: bool = True
     commercial_mode: bool = False
 

@@ -1,6 +1,6 @@
 # BLOCKERS.md — what is not working, and what unblocks it
 
-**Updated:** 2026-12-21 (Phase 1). Short, owner-readable. Detailed logs live in
+**Updated:** 2026-12-22 (Phase 2 implementation). Short, owner-readable. Detailed logs live in
 `docs/VERIFICATION_MATRIX.md` and `docs/BLOCKER_LOG.md` (historical WhatsApp /
 capacity blockers keep their `B-xx` ids there; this file is the current
 cross-phase view).
@@ -12,7 +12,7 @@ cross-phase view).
 | **P1-D3** | No model backend downloaded | Phase 2 needs an actual model; nothing in Phase 1 pulls weights | Helper: `docker compose --profile local up -d ollama-cpu` then an owner-confirmed pull (`ollama pull qwen3:4b` — Phase 2 flow) | Confirm download (~2.5 GB) |
 | **P1-D4** | PostgreSQL-specific behaviour unverified | Reservation concurrency and pgvector path were only exercised on SQLite here | Run the suite against the compose PostgreSQL | none (helper) |
 | **P1-D5** | PowerShell scripts unverified | No PowerShell in Arena | Helper runs `scripts\docker\start.ps1` on Windows | none (helper) |
-| **P2-M1** | No real inference (Phase 2) | Green tests ≠ working model; scripted providers are **not** language models | Phase 2: Ollama connection + model manager | approve model download |
+| **P2-M1** | Phase 2 implemented but **real inference NOT RUN** | The code path, Model Manager, Studio, playground and honesty rules are implemented and mock-verified (226+35 tests), but no runtime/weights exist in the sandbox — green tests ≠ a working model, and scripted providers are **not** language models | Helper runs `docs/PHASE_2_LOCAL_VERIFICATION.md` §1–§7 (connect one runtime → discover → **Test model** → agent → DE/AL/EN playground) and updates `VERIFICATION_MATRIX.md` row 16 | approve the owner-confirmed `ollama pull` (never automatic) |
 | **P3-V1** | Voice/microphone path (Phase 3) | Not started; needs Phase 2 model first | Phase 3 | none yet |
 | **P4-W1** | WhatsApp live calls blocked | No WABA/token/payment/2000-limit/public webhook URL/country config (see `docs/WHATSAPP_OUTBOUND.md` §4 checklist) | Meta account prerequisites + owner budget approval | **explicit approval required — nothing is bought or enabled automatically** |
 | **P4-W2** | Twilio | Not implemented as a verified connector; must stay off and labelled | Phase 5 | none yet |

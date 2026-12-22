@@ -64,6 +64,14 @@ class AgentBase(BaseModel):
     custom_vocabulary: list[str] = Field(default_factory=list, max_length=500)
     pronunciation_lexicon: dict[str, str] = Field(default_factory=dict)
 
+    #: Structured playbook sections (Phase 2) — keys are free-form English snake ids
+    #: mapped to labels by the prompt builder; values are owner-written text.
+    playbook: dict = Field(default_factory=dict)
+    #: Plain-language instructions (personality, tone, objective, approaches…).
+    instructions: dict = Field(default_factory=dict)
+    #: {"required_behaviors": [str], "forbidden_actions": [str]} — owner business rules.
+    agent_rules: dict = Field(default_factory=dict)
+
     @field_validator("supported_languages", "language_priority")
     @classmethod
     def _non_empty_langs(cls, v: list[str]) -> list[str]:
@@ -128,6 +136,9 @@ class AgentUpdate(BaseModel):
     webhook_ids: list[uuid.UUID] | None = None
     custom_vocabulary: list[str] | None = None
     pronunciation_lexicon: dict[str, str] | None = None
+    playbook: dict | None = None
+    instructions: dict | None = None
+    agent_rules: dict | None = None
 
 
 class AgentPublic(ORMModel):
@@ -188,6 +199,9 @@ class AgentDetail(AgentPublic):
     webhook_ids: list[uuid.UUID]
     custom_vocabulary: list[str]
     pronunciation_lexicon: dict[str, str]
+    playbook: dict
+    instructions: dict
+    agent_rules: dict
 
 
 class AgentVersionPublic(ORMModel):
@@ -211,6 +225,57 @@ class RollbackRequest(BaseModel):
     version_id: uuid.UUID
 
 
+class ExamplePublic(ORMModel):
+    """One owner-approved example or draft correction."""
+
+    id: uuid.UUID
+    agent_id: uuid.UUID
+    customer_says: str
+    assistant_should_say: str
+    action_hint: str
+    why: str
+    language: str
+    scenario: str
+    status: str  # draft | approved | disabled
+    origin: str  # manual | correction
+    source_message: str
+    source_reply: str
+    created_at: datetime
+    updated_at: datetime
+
+
+class ExampleCreate(BaseModel):
+    customer_says: str = Field(default="", max_length=4000)
+    assistant_should_say: str = Field(default="", max_length=4000)
+    action_hint: str = Field(default="", max_length=400)
+    why: str = Field(default="", max_length=2000)
+    language: str = Field(default="de", max_length=10)
+    scenario: str = Field(default="general", max_length=80)
+    status: str = Field(default="draft", pattern="^(draft|approved|disabled)$")
+    origin: str = Field(default="manual", pattern="^(manual|correction)$")
+    source_message: str = Field(default="", max_length=8000)
+    source_reply: str = Field(default="", max_length=8000)
+
+    @field_validator("language")
+    @classmethod
+    def _lang(cls, v: str) -> str:
+        return v.strip().lower()
+
+
+class ExampleUpdate(BaseModel):
+    """Partial edit plus status transitions (draft → approved → disabled)."""
+
+    model_config = {"extra": "forbid"}
+
+    customer_says: str | None = Field(default=None, max_length=4000)
+    assistant_should_say: str | None = Field(default=None, max_length=4000)
+    action_hint: str | None = Field(default=None, max_length=400)
+    why: str | None = Field(default=None, max_length=2000)
+    language: str | None = Field(default=None, max_length=10)
+    scenario: str | None = Field(default=None, max_length=80)
+    status: str | None = Field(default=None, pattern="^(draft|approved|disabled)$")
+
+
 class TemplateInfo(BaseModel):
     key: str
     name: str
@@ -231,6 +296,14 @@ class TestMessageRequest(BaseModel):
     language: str | None = None
     #: Continue an existing console session; omit to start a new one.
     session_id: str | None = None
+    #: Explicit opt-in to the scripted stand-in. Automated tests and labelled
+    #: developer simulations set this; the owner's playground never does — with no
+    #: model connected the reply comes back blocked, not scripted (Phase 2).
+    allow_simulated: bool = False
+    #: One-off model override for this test turn (exact runtime model id).
+    model: str | None = Field(default=None, max_length=160)
+    #: Test the *published* version snapshot instead of the current draft.
+    use_published: bool = False
 
 
 class TestMessageResponse(BaseModel):
@@ -244,3 +317,9 @@ class TestMessageResponse(BaseModel):
     model: str | None = None
     simulated: bool = False
     blocked_reason: str | None = None
+    #: Total tokens for this turn when the provider reported usage (0 = not reported).
+    tokens: int = 0
+    #: Which configuration produced this reply: the editable draft or a published
+    #: snapshot, plus that snapshot's version number (None while still draft).
+    config_source: str = "draft"
+    config_version: int | None = None

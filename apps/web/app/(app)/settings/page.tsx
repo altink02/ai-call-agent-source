@@ -14,6 +14,7 @@ import type { CapabilitiesResponse } from "@/lib/types";
  * their URLs.
  */
 const CARDS = [
+  { href: "/settings/models", titleKey: "settings.models", hintKey: "settings.modelsHint" },
   { href: "/system", titleKey: "settings.system", hintKey: "settings.systemHint" },
   { href: "/providers", titleKey: "settings.providers", hintKey: "settings.providersHint" },
   { href: "/tools", titleKey: "settings.tools", hintKey: "settings.toolsHint" },

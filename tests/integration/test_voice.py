@@ -49,7 +49,7 @@ def test_voice_talk_replies_and_speaks(
     response = client.post(
         "/api/v1/voice/talk",
         headers=admin_session,
-        json={"message": "Guten Tag, wie spät ist es?", "agent_id": agent_id},
+        json={"message": "Guten Tag, wie spät ist es?", "agent_id": agent_id, "allow_simulated": True},
     )
     assert response.status_code == 200, response.text
     body = response.json()
@@ -85,7 +85,7 @@ def test_voice_talk_reports_a_missing_engine_without_faking_audio(
     response = client.post(
         "/api/v1/voice/talk",
         headers=admin_session,
-        json={"message": "Hello there", "agent_id": agent_id},
+        json={"message": "Hello there", "agent_id": agent_id, "allow_simulated": True},
     )
     assert response.status_code == 200, response.text
     body = response.json()

@@ -194,3 +194,41 @@ Why not something else: the alternative would be hand-rolling SDP/ICE/DTLS —
 rejected as the highest-risk code in the calling path. Pipecat's WebRTC
 transport remains the conversation-runtime choice (§2.4) and will drive the
 audio tracks on top of this peer connection once the voice worker attaches.
+
+---
+
+## 6. Phase 2 runtime & tool research (fetched 2026-12-21 via GitHub API)
+
+**Decision: patterns only — no upstream source was copied and no upstream
+dependency stack was added.** The Phase-2 implementation reuses this repo's
+own provider abstraction (`packages/provider-sdk`) for both runtimes. The
+research informed design (OpenAI-compatible discovery dialect, honest
+health-vs-inference distinction, labelled simulations, draft/publish version
+snapshots, correction workflows) and nothing else.
+
+| Project | Licence (GitHub API `license`) | Stars (2026-12-21) | Role in research | Reused code/deps? |
+|---|---|---|---|---|
+| [ggml-org/llama.cpp](https://github.com/ggml-org/llama.cpp) | **MIT** | 140,123 | llama.cpp `llama-server` OpenAI-compatible endpoint contract (`/v1/models`, `/v1/chat/completions`) | No |
+| [ollama/ollama](https://github.com/ollama/ollama) | **MIT** | 190,967 | Ollama API shapes (`/v1/models`, `/api/tags` enrichment: size/family/quantization) | No |
+| [pipecat-ai/pipecat](https://github.com/pipecat-ai/pipecat) | **BSD-2-Clause** | 18,046 | Phase-3 voice runtime choice (unchanged; not touched in Phase 2) | No |
+| [Mintplex-Labs/anything-llm](https://github.com/Mintplex-Labs/anything-llm) | **MIT** | 69,475 | UX patterns: per-workspace model selection, labelled "agent mode" vs chat | No |
+| [open-webui/open-webui](https://github.com/open-webui/open-webui) | NOASSERTION (open-core/mixed) | 161,674 | Patterns only: model connection states, parameter UI. Licence NOT cleared for reuse — treat as read-for-ideas | No |
+| [langgenius/dify](https://github.com/langgenius/dify) | NOASSERTION (mixed) | 163,476 | Patterns only: prompt-variant draft/publish and annotation workflows | No |
+| [FlowiseAI/Flowise](https://github.com/FlowiseAI/Flowise) | NOASSERTION (mixed) | 55,625 | Patterns only: visual flow building (not adopted — out of Phase-2 scope) | No |
+| [langfuse/langfuse](https://github.com/langfuse/langfuse) | NOASSERTION (mixed) | 38,891 | Patterns only: trace/provenance ideas for per-response technical details | No |
+
+Notes:
+* "NOASSERTION" is what the GitHub API reports for these repositories'
+  detected licence; their LICENSE files are mixed/open-core. **No file from
+  any NOASSERTION project was copied.** If a future phase wants to vendor
+  anything from them, read their LICENSE first and record the result here.
+* Model weight licences (Qwen, Llama, etc.) are tracked per-model in the
+  in-app catalogue (`/providers/models/licence-audit`), not here — the
+  platform never downloads weights, so no weight licence is accepted by
+  installing this repo.
+* Candidate models discussed for the owner machine (owner-changeable, nothing
+  hard-coded): **Qwen3 1.7B** (default suggestion, ~1.1 GB Q4, multilingual
+  incl. German + Albanian) and **Qwen3 4B** (~2.5 GB Q4) for stronger answers
+  on 16 GB RAM CPU-only. Small multilingual alternatives (e.g. Llama-3.2-3B,
+  Gemma-2-2B Q4) remain owner choices via any model id the runtime serves —
+  model names are never permanent hard-coded limits.

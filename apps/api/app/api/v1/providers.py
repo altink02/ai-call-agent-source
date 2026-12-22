@@ -7,13 +7,15 @@ note, and the API refuses to enable anything the licence gate rejects.
 
 from __future__ import annotations
 
+import contextlib
 import uuid
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Query, Request, status
 from provider_sdk import LicenseRisk, ProviderKind
-from provider_sdk.builtin import PROVIDER_TYPES
+from provider_sdk.builtin import PROVIDER_TYPES, canonical_type
 from sqlalchemy import func, select
+from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy.sql.elements import ColumnElement
 
 from app.api.deps import DbSession, PaginationParams, TenantPrincipal
@@ -22,6 +24,7 @@ from app.core.crypto import encrypt_secret
 from app.core.errors import Conflict, Forbidden, NotFound
 from app.core.hardware import check_model_fit, detect_hardware
 from app.core.licensing import KNOWN_MODELS, as_str_list, audit_report, is_rejected, lookup
+from app.core.local_endpoints import validate_local_endpoint
 from app.core.logging import get_logger
 from app.core.security import mask_secret
 from app.db.types import utcnow
@@ -36,12 +39,16 @@ from app.models.provider import (
 )
 from app.schemas.common import Message, Page
 from app.schemas.provider import (
+    DiscoveredModel,
+    InferenceTestRequest,
+    InferenceTestResult,
     LicenseAuditResponse,
     ModelPublic,
     ModelWithFit,
     ProviderConfigCreate,
     ProviderConfigPublic,
     ProviderConfigUpdate,
+    ProviderModelsResult,
     ProviderTestResult,
     VoiceConsentCreate,
     VoiceCreate,
@@ -57,6 +64,42 @@ from app.services.provider_manager import (
 )
 
 router = APIRouter(prefix="/providers", tags=["providers"])
+
+
+def _extra_hosts() -> tuple[str, ...]:
+    """Owner-approved extra local hostnames from LOCAL_PROVIDER_EXTRA_HOSTS."""
+    raw = getattr(settings, "local_provider_extra_hosts", "") or ""
+    return tuple(part.strip() for part in raw.split(",") if part.strip())
+
+
+def _row_is_local(meta: dict, row_is_local: bool) -> bool:
+    return bool(meta.get("local", False)) or row_is_local
+
+
+async def _decrypt_credential(db: AsyncSession, row: ProviderConfig) -> str | None:
+    if row.credential_id is None:
+        return None
+    from app.models.provider import ProviderCredential
+
+    credential = (
+        await db.execute(select(ProviderCredential).where(ProviderCredential.id == row.credential_id))
+    ).scalar_one_or_none()
+    if credential is None:
+        return None
+    from app.core.crypto import decrypt_secret
+
+    return decrypt_secret(credential.encrypted_value)
+
+
+def _endpoint_reason(row: ProviderConfig) -> str | None:
+    """Reject non-local targets for rows that claim to be local (write + call paths)."""
+    if not row.is_local or not row.base_url:
+        return None
+    meta = PROVIDER_TYPES.get(canonical_type(row.provider_type), {})
+    if meta.get("external"):
+        return None  # governed by the external_ai flag, not the local policy
+    return validate_local_endpoint(row.base_url, extra_hosts=_extra_hosts())
+
 logger = get_logger(__name__)
 
 
@@ -218,6 +261,13 @@ async def create_provider(
 
     base_url = payload.base_url or meta.get("default_base_url")
 
+    # Local endpoints must stay local (Phase 2): a "local" row is not a licence to
+    # point the server at arbitrary public URLs.
+    if row_is_local and base_url and not meta.get("external"):
+        reason = validate_local_endpoint(base_url, extra_hosts=_extra_hosts())
+        if reason:
+            raise Conflict(f"base_url rejected for a local provider: {reason}")
+
     row = ProviderConfig(
         tenant_id=principal.tenant_id,
         provider_type=payload.provider_type,
@@ -300,6 +350,13 @@ async def update_provider(
 
     row = await _load_provider(db, principal.tenant_id, provider_id)
     updates = payload.model_dump(exclude_unset=True)
+
+    if "base_url" in updates and row.is_local and updates["base_url"]:
+        row_meta = PROVIDER_TYPES.get(canonical_type(row.provider_type), {})
+        if not row_meta.get("external"):
+            reason = validate_local_endpoint(updates["base_url"], extra_hosts=_extra_hosts())
+            if reason:
+                raise Conflict(f"base_url rejected for a local provider: {reason}")
 
     if "api_key" in updates:
         api_key = updates.pop("api_key")
@@ -475,6 +532,291 @@ async def test_provider(
             latency_ms=round(latency_ms, 2),
             detail=str(exc),
         )
+
+
+# --------------------------------------------------------------------------------------
+# Phase 2 — runtime model discovery and genuine inference testing
+# --------------------------------------------------------------------------------------
+
+
+async def _runtime_client(row: ProviderConfig, db: AsyncSession):
+    """Build the provider for a runtime call, with endpoint policy + external gate.
+
+    Returns ``(provider, error_detail)`` — exactly one of them is None.
+    """
+    reason = _endpoint_reason(row)
+    if reason:
+        return None, f"endpoint rejected: {reason}"
+
+    api_key = await _decrypt_credential(db, row)
+    from provider_sdk.builtin import build_provider, canonical_type
+
+    try:
+        provider = build_provider(
+            canonical_type(row.provider_type),
+            {
+                "name": row.display_name,
+                "base_url": row.base_url,
+                "api_key": api_key,
+                "model": row.default_model,
+                "timeout_s": row.timeout_s,
+                **({"model_path": row.model_path} if row.model_path else {}),
+                **(row.extra or {}),
+            },
+        )
+    except Exception as exc:
+        return None, str(exc)
+    return provider, None
+
+
+@router.get("/{provider_id}/models", response_model=ProviderModelsResult)
+async def discover_provider_models(
+    provider_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> ProviderModelsResult:
+    """List the models a local runtime actually serves (Phase 2 model discovery).
+
+    Uses the OpenAI-compatible ``GET {base}/models`` dialect — shared by Ollama
+    (``/v1/models``) and llama.cpp server — and enriches Ollama results with the
+    native ``/api/tags`` payload (size, family, quantization) when reachable.
+    Never returns credentials; ``endpoint`` is the owner's own base_url.
+    """
+    if not principal.can("provider:read"):
+        raise Forbidden("missing permission provider:read")
+
+    row = await _load_provider(db, principal.tenant_id, provider_id)
+
+    from app.services.feature_flags import is_enabled as flag_enabled
+
+    external_ai_allowed = await flag_enabled(
+        db, "external_ai", tenant_id=principal.tenant_id, default=False
+    )
+    if not external_ai_allowed and is_external_ai(row.provider_type, is_local=row.is_local):
+        return ProviderModelsResult(
+            discovery="failed",
+            provider=row.display_name,
+            endpoint=row.base_url or "",
+            detail="external AI is disabled (feature flag 'external_ai' is off)",
+        )
+
+    reason = _endpoint_reason(row)
+    if reason:
+        return ProviderModelsResult(
+            discovery="failed",
+            provider=row.display_name,
+            endpoint=row.base_url or "",
+            detail=f"endpoint rejected: {reason}",
+            manual_entry_required=True,
+        )
+
+    base = (row.base_url or "").rstrip("/")
+    if not base:
+        return ProviderModelsResult(
+            discovery="failed",
+            provider=row.display_name,
+            endpoint="",
+            detail="no base_url configured",
+            manual_entry_required=True,
+        )
+
+    import httpx
+
+    models: list[DiscoveredModel] = []
+    detail = ""
+    discovery = "failed"
+
+    try:
+        async with httpx.AsyncClient(timeout=httpx.Timeout(10.0, connect=5.0)) as client:
+            resp = await client.get(f"{base}/models")
+            if resp.status_code == 404 or resp.status_code == 405:
+                discovery = "unsupported"
+                detail = (
+                    "this server does not expose GET /models — enter the exact model "
+                    "id manually in the provider configuration"
+                )
+            elif resp.status_code >= 400:
+                detail = f"GET /models -> HTTP {resp.status_code}"
+            else:
+                payload = resp.json()
+                discovery = "ok"
+                for entry in payload.get("data") or payload.get("models") or []:
+                    mid = str(entry.get("id") or entry.get("name") or "").strip()
+                    if not mid:
+                        continue
+                    details = entry.get("details") or {}
+                    models.append(
+                        DiscoveredModel(
+                            id=mid,
+                            name=str(entry.get("name") or mid),
+                            size_bytes=entry.get("size") or details.get("size"),
+                            family=details.get("family") or entry.get("family"),
+                            quantization=details.get("quantization") or entry.get("quantization"),
+                            source="openai_models",
+                        )
+                    )
+
+            # Ollama enrichment via the native tags endpoint (root minus /v1).
+            if canonical_type_safe(row.provider_type) == "ollama":
+                root = base[:-3] if base.endswith("/v1") else base
+                try:
+                    tags = await client.get(f"{root}/api/tags")
+                    if tags.status_code < 400:
+                        native = {
+                            str(m.get("name") or ""): m
+                            for m in tags.json().get("models") or []
+                        }
+                        for model in models:
+                            info = native.get(model.id) or native.get(model.name) or {}
+                            if info:
+                                model.size_bytes = model.size_bytes or info.get("size")
+                                det = info.get("details") or {}
+                                model.family = model.family or det.get("family")
+                                model.quantization = (
+                                    model.quantization or det.get("quantization")
+                                )
+                                model.source = "ollama_tags"
+                        # Models present in tags but missing from /v1/models.
+                        known = {m.id for m in models}
+                        for name, info in native.items():
+                            if name and name not in known:
+                                det = info.get("details") or {}
+                                models.append(
+                                    DiscoveredModel(
+                                        id=name,
+                                        name=name,
+                                        size_bytes=info.get("size"),
+                                        family=det.get("family"),
+                                        quantization=det.get("quantization"),
+                                        source="ollama_tags",
+                                    )
+                                )
+                except httpx.HTTPError:
+                    pass
+    except httpx.HTTPError as exc:
+        detail = f"cannot reach {base}/models ({type(exc).__name__})"
+        discovery = "failed"
+
+    if discovery == "ok" and not models:
+        detail = "the server answered but reported no models"
+        discovery = "ok"
+    elif discovery == "ok":
+        detail = f"{len(models)} model(s) found"
+
+    return ProviderModelsResult(
+        discovery=discovery,
+        provider=row.display_name,
+        endpoint=base,
+        detail=detail,
+        models=models,
+        manual_entry_required=discovery != "ok",
+    )
+
+
+def canonical_type_safe(provider_type: str) -> str:
+    from provider_sdk.builtin import canonical_type
+
+    return canonical_type(provider_type)
+
+
+@router.post("/{provider_id}/inference-test", response_model=InferenceTestResult)
+async def inference_test_provider(
+    provider_id: uuid.UUID,
+    payload: InferenceTestRequest,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> InferenceTestResult:
+    """A genuine generation request — the only honest proof a model works.
+
+    Distinct from POST /{id}/test (an HTTP health ping). The result is persisted
+    to ``provider_configs.last_inference`` so the Model Manager can show
+    "real inference verified" vs "connected, inference not yet tested".
+    """
+    if not principal.can("provider:read"):
+        raise Forbidden("missing permission provider:read")
+
+    row = await _load_provider(db, principal.tenant_id, provider_id)
+
+    from app.services.feature_flags import is_enabled as flag_enabled
+
+    external_ai_allowed = await flag_enabled(
+        db, "external_ai", tenant_id=principal.tenant_id, default=False
+    )
+    if not external_ai_allowed and is_external_ai(row.provider_type, is_local=row.is_local):
+        return InferenceTestResult(
+            ok=False,
+            provider=row.display_name,
+            detail=(
+                "external AI is disabled (feature flag 'external_ai' is off); "
+                "the provider was not called"
+            ),
+        )
+
+    if row.kind.value != "llm":
+        return InferenceTestResult(
+            ok=False,
+            provider=row.display_name,
+            detail=f"inference testing applies to LLM providers, not {row.kind.value}",
+        )
+
+    provider, build_error = await _runtime_client(row, db)
+    if provider is None:
+        return InferenceTestResult(ok=False, provider=row.display_name, detail=build_error or "")
+
+    from provider_sdk import ChatMessage, LLMRequest
+
+    model = payload.model or row.default_model
+    request = LLMRequest(
+        messages=[ChatMessage.user(payload.prompt)],
+        model=model,
+        temperature=0.2,
+        max_tokens=64,
+        timeout_s=min(float(row.timeout_s or 20.0), 30.0),
+    )
+
+    import time as _time
+
+    started = _time.perf_counter()
+    try:
+        response = await provider.generate(request)
+        latency_ms = (_time.perf_counter() - started) * 1000
+        reply = ((response.message.content or "") if response.message else "").strip()
+        info = provider.info()
+        usage = getattr(response, "usage", None)
+        result = InferenceTestResult(
+            ok=bool(reply),
+            provider=row.display_name,
+            model=response.model or model,
+            reply_preview=reply[:200],
+            latency_ms=round(latency_ms, 2),
+            prompt_tokens=getattr(usage, "prompt_tokens", None),
+            completion_tokens=getattr(usage, "completion_tokens", None),
+            simulated=bool(getattr(info, "simulated", False)),
+            detail="genuine inference succeeded" if reply else "the model returned no text",
+            recorded=True,
+        )
+    except Exception as exc:  # ProviderError and transport errors both land here
+        latency_ms = (_time.perf_counter() - started) * 1000
+        result = InferenceTestResult(
+            ok=False,
+            provider=row.display_name,
+            model=model,
+            latency_ms=round(latency_ms, 2),
+            detail=str(exc)[:500],
+            recorded=True,
+        )
+
+    row.last_inference_at = utcnow()
+    row.last_inference = {
+        "ok": result.ok,
+        "model": result.model,
+        "latency_ms": result.latency_ms,
+        "completion_tokens": result.completion_tokens,
+        "simulated": result.simulated,
+        "detail": result.detail[:300],
+    }
+    await db.commit()
+    with contextlib.suppress(Exception):  # closing a client must never fail the response
+        await provider.aclose()
+    return result
 
 
 # --------------------------------------------------------------------------------------

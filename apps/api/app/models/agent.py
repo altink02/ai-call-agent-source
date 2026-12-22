@@ -115,6 +115,17 @@ class Agent(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     webhook_ids: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
     custom_vocabulary: Mapped[list] = mapped_column(JSONType, nullable=False, default=list)
     pronunciation_lexicon: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict)
+    #: Structured conversation playbook (Phase 2): opening, required questions,
+    #: qualification, objections, troubleshooting, follow-up, closing, callback
+    #: conditions, required confirmations — owner-editable, no code changes.
+    playbook: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict, server_default="{}")
+    #: Plain-language owner instructions: personality, tone, objective, sales and
+    #: support approach, closing behaviour. Rendered into the effective prompt.
+    instructions: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict, server_default="{}")
+    #: Owner-configurable required behaviours and forbidden actions. These are
+    #: *business* rules enforced through the prompt; platform security rules stay
+    #: in app/agent/prompt.py and cannot be edited away from here.
+    agent_rules: Mapped[dict] = mapped_column(JSONType, nullable=False, default=dict, server_default="{}")
     current_version_id: Mapped[uuid.UUID | None] = mapped_column(UUIDType, nullable=True)
     published_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
     last_tested_at: Mapped[datetime | None] = mapped_column(TimestampType, nullable=True)
@@ -155,6 +166,40 @@ class AgentVersion(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __table_args__ = (
         UniqueConstraint("agent_id", "version_number", name="uq_agent_version_number"),
     )
+
+
+class AgentExample(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """An owner-approved conversation example or correction (Phase 2).
+
+    Examples are *instructions*, not training data: they are rendered into the
+    system prompt for subsequent conversations. Nothing here fine-tunes weights,
+    and nothing is learned automatically from unapproved customer conversations —
+    a correction lands as ``status=draft`` until the owner approves it.
+    """
+
+    __tablename__ = "agent_examples"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUIDType, ForeignKey("tenants.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    agent_id: Mapped[uuid.UUID] = mapped_column(
+        UUIDType, ForeignKey("agents.id", ondelete="CASCADE"), nullable=False, index=True
+    )
+    customer_says: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    assistant_should_say: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    action_hint: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    why: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    language: Mapped[str] = mapped_column(String(10), nullable=False, default="de")
+    scenario: Mapped[str] = mapped_column(String(80), nullable=False, default="general")
+    #: draft | approved | disabled — only ``approved`` reaches the prompt.
+    status: Mapped[str] = mapped_column(String(16), nullable=False, default="draft")
+    #: manual | correction — corrections keep the original exchange for context.
+    origin: Mapped[str] = mapped_column(String(16), nullable=False, default="manual")
+    source_message: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    source_reply: Mapped[str] = mapped_column(Text, nullable=False, default="")
+    created_by_id: Mapped[uuid.UUID | None] = mapped_column(UUIDType, nullable=True)
+
+    __table_args__ = (Index("ix_agent_examples_status", "agent_id", "status"),)
 
 
 class AgentToolBinding(UUIDPrimaryKeyMixin, TimestampMixin, Base):

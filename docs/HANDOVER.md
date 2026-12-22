@@ -1,4 +1,4 @@
-# docs/HANDOVER.md — start here (Phase 1, 2026-12-21)
+# docs/HANDOVER.md — start here (Phase 2 implemented, 2026-12-22)
 
 > **Read order for every coding assistant:** `docs/OWNER_REQUIREMENTS.md` →
 > `docs/IMPLEMENTATION_PLAN.md` → **this file** → `docs/VERIFICATION_MATRIX.md`
@@ -11,14 +11,24 @@
 that must run on the owner's Docker machine: **16 GB RAM, no GPU, one
 conversation at a time, no required paid AI**. German / Albanian / US English.
 
-**Phase 1 (repair Docker + real baseline) is complete.** Five defects were
-established against current source and fixed; Docker itself is **NOT RUN in
-Arena's environment** (no Docker daemon here) — the owner's local helper runs
-the exact commands below and reports back through these files.
+**Phase 1 (repair Docker + real baseline) is complete** (five defects fixed +
+API-key scope enforcement; Docker itself is **NOT RUN in Arena's environment** —
+the helper runs the commands below and reports back).
 
-**The single most important fact:** nothing in Phase 1 makes a *call* or a
-*model* work. Phases 2–5 are pending. Do not read a green suite as "the phone
-system works".
+**Phase 2 (real AI intelligence, Model Manager, Agent Studio) is IMPLEMENTED
+on this branch and mock-verified — real inference is NOT RUN.** Both Ollama and
+llama.cpp connect through the same OpenAI-compatible provider path; the Model
+Manager (`Settings → AI Models`) does discovery + genuine "Test model"
+inference; the agent detail page is now an 8-tab Agent Studio with an
+abortable playground; templates are trimmed to 5 playbooks; migration
+`p2a7e1x9q0z1`. Verification gates here: `verify` **PASSED 226** (incl. 35 new
+Phase-2 tests), `alembic check` clean, vitest 10/10, `next build` 0.
+
+**The single most important fact:** a green suite is *implementation* evidence
+only. Nothing here proves a real model answers — that requires
+`docs/PHASE_2_LOCAL_VERIFICATION.md` on the owner machine (one runtime is
+enough; no paid provider is ever contacted by default). Do not read the suite
+as "the phone system works" or as "Phase 2 locally verified".
 
 ## 1. What was fixed in Phase 1 and why
 
@@ -49,15 +59,21 @@ image commit** can be compared — a restart is not a rebuild.
 ## 2. Tested vs NOT RUN (detail: `docs/VERIFICATION_MATRIX.md`)
 
 **Tested in Arena (PASS):** `scripts/dev.py verify` → **VERIFY PASSED,
-193 passed** (licence · ruff · mypy · tests) · `alembic check` clean ·
-vitest **10/10** · `next build` (standalone) · runtime smoke 10/10 ·
-runtime proxy evidence (API stopped → useful error, not logout) ·
-bash scripts `bash -n` syntax-clean.
+226 passed** (licence · ruff · mypy · tests — incl. the 35-test
+`tests/test_phase2_ai_intelligence.py`) · `alembic check` clean ·
+vitest **10/10** · `next build` (standalone, new routes `/settings/models` +
+`/api/console/test`) · runtime smoke 10/10 · runtime proxy evidence (API
+stopped → useful error, not logout) · bash scripts `bash -n` syntax-clean ·
+live UI probes: Model Manager/Studio render in EN+DE+SQ, playground without a
+model answers `model_not_connected` (never a canned reply), discovery +
+inference with the runtime down return honest failures and preserve config.
 
-**NOT RUN in Arena (Docker unavailable here — for the local helper):**
-image builds, `docker compose up`, fresh-PostgreSQL migration, container-to-container
-DNS, the owner's exact HTTP 500/React #441 page, PowerShell scripts (no pwsh here),
-error-boundary live render, real Ollama pull/inference.
+**NOT RUN in Arena (for the local helper):** real Ollama/llama.cpp pull and
+inference (§`PHASE_2_LOCAL_VERIFICATION.md` — the only thing that upgrades
+Phase 2 from "implemented" to "locally verified"); image builds,
+`docker compose up`, fresh-PostgreSQL migration, container-to-container DNS,
+the owner's exact HTTP 500/React #441 page, PowerShell scripts, error-boundary
+live render.
 
 ## 3. Exact local start and verification instructions (owner / helper)
 
@@ -104,7 +120,7 @@ section 6 greps the API log for the originating exception, both redacted. The
 digest in the browser's error page matches `digest …` in section 7. Fix the
 *root cause* shown there; do not add empty-data catches.
 
-## 4. Environment facts (Arena sandbox, 2026-12-21)
+## 4. Environment facts (Arena sandbox, 2026-12-22)
 
 - Branch `arena/f5ba8a97-ai-call-agent-source`, source commit = the commit this
   doc was pushed with (see `git log -1`).
@@ -115,8 +131,17 @@ digest in the browser's error page matches `digest …` in section 7. Fix the
 
 ## 5. Next task for the next assistant
 
-Phase 2 (`docs/IMPLEMENTATION_PLAN.md`): real Ollama connection through the
-existing provider abstraction + editable Agent Studio. Prerequisites owned by
-the helper: run Section 3 locally, paste `status.sh` + `diagnose.sh` output
-into this file's PR/issue, and confirm (b) above. Until then Phase-2 model
-work can be *coded* but its real-inference acceptance stays **NOT RUN**.
+**Phase 2 code is done on this branch.** The remaining Phase-2 acceptance is
+owner-machine work, owned by the helper:
+
+1. Run §3 above (Docker baseline probes), then
+   `docs/PHASE_2_LOCAL_VERIFICATION.md` §1–§7 — one runtime (Ollama *or*
+   llama.cpp) is enough: connect → discover → **Test model** (real inference)
+   → agent + instructions → DE/AL/EN playground → draft/publish/correct.
+2. Paste `status.sh` + `diagnose.sh` output and the Test-model screenshot into
+   PR #1; update `VERIFICATION_MATRIX.md` row 16 and close `P2-M1` in
+   `BLOCKERS.md`.
+
+**Phase 3 (do not start until Phase-2 real inference passes):** microphone
+conversation on one shared Pipecat runtime — mic input, STT, neural voices,
+streaming audio, interruption handling. `docs/IMPLEMENTATION_PLAN.md` §Phase 3.

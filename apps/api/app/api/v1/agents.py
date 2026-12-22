@@ -5,7 +5,9 @@ from __future__ import annotations
 import enum
 import hashlib
 import uuid
+from collections.abc import Sequence
 from datetime import datetime
+from typing import Any
 
 from fastapi import APIRouter, Query, Request, status
 from sqlalchemy import func, select
@@ -25,6 +27,7 @@ from app.core.logging import get_logger
 from app.db.types import utcnow
 from app.models.agent import (
     Agent,
+    AgentExample,
     AgentStatus,
     AgentToolBinding,
     AgentVersion,
@@ -36,6 +39,9 @@ from app.schemas.agent import (
     AgentPublic,
     AgentUpdate,
     AgentVersionPublic,
+    ExampleCreate,
+    ExamplePublic,
+    ExampleUpdate,
     PublishRequest,
     RollbackRequest,
     TemplateInfo,
@@ -554,38 +560,222 @@ async def rollback_agent(
     return AgentDetail.model_validate(agent)
 
 
+async def _load_approved_examples(
+    db: DbSession, tenant_id: uuid.UUID, agent_id: uuid.UUID
+) -> list[dict]:
+    """Approved examples only — drafts and disabled rows never reach the prompt."""
+    from app.models.agent import AgentExample
+
+    rows = (
+        (
+            await db.execute(
+                select(AgentExample)
+                .where(
+                    AgentExample.tenant_id == tenant_id,
+                    AgentExample.agent_id == agent_id,
+                    AgentExample.status == "approved",
+                )
+                .order_by(AgentExample.updated_at.desc())
+                .limit(40)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [
+        {
+            "language": r.language,
+            "customer_says": r.customer_says,
+            "assistant_should_say": r.assistant_should_say,
+            "action_hint": r.action_hint,
+            "why": r.why,
+        }
+        for r in rows
+    ]
+
+
+def _session_config(
+    agent: Any,
+    principal: TenantPrincipal,
+    bindings: Sequence[Any],
+    *,
+    model_override: str | None = None,
+    overlay: dict | None = None,
+) -> AgentSessionConfig:
+    """Build the runtime config from the agent row, optionally overlaid with a
+    published version snapshot (Phase 2: test draft vs published honestly)."""
+    values: dict[str, Any] = {
+        "agent_id": str(agent.id),
+        "agent_name": agent.name,
+        "tenant_id": str(principal.tenant_id),
+        "system_prompt": agent.system_prompt,
+        "company_facts": agent.company_facts,
+        "greeting": agent.greeting,
+        "ending": agent.ending,
+        "default_language": agent.default_language,
+        "supported_languages": list(agent.supported_languages),
+        "address_form": agent.address_form,
+        "albanian_variant": agent.albanian_variant,
+        "response_style": agent.response_style,
+        "temperature": agent.temperature,
+        "max_tokens": agent.max_tokens,
+        "max_call_seconds": agent.max_call_seconds,
+        "silence_timeout_seconds": agent.silence_timeout_seconds,
+        "disclosure_required": agent.disclosure_required,
+        "disclosure_text": agent.disclosure_text,
+        "recording_notice_text": agent.recording_notice_text,
+        "is_recording": agent.recording_mode != "off",
+        "custom_vocabulary": list(agent.custom_vocabulary),
+        "pronunciation_lexicon": dict(agent.pronunciation_lexicon),
+        "timezone": agent.timezone,
+        "llm_model": model_override or agent.llm_model_key,
+        "playbook": dict(agent.playbook or {}),
+        "instructions": dict(agent.instructions or {}),
+        "agent_rules": dict(agent.agent_rules or {}),
+        "enabled_tools": [b.tool_name for b in bindings],
+        "permissions": frozenset({f"tool:{b.tool_name}" for b in bindings})
+        | principal.permissions,
+    }
+
+    if overlay:
+        # Published snapshots store AgentDetail field names; map the few whose
+        # runtime names differ.
+        alias = {
+            "name": "agent_name",
+            "recording_mode": "_recording_mode",
+            "llm_model_key": "llm_model",
+        }
+        for field_name, value in overlay.items():
+            key = alias.get(field_name, field_name)
+            if key == "_recording_mode":
+                values["is_recording"] = value != "off"
+                continue
+            if key in AgentSessionConfig.__dataclass_fields__:
+                if key in {"supported_languages", "custom_vocabulary"} and isinstance(value, list):
+                    values[key] = list(value)
+                elif key in {"playbook", "instructions", "agent_rules", "pronunciation_lexicon"} and isinstance(value, dict):
+                    values[key] = dict(value)
+                else:
+                    values[key] = value
+
+    return AgentSessionConfig(**values)
+
+
 @router.get("/{agent_id}/prompt-preview")
 async def prompt_preview(
-    agent_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
-) -> dict[str, str]:
-    """Show the exact system prompt that will be sent — Prompt Lab (spec §22)."""
+    agent_id: uuid.UUID,
+    principal: TenantPrincipal,
+    db: DbSession,
+    source: str = Query(default="draft", pattern="^(draft|published)$"),
+) -> dict[str, object]:
+    """Show the exact system prompt that will be sent — Prompt Lab (spec §22).
+
+    Phase 2: ``source=published`` renders the *published snapshot* instead of the
+    draft, so the owner can compare them before promoting an edit. Approved
+    examples and the structured playbook/instructions/rules are included exactly
+    as the conversation path includes them.
+    """
     if not principal.can("agent:read"):
         raise Forbidden("missing permission agent:read")
     agent = await _load_agent(db, principal.tenant_id, agent_id)
 
-    inputs = PromptInputs(
-        agent_name=agent.name,
-        company_facts=agent.company_facts,
-        custom_system_prompt=agent.system_prompt,
-        default_language=agent.default_language,
-        supported_languages=list(agent.supported_languages),
-        address_form=agent.address_form,
-        albanian_variant=agent.albanian_variant,
-        response_style=agent.response_style,
-        max_tokens=agent.max_tokens,
-        disclosure_required=agent.disclosure_required,
-        disclosure_text=agent.disclosure_text,
-        recording_notice_text=agent.recording_notice_text,
-        is_recording=agent.recording_mode != "off",
-        custom_vocabulary=list(agent.custom_vocabulary),
-        timezone=agent.timezone,
-    )
+    version: AgentVersion | None = None
+    if source == "published":
+        if agent.current_version_id is None:
+            raise Conflict("this agent has no published version yet")
+        version = (
+            await db.execute(
+                select(AgentVersion).where(AgentVersion.id == agent.current_version_id)
+            )
+        ).scalar_one()
+
+    examples = await _load_approved_examples(db, principal.tenant_id, agent_id)
+
+    if version is not None:
+        cfg = version.config or {}
+        def pick(field: str, default: Any) -> Any:
+            return cfg.get(field, default)
+
+        inputs = PromptInputs(
+            agent_name=str(pick("name", agent.name)),
+            company_facts=str(pick("company_facts", "")),
+            custom_system_prompt=str(pick("system_prompt", "")),
+            playbook=dict(pick("playbook", {}) or {}),
+            instructions=dict(pick("instructions", {}) or {}),
+            agent_rules=dict(pick("agent_rules", {}) or {}),
+            default_language=str(pick("default_language", agent.default_language)),
+            supported_languages=list(pick("supported_languages", []) or []),
+            address_form=str(pick("address_form", agent.address_form)),
+            albanian_variant=str(pick("albanian_variant", agent.albanian_variant)),
+            response_style=str(pick("response_style", agent.response_style)),
+            max_tokens=int(pick("max_tokens", agent.max_tokens)),
+            disclosure_required=bool(pick("disclosure_required", agent.disclosure_required)),
+            disclosure_text=str(pick("disclosure_text", "") or ""),
+            recording_notice_text=str(pick("recording_notice_text", "") or ""),
+            is_recording=pick("recording_mode", agent.recording_mode) != "off",
+            custom_vocabulary=list(pick("custom_vocabulary", []) or []),
+            timezone=str(pick("timezone", agent.timezone)),
+            output_language=str(pick("default_language", agent.default_language)),
+            approved_examples=_format_examples(examples, str(pick("default_language", agent.default_language))),
+        )
+        prompt_hash = version.prompt_hash
+        version_number: int | None = version.version_number
+    else:
+        inputs = PromptInputs(
+            agent_name=agent.name,
+            company_facts=agent.company_facts,
+            custom_system_prompt=agent.system_prompt,
+            playbook=dict(agent.playbook or {}),
+            instructions=dict(agent.instructions or {}),
+            agent_rules=dict(agent.agent_rules or {}),
+            default_language=agent.default_language,
+            supported_languages=list(agent.supported_languages),
+            address_form=agent.address_form,
+            albanian_variant=agent.albanian_variant,
+            response_style=agent.response_style,
+            max_tokens=agent.max_tokens,
+            disclosure_required=agent.disclosure_required,
+            disclosure_text=agent.disclosure_text,
+            recording_notice_text=agent.recording_notice_text,
+            is_recording=agent.recording_mode != "off",
+            custom_vocabulary=list(agent.custom_vocabulary),
+            timezone=agent.timezone,
+            output_language=agent.default_language,
+            approved_examples=_format_examples(examples, agent.default_language),
+        )
+        prompt_hash = _prompt_hash(agent)
+        version_number = None
+
     prompt = build_system_prompt(inputs)
     return {
         "system_prompt": prompt,
-        "prompt_hash": _prompt_hash(agent),
+        "prompt_hash": prompt_hash,
         "estimated_tokens": str(len(prompt) // 4),
+        "source": source,
+        "config_version": version_number,
+        "approved_examples": len(examples),
     }
+
+
+def _format_examples(examples: list[dict], language: str) -> list[str]:
+    """Language-filtered, budgeted example texts (same rule as the live session)."""
+    out: list[str] = []
+    for ex in examples:
+        if str(ex.get("language") or "").lower() not in {"all", language}:
+            continue
+        customer = str(ex.get("customer_says") or "").strip()[:400]
+        assistant = str(ex.get("assistant_should_say") or "").strip()[:400]
+        if not customer or not assistant:
+            continue
+        line = f"Customer: {customer}\nAssistant: {assistant}"
+        if ex.get("action_hint"):
+            line += f"\nAction: {str(ex['action_hint'])[:200]}"
+        if ex.get("why"):
+            line += f"\nWhy: {str(ex['why'])[:300]}"
+        out.append(line)
+        if len(out) >= 6:
+            break
+    return out
 
 
 # --------------------------------------------------------------------------------------
@@ -602,9 +792,13 @@ async def test_agent(
 ) -> TestMessageResponse:
     """Text-mode conversation against the real agent configuration.
 
-    This is the honest path to exercising the agent on a machine with no audio: it uses the same
-    prompt, the same tools, the same provider router and the same state machine as a real call.
-    If the LLM provider is a simulated one, the response says so.
+    Phase 2 honesty rules:
+    * the scripted stand-in is only reachable with the explicit ``allow_simulated``
+      opt-in (automated tests, labelled developer simulations) — the owner's
+      playground with no model connected gets ``blocked_reason=model_not_connected``;
+    * ``use_published`` runs the published snapshot, not the editable draft;
+    * the response names the provider, model and configuration version that
+      actually produced the reply.
     """
     if not principal.can("agent:read"):
         raise Forbidden("missing permission agent:read")
@@ -627,35 +821,36 @@ async def test_agent(
 
     registry = get_tool_registry()
 
-    config = AgentSessionConfig(
-        agent_id=str(agent.id),
-        agent_name=agent.name,
-        tenant_id=str(principal.tenant_id),
-        system_prompt=agent.system_prompt,
-        company_facts=agent.company_facts,
-        greeting=agent.greeting,
-        ending=agent.ending,
-        default_language=agent.default_language,
-        supported_languages=list(agent.supported_languages),
-        address_form=agent.address_form,
-        albanian_variant=agent.albanian_variant,
-        response_style=agent.response_style,
-        temperature=agent.temperature,
-        max_tokens=agent.max_tokens,
-        max_call_seconds=agent.max_call_seconds,
-        silence_timeout_seconds=agent.silence_timeout_seconds,
-        disclosure_required=agent.disclosure_required,
-        disclosure_text=agent.disclosure_text,
-        recording_notice_text=agent.recording_notice_text,
-        is_recording=agent.recording_mode != "off",
-        custom_vocabulary=list(agent.custom_vocabulary),
-        pronunciation_lexicon=dict(agent.pronunciation_lexicon),
-        timezone=agent.timezone,
-        enabled_tools=[b.tool_name for b in bindings],
-        permissions=frozenset({f"tool:{b.tool_name}" for b in bindings}) | principal.permissions,
-    )
+    # Which configuration? Draft (default) or the published snapshot.
+    config_source = "draft"
+    config_version: int | None = None
+    overlay: dict | None = None
+    if payload.use_published:
+        if agent.current_version_id is None:
+            raise Conflict("this agent has no published version yet")
+        version = (
+            await db.execute(
+                select(AgentVersion).where(AgentVersion.id == agent.current_version_id)
+            )
+        ).scalar_one()
+        overlay = dict(version.config or {})
+        config_source = "published"
+        config_version = version.version_number
 
-    built = await build_router_for_tenant(db, principal.tenant_id)
+    examples = await _load_approved_examples(db, principal.tenant_id, agent_id)
+    config = _session_config(
+        agent,
+        principal,
+        bindings,
+        model_override=payload.model,
+        overlay=overlay,
+    )
+    config.approved_examples = examples
+
+    # No silent scripted fallback: only an explicit opt-in registers the stand-in.
+    built = await build_router_for_tenant(
+        db, principal.tenant_id, include_scripted=payload.allow_simulated
+    )
 
     session_id = payload.session_id or str(uuid.uuid4())
     session = _console_sessions.get(session_id)
@@ -700,6 +895,9 @@ async def test_agent(
         model=result.model,
         simulated=result.simulated,
         blocked_reason=result.blocked_reason,
+        tokens=result.tokens,
+        config_source=config_source,
+        config_version=config_version,
     )
 
 
@@ -744,3 +942,149 @@ async def model_recommendations(
         "warnings": hardware.warnings,
         "recommendations": fits,
     }
+
+
+# --------------------------------------------------------------------------------------
+# Examples & Training (Phase 2) — owner-approved examples and draft corrections
+# --------------------------------------------------------------------------------------
+
+
+async def _load_example(
+    db: DbSession, tenant_id: uuid.UUID, agent_id: uuid.UUID, example_id: uuid.UUID
+) -> AgentExample:
+    row = (
+        await db.execute(
+            select(AgentExample).where(
+                AgentExample.id == example_id,
+                AgentExample.agent_id == agent_id,
+                AgentExample.tenant_id == tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise NotFound("example not found")
+    return row
+
+
+@router.get("/{agent_id}/examples", response_model=list[ExamplePublic])
+async def list_examples(
+    agent_id: uuid.UUID,
+    principal: TenantPrincipal,
+    db: DbSession,
+    status_filter: str | None = Query(default=None, alias="status", pattern="^(draft|approved|disabled)$"),
+    language: str | None = Query(default=None, max_length=10),
+) -> list[ExamplePublic]:
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    await _load_agent(db, principal.tenant_id, agent_id)
+
+    conditions = [
+        AgentExample.agent_id == agent_id,
+        AgentExample.tenant_id == principal.tenant_id,
+    ]
+    if status_filter:
+        conditions.append(AgentExample.status == status_filter)
+    if language:
+        conditions.append(AgentExample.language == language.strip().lower())
+
+    rows = (
+        (
+            await db.execute(
+                select(AgentExample)
+                .where(*conditions)
+                .order_by(AgentExample.updated_at.desc())
+                .limit(500)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return [ExamplePublic.model_validate(r) for r in rows]
+
+
+@router.post("/{agent_id}/examples", response_model=ExamplePublic, status_code=status.HTTP_201_CREATED)
+async def create_example(
+    agent_id: uuid.UUID,
+    payload: ExampleCreate,
+    principal: TenantPrincipal,
+    db: DbSession,
+    request: Request,
+) -> ExamplePublic:
+    """Create an example or save a playground correction.
+
+    Corrections arrive as ``origin=correction`` with the original exchange kept
+    for context; they start as ``draft`` unless the caller explicitly says
+    otherwise, and only ``approved`` rows ever reach the prompt. Nothing here
+    fine-tunes weights — examples are instructions, not training data.
+    """
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    await _load_agent(db, principal.tenant_id, agent_id)
+
+    row = AgentExample(
+        tenant_id=principal.tenant_id,
+        agent_id=agent_id,
+        customer_says=payload.customer_says,
+        assistant_should_say=payload.assistant_should_say,
+        action_hint=payload.action_hint,
+        why=payload.why,
+        language=payload.language,
+        scenario=payload.scenario,
+        status=payload.status,
+        origin=payload.origin,
+        source_message=payload.source_message,
+        source_reply=payload.source_reply,
+        created_by_id=principal.user_id,
+    )
+    db.add(row)
+    await db.flush()
+
+    await audit.record(
+        db,
+        action=AuditAction.CREATE,
+        resource_type="agent_example",
+        resource_id=row.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=(
+            f"{'corrected' if payload.origin == 'correction' else 'added'} example "
+            f"for agent {agent_id} ({payload.language}, {payload.status})"
+        ),
+        ip_address=request.client.host if request.client else None,
+    )
+    await db.commit()
+    return ExamplePublic.model_validate(row)
+
+
+@router.patch("/{agent_id}/examples/{example_id}", response_model=ExamplePublic)
+async def update_example(
+    agent_id: uuid.UUID,
+    example_id: uuid.UUID,
+    payload: ExampleUpdate,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> ExamplePublic:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    row = await _load_example(db, principal.tenant_id, agent_id, example_id)
+
+    updates = payload.model_dump(exclude_unset=True)
+    for key, value in updates.items():
+        setattr(row, key, value)
+    await db.commit()
+    return ExamplePublic.model_validate(row)
+
+
+@router.delete("/{agent_id}/examples/{example_id}", response_model=Message)
+async def delete_example(
+    agent_id: uuid.UUID,
+    example_id: uuid.UUID,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> Message:
+    if not principal.can("agent:write"):
+        raise Forbidden("missing permission agent:write")
+    row = await _load_example(db, principal.tenant_id, agent_id, example_id)
+    await db.delete(row)
+    await db.commit()
+    return Message(message="example deleted")
