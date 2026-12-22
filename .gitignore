@@ -84,3 +84,6 @@ backups/
 # workable by someone who does not use that tool. The durable knowledge lives in HANDOVER.md and
 # docs/IMPLEMENTATION_STATUS.md, which are committed.
 .workbuddy-ai/
+
+# Local Voice Test Mode machine state
+data/local_voice_mode_stopped.json

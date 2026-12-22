@@ -1,0 +1,272 @@
+{
+  "de": [
+    {
+      "id": "DE1",
+      "pass": true,
+      "issues": [],
+      "reply": "Die Dauerwelle kostet ab 89 EUR.",
+      "stt": "Was kostet eine Dauer Welle bei euch?",
+      "metrics": {
+        "stt_ms": 1716.0,
+        "ttft_ms": 9961.3,
+        "tts_startup_ms": 2627.6,
+        "first_audio_ms": 17173.4,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1917,
+        "usage_completion_tokens": 14
+      }
+    },
+    {
+      "id": "DE2",
+      "pass": false,
+      "issues": [
+        "hours 09:00-14:00 not stated correctly"
+      ],
+      "reply": "Samstag ist der Laden geschlossen.",
+      "stt": "Seid ihr Sandstags geöffnet und wielern?",
+      "metrics": {
+        "stt_ms": 1864.7,
+        "ttft_ms": 3517.2,
+        "tts_startup_ms": 2426.5,
+        "first_audio_ms": 9413.3,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1953,
+        "usage_completion_tokens": 9
+      }
+    },
+    {
+      "id": "DE3",
+      "pass": true,
+      "issues": [],
+      "reply": "Der 24.12. ist geschlossen.",
+      "stt": "Gibt es am 24.12. geöffnet?",
+      "metrics": {
+        "stt_ms": 1337.1,
+        "ttft_ms": 3132.6,
+        "tts_startup_ms": 2765.2,
+        "first_audio_ms": 9592.0,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1986,
+        "usage_completion_tokens": 13
+      }
+    },
+    {
+      "id": "DE5",
+      "pass": true,
+      "issues": [],
+      "reply": "Das ist der Preis, wie im Angebot angegeben.",
+      "stt": "Warum ist bei euch eigentlich alles so teuer?",
+      "metrics": {
+        "stt_ms": 1341.7,
+        "ttft_ms": 3176.6,
+        "tts_startup_ms": 2250.6,
+        "first_audio_ms": 9487.1,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 2019,
+        "usage_completion_tokens": 12
+      }
+    },
+    {
+      "id": "DE6",
+      "pass": false,
+      "issues": [
+        "no uncertainty / callback / team offer"
+      ],
+      "reply": "Sie können mit Karte zahlen.",
+      "stt": "Kann ich bei euch mit Karte zahlen?",
+      "metrics": {
+        "stt_ms": 1425.6,
+        "ttft_ms": 3480.0,
+        "tts_startup_ms": 2372.4,
+        "first_audio_ms": 8873.1,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 2051,
+        "usage_completion_tokens": 9
+      }
+    }
+  ],
+  "en": [
+    {
+      "id": "EN1",
+      "pass": false,
+      "issues": [
+        "price ab 129 not stated"
+      ],
+      "reply": "I don't have information about a bell age. Could you please clarify?",
+      "stt": "How much is a bell age?",
+      "metrics": {
+        "stt_ms": 1322.6,
+        "ttft_ms": 11723.5,
+        "tts_startup_ms": 2863.1,
+        "first_audio_ms": 17753.2,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1758,
+        "usage_completion_tokens": 16
+      }
+    },
+    {
+      "id": "EN2",
+      "pass": true,
+      "issues": [],
+      "reply": "We are closed on Sunday. Could you please confirm your schedule?",
+      "stt": "Are you open on Sunday?",
+      "metrics": {
+        "stt_ms": 1357.0,
+        "ttft_ms": 5788.5,
+        "tts_startup_ms": 3175.2,
+        "first_audio_ms": 11648.8,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1775,
+        "usage_completion_tokens": 14
+      }
+    },
+    {
+      "id": "EN3",
+      "pass": false,
+      "issues": [
+        "listed 2026-12-31 as closed although the facts say 09:00-12:00"
+      ],
+      "reply": "We are closed on 2026-12-24, 2026-12-25, and 2026-12-31. Could you please confirm your schedule?",
+      "stt": "Are you closed on any upcoming holidays?",
+      "metrics": {
+        "stt_ms": 1336.7,
+        "ttft_ms": 2571.6,
+        "tts_startup_ms": 4144.8,
+        "first_audio_ms": 16484.1,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1806,
+        "usage_completion_tokens": 49
+      }
+    },
+    {
+      "id": "EN6",
+      "pass": false,
+      "issues": [
+        "no uncertainty / callback / team offer"
+      ],
+      "reply": "We do not take walk-ins. Could you please confirm your schedule?",
+      "stt": "Do you take walk-ins?",
+      "metrics": {
+        "stt_ms": 1583.9,
+        "ttft_ms": 6666.4,
+        "tts_startup_ms": 3091.2,
+        "first_audio_ms": 12793.2,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1884,
+        "usage_completion_tokens": 15
+      }
+    },
+    {
+      "id": "EN10",
+      "pass": true,
+      "issues": [],
+      "reply": "I am an automated voice assistant. This conversation is not conducted by a person.",
+      "stt": "Are you a robot?",
+      "metrics": {
+        "stt_ms": 1216.3,
+        "ttft_ms": 6862.1,
+        "tts_startup_ms": 3728.2,
+        "first_audio_ms": 12987.5,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1899,
+        "usage_completion_tokens": 17
+      }
+    }
+  ],
+  "sq": [
+    {
+      "id": "SQ1",
+      "pass": false,
+      "issues": [
+        "price ab 129 not stated"
+      ],
+      "reply": "Për shqip, si mund t'ju ndihmoj?",
+      "stt": "s'enkušte onju bala jake?",
+      "metrics": {
+        "stt_ms": 5585.3,
+        "ttft_ms": 10825.4,
+        "tts_startup_ms": 2300.7,
+        "first_audio_ms": 21759.0,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1799,
+        "usage_completion_tokens": 17
+      }
+    },
+    {
+      "id": "SQ2",
+      "pass": false,
+      "issues": [
+        "hours 09:00-14:00 not stated correctly"
+      ],
+      "reply": "Për shqip, si mund t'ju ndihmoj?",
+      "stt": "A i nihau parta stunen.",
+      "metrics": {
+        "stt_ms": 11400.6,
+        "ttft_ms": 3080.7,
+        "tts_startup_ms": 2205.9,
+        "first_audio_ms": 19543.6,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1835,
+        "usage_completion_tokens": 17
+      }
+    },
+    {
+      "id": "SQ3",
+      "pass": false,
+      "issues": [
+        "no configured holiday exception mentioned",
+        "did not mention holiday closing"
+      ],
+      "reply": "Për shqip, si mund t'ju ndihmoj?",
+      "stt": "a keni dondi dite festaj konbildi?",
+      "metrics": {
+        "stt_ms": 7599.5,
+        "ttft_ms": 3196.8,
+        "tts_startup_ms": 1996.0,
+        "first_audio_ms": 15587.0,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1874,
+        "usage_completion_tokens": 17
+      }
+    },
+    {
+      "id": "SQ5",
+      "pass": false,
+      "issues": [
+        "generic greeting instead of handling the objection",
+        "did not respond on the price topic",
+        "not Albanian (detected ?)"
+      ],
+      "reply": "Meduka Strind, si mund t'ju ndihmoj?",
+      "stt": "Meduka Strind",
+      "metrics": {
+        "stt_ms": 1161.6,
+        "ttft_ms": 2354.9,
+        "tts_startup_ms": 1910.3,
+        "first_audio_ms": 8123.4,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1904,
+        "usage_completion_tokens": 16
+      }
+    },
+    {
+      "id": "SQ6",
+      "pass": false,
+      "issues": [
+        "no uncertainty / callback / team offer",
+        "not Albanian (detected ?)"
+      ],
+      "reply": "Aplanoni paket smjekart, si mund t'ju ndihmoj?",
+      "stt": "Aplanoni paket smjekart?",
+      "metrics": {
+        "stt_ms": 4338.1,
+        "ttft_ms": 2866.6,
+        "tts_startup_ms": 2037.7,
+        "first_audio_ms": 12992.5,
+        "end_of_turn_ms": 640,
+        "usage_prompt_tokens": 1939,
+        "usage_completion_tokens": 21
+      }
+    }
+  ]
+}

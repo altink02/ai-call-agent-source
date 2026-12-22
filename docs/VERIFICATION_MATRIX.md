@@ -214,3 +214,28 @@ Full evidence and numbers: `docs/PHASE_3_1_LOCAL_REPORT.md`, `docs/evidence/phas
 | P31-10 | Acceptance suite before/after | **21/30 → 21/30 (DE 8→10/12)** | a0029bc: DE 8, SQ 4, KS 0, EN 9; c500e98 + structured facts: DE 10, SQ 2, KS 0, EN 9; price errors fixed by fact grounding |
 | P31-11 | Qwen3-4B-Q4_K_M fit | **DEFERRED** | 2.33 GiB, sha256 7485fe6f…, Apache-2.0; disk 9.9 GiB and ~1 GiB free RAM → not downloaded |
 | P31-12 | Backend verify after repair | **PASS** | licence gate, ruff, mypy, pytest all green (see commit) |
+
+---
+
+## Phase 3.1 final local acceptance (2026-12-22 evening, revision a38b75a)
+
+Environment: Windows 11, i3-9100 4 threads, 15.66 GB RAM, no GPU, native dev-lite.
+Full report: `docs/PHASE_3_1_FINAL_LOCAL_ACCEPTANCE.md`; evidence: `docs/evidence/phase3_1_final/`.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| F-1 | Local Voice Test Mode tool | **PASS** | `scripts/local_voice_mode.py` (status/prepare/warm/restore-supabase) + 3 unit tests; status report verified live |
+| F-2 | Approved cleanup + RAM actions | **PASS** | installer 490 MB removed; 11 Supabase containers stopped (volumes preserved); Discord + Edge closed; RAM free 1.06 → 2.00–2.24 GiB |
+| F-3 | Disk target 15 GiB | **NOT MET** | 9.6–10.2 GiB free: pagefile grew to 13.9 GB (not reduced); Docker vhdx 18.17 GiB cannot be compacted (wsl blocked, not admin); Chrome cache not approved |
+| F-4 | Qwen3-4B evaluation | **DEFERRED** | 2.33 GiB / Apache-2.0; disk 9.6 GiB (<15) and RAM 2.0 GiB (<4) — blockers documented |
+| F-5 | 35-item benchmark (Qwen3-1.7B, text) | **14/33 (42 %)** | `benchmark_phase31_17b.json`: DE 4/10, EN 7/10, SQ 2/10, KS 1/5; 8 critical factual failures; 2 interruption items (EN9/SQ9) not run separately |
+| F-6 | Voice benchmark subset (5 items × DE/EN/SQ) | **5/15** | `voice_benchmark_subset.json`: DE 3/5, EN 2/5, SQ 0/5 |
+| F-7 | Voice latency after RAM optimisation | **PARTIAL** | DE 3-turn warm first-audio 9.5–9.7 s (cold 15.9 s); 15-turn median 12.99 s, p95 19.54 s — targets (3–5 s / <8 s) missed; stage breakdown recorded |
+| F-8 | Interruption | **PASS** | `interrupt_metrics.audio_stop_ms=5.3`, 0 stale chunks, next utterance answered; client-observed 0.64 s |
+| F-9 | Persistent Piper feasibility (investigation for Arena) | **DONE** | 3 separate calls 6.09 s vs one long-lived process 2.18 s total; `-d` per-line WAVs: 0.36 s/phrase after warm-up |
+| F-10 | All 5 voices verified through app | **PASS** | preview PCM 79,872–120,320 B, 1.69–2.46 s, `simulated=false`; preview page `voice_samples/index.html` |
+| F-11 | Real human microphone acceptance (owner) | **PASS (owner-reported)** | owner "Tested — worked" for 9 checks; API log: 11 recognized real-mic utterances + restart session, no errors, readiness verified |
+| F-12 | Backend verify | **PASS** | licence gate, ruff, mypy, pytest all green (see commit) |
+| P3.1-L1 | latency and interruption | **PARTIAL** | interruption PASS; latency targets FAIL |
+| P3.1-Q1 | multilingual intelligence | **FAIL** | 42 % on 35-item benchmark, 8 critical factual failures; 4B deferred |
+| P3.1-V1 | voice quality and listening acceptance | **PASS (with limits)** | owner live mic test PASS; Gheg voice nonexistent; EN/SQ subjective quality not rated |

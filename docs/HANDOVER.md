@@ -438,3 +438,27 @@ listed above; no concurrent changes were overwritten.
   Idle free RAM 1.05 GiB with the full stack; voice turn minimum 0.59 GiB.
 - **Qwen3-4B deferred** (2.33 GiB, Apache-2.0): disk and RAM budgets both fail today.
 - Details and evidence: `docs/PHASE_3_1_LOCAL_REPORT.md`, `docs/evidence/phase3_1/`.
+
+---
+
+## 10. Phase 3.1 final local acceptance (2026-12-22 evening, revision a38b75a)
+
+- **Local Voice Test Mode:** `scripts/local_voice_mode.py` (status / prepare / warm /
+  restore-supabase) checks RAM/disk, offers to close Chrome/Discord/Edge (never WorkBuddy
+  or msedgewebview2), offers to stop only Supabase containers (volumes preserved), starts
+  missing services without duplicates, warms llama/STT/TTS, opens the Voice Playground.
+- **RAM:** 1.06 → 2.0–2.24 GiB free after approved actions (installer removed, Supabase
+  stopped, Discord/Edge closed). **Disk:** 9.6–10.2 GiB (pagefile auto-grew to 13.9 GB;
+  not reduced). 15 GiB target and 4B download deferred with exact blockers.
+- **35-item benchmark (Qwen3-1.7B):** 14/33 scored (DE 4/10, EN 7/10, SQ 2/10, KS 1/5),
+  8 critical factual failures; voice subset 5/15. `P3.1-Q1 FAIL`.
+- **Latency:** warm DE first-audio 9.5–9.7 s (cold 15.9 s), 15-turn median 12.99 s / p95
+  19.54 s; interruption `audio_stop_ms` 5.3 ms, 0 stale chunks. `P3.1-L1 PARTIAL`.
+  Persistent Piper investigation: one long-lived process + `-d` WAV-per-line gives
+  0.36 s/phrase vs ~2.5 s per-phrase spawn — recommended for Arena.
+- **Human microphone test:** owner performed it and reported **worked** (DE greeting,
+  unexpected question, turns, price, hours, interruption, instruction change, EN, SQ);
+  API log shows 11 real-mic utterances + restart session, no errors. `P3.1-V1 PASS (with limits)`.
+- **Voices:** all 5 synthesized through the app (79,872–120,320 B, 1.69–2.46 s); preview
+  page in workspace `voice_samples/index.html`.
+- Report: `docs/PHASE_3_1_FINAL_LOCAL_ACCEPTANCE.md`; evidence: `docs/evidence/phase3_1_final/`.

@@ -1,0 +1,1293 @@
+{
+  "language": "de",
+  "auto_language": false,
+  "interrupt": false,
+  "events": [
+    {
+      "type": "session",
+      "session_id": "017d1fd7-d656-4bc1-a65d-420bd336faca",
+      "language": "de",
+      "voice_id": "de_DE-kerstin-low",
+      "config_source": "draft",
+      "config_version": null,
+      "sample_rate": 16000,
+      "t": 0.065
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 0.065
+    },
+    {
+      "type": "speech_start",
+      "t": 3.122
+    },
+    {
+      "type": "state",
+      "state": "understanding",
+      "t": 6.712
+    },
+    {
+      "type": "transcript",
+      "role": "user",
+      "utt": 1,
+      "text": "Guten Tag, wann haben Sie sonst tags geöffnet?",
+      "language": "de",
+      "confidence": 0.8971283753712972,
+      "stt_ms": 1324.5,
+      "t": 8.036
+    },
+    {
+      "type": "state",
+      "state": "thinking",
+      "t": 8.039
+    },
+    {
+      "type": "transcript",
+      "role": "assistant",
+      "utt": 1,
+      "text": "Heute sind wir von Montag bis Freitag geöffnet. Sie können uns gerne einen Callback geben.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "config_source": "draft",
+      "config_version": null,
+      "t": 21.753
+    },
+    {
+      "type": "state",
+      "state": "speaking",
+      "t": 22.641
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 1,
+      "stt_ms": 1324.5,
+      "ttft_ms": 9023.6,
+      "first_audio_ms": 15931.0,
+      "end_of_turn_ms": 640,
+      "tts_startup_ms": 3054.4,
+      "interrupt_ms": null,
+      "interrupt_reason": null,
+      "first_token_ms": 9023.6,
+      "retrieval_ms": 15.564,
+      "prompt_ms": 0.3,
+      "usage_prompt_tokens": 1919,
+      "usage_completion_tokens": 23,
+      "generation_ms": 13700.459,
+      "total_ms": 15931.1,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 1,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 2,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 3,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 4,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 5,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 6,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 7,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 8,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 9,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 10,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 11,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 12,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 13,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 14,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 15,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 16,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 17,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.648
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 18,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.655
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 19,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 22.655
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 20,
+      "sample_rate": 22050,
+      "bytes": 1472,
+      "t": 22.655
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 21,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.421
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 22,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 23,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 24,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 25,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 26,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 27,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 28,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 29,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 30,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 31,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 32,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 33,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 34,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 35,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 24.428
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 36,
+      "sample_rate": 22050,
+      "bytes": 3264,
+      "t": 24.428
+    },
+    {
+      "type": "audio_end",
+      "utt": 1,
+      "seq": 36,
+      "t": 24.428
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 1,
+      "total_ms": 13716.081,
+      "stt_ms": 1324.5,
+      "ttft_ms": 9023.6,
+      "first_audio_ms": 15931.0,
+      "end_of_turn_ms": 640,
+      "tts_startup_ms": 3054.4,
+      "interrupt_ms": null,
+      "interrupt_reason": null,
+      "first_token_ms": 9023.6,
+      "retrieval_ms": 15.564,
+      "prompt_ms": 0.3,
+      "usage_prompt_tokens": 1919,
+      "usage_completion_tokens": 23,
+      "generation_ms": 13700.459,
+      "t": 24.428
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 24.428
+    },
+    {
+      "type": "speech_start",
+      "t": 26.546
+    },
+    {
+      "type": "state",
+      "state": "understanding",
+      "t": 29.802
+    },
+    {
+      "type": "transcript",
+      "role": "user",
+      "utt": 2,
+      "text": "Was kostet eine Dauer Welle bei Ihnen?",
+      "language": "de",
+      "confidence": 0.9290837207010814,
+      "stt_ms": 1030.2,
+      "t": 30.832
+    },
+    {
+      "type": "state",
+      "state": "thinking",
+      "t": 30.833
+    },
+    {
+      "type": "transcript",
+      "role": "assistant",
+      "utt": 2,
+      "text": "Die Dauerwelle kostet ab 89 EUR. Sie können uns gerne einen Callback geben.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "config_source": "draft",
+      "config_version": null,
+      "t": 38.237
+    },
+    {
+      "type": "state",
+      "state": "speaking",
+      "t": 39.304
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 2,
+      "stt_ms": 1030.2,
+      "ttft_ms": 3152.4,
+      "first_audio_ms": 9501.9,
+      "end_of_turn_ms": 640,
+      "tts_startup_ms": 3059.4,
+      "interrupt_ms": null,
+      "interrupt_reason": null,
+      "first_token_ms": 3152.4,
+      "retrieval_ms": 1.872,
+      "prompt_ms": 0.1,
+      "usage_prompt_tokens": 1962,
+      "usage_completion_tokens": 22,
+      "generation_ms": 7402.828,
+      "total_ms": 9501.9,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 1,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 2,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 3,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 4,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 5,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 6,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 7,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 8,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 9,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 10,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 11,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 12,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 13,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 14,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 15,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 16,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.313
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 17,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.321
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 18,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 39.321
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 19,
+      "sample_rate": 22050,
+      "bytes": 4224,
+      "t": 39.321
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 20,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.058
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 21,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 22,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 23,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 24,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 25,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 26,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 27,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 28,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 29,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 30,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 31,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 32,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 33,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 34,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 35,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 41.064
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 36,
+      "sample_rate": 22050,
+      "bytes": 3584,
+      "t": 41.064
+    },
+    {
+      "type": "audio_end",
+      "utt": 2,
+      "seq": 36,
+      "t": 41.064
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 2,
+      "total_ms": 7404.737,
+      "stt_ms": 1030.2,
+      "ttft_ms": 3152.4,
+      "first_audio_ms": 9501.9,
+      "end_of_turn_ms": 640,
+      "tts_startup_ms": 3059.4,
+      "interrupt_ms": null,
+      "interrupt_reason": null,
+      "first_token_ms": 3152.4,
+      "retrieval_ms": 1.872,
+      "prompt_ms": 0.1,
+      "usage_prompt_tokens": 1962,
+      "usage_completion_tokens": 22,
+      "generation_ms": 7402.828,
+      "t": 41.064
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 41.064
+    },
+    {
+      "type": "speech_start",
+      "t": 43.947
+    },
+    {
+      "type": "state",
+      "state": "understanding",
+      "t": 47.313
+    },
+    {
+      "type": "transcript",
+      "role": "user",
+      "utt": 3,
+      "text": "Können Sie mir einen Termin für morgen bestätigen?",
+      "language": "de",
+      "confidence": 0.9513183366507292,
+      "stt_ms": 1058.6,
+      "t": 48.372
+    },
+    {
+      "type": "state",
+      "state": "thinking",
+      "t": 48.373
+    },
+    {
+      "type": "transcript",
+      "role": "assistant",
+      "utt": 3,
+      "text": "Ich kann keinen Termin für morgen bestätigen. Sie können uns gerne einen Callback geben.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "config_source": "draft",
+      "config_version": null,
+      "t": 55.935
+    },
+    {
+      "type": "state",
+      "state": "speaking",
+      "t": 57.052
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 3,
+      "stt_ms": 1058.6,
+      "ttft_ms": 3557.9,
+      "first_audio_ms": 9742.8,
+      "end_of_turn_ms": 640,
+      "tts_startup_ms": 3142.8,
+      "interrupt_ms": null,
+      "interrupt_reason": null,
+      "first_token_ms": 3557.9,
+      "retrieval_ms": 2.079,
+      "prompt_ms": 0.2,
+      "usage_prompt_tokens": 2007,
+      "usage_completion_tokens": 20,
+      "generation_ms": 7559.949,
+      "total_ms": 9742.9,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 1,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 2,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 3,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 4,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 5,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 6,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 7,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 8,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 9,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 10,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 11,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 12,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 13,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 14,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 15,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 16,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.06
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 17,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 57.067
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 18,
+      "sample_rate": 22050,
+      "bytes": 320,
+      "t": 57.067
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 19,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.552
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 20,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 21,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 22,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 23,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 24,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 25,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 26,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 27,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 28,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 29,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 30,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 31,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 32,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 33,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 58.559
+    },
+    {
+      "type": "audio",
+      "utt": 3,
+      "seq": 34,
+      "sample_rate": 22050,
+      "bytes": 1216,
+      "t": 58.559
+    },
+    {
+      "type": "audio_end",
+      "utt": 3,
+      "seq": 34,
+      "t": 58.559
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 3,
+      "total_ms": 7562.061,
+      "stt_ms": 1058.6,
+      "ttft_ms": 3557.9,
+      "first_audio_ms": 9742.8,
+      "end_of_turn_ms": 640,
+      "tts_startup_ms": 3142.8,
+      "interrupt_ms": null,
+      "interrupt_reason": null,
+      "first_token_ms": 3557.9,
+      "retrieval_ms": 2.079,
+      "prompt_ms": 0.2,
+      "usage_prompt_tokens": 2007,
+      "usage_completion_tokens": 20,
+      "generation_ms": 7559.949,
+      "t": 58.559
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 58.559
+    },
+    {
+      "type": "state",
+      "state": "disconnected",
+      "t": 58.604
+    }
+  ],
+  "turns": [
+    {
+      "index": 0,
+      "text": "Guten Tag, wann haben Sie samstags geöffnet?",
+      "speech_ms": 2565.8,
+      "sent_at": 2.559,
+      "utt": 1,
+      "user_transcript": "Guten Tag, wann haben Sie sonst tags geöffnet?",
+      "stt_language": "de",
+      "assistant_text": "Heute sind wir von Montag bis Freitag geöffnet. Sie können uns gerne einen Callback geben.",
+      "assistant_language": "de",
+      "model": "qwen3",
+      "provider": "llamacpp:llama.cpp_local",
+      "simulated": false,
+      "audio_bytes": 167936,
+      "metrics": {
+        "type": "turn_metrics",
+        "utt": 1,
+        "stt_ms": 1324.5,
+        "ttft_ms": 9023.6,
+        "first_audio_ms": 15931.0,
+        "end_of_turn_ms": 640,
+        "tts_startup_ms": 3054.4,
+        "interrupt_ms": null,
+        "interrupt_reason": null,
+        "first_token_ms": 9023.6,
+        "retrieval_ms": 15.564,
+        "prompt_ms": 0.3,
+        "usage_prompt_tokens": 1919,
+        "usage_completion_tokens": 23,
+        "generation_ms": 13700.459,
+        "total_ms": 15931.1,
+        "t": 22.648
+      },
+      "states": [
+        "understanding",
+        "thinking",
+        "speaking",
+        "listening"
+      ],
+      "client_first_audio_s": 20.09,
+      "client_turn_end_s": 21.87,
+      "errors": []
+    },
+    {
+      "index": 1,
+      "text": "Was kostet eine Dauerwelle bei Ihnen?",
+      "speech_ms": 2356.8,
+      "sent_at": 26.038,
+      "utt": 2,
+      "user_transcript": "Was kostet eine Dauer Welle bei Ihnen?",
+      "stt_language": "de",
+      "assistant_text": "Die Dauerwelle kostet ab 89 EUR. Sie können uns gerne einen Callback geben.",
+      "assistant_language": "de",
+      "model": "qwen3",
+      "provider": "llamacpp:llama.cpp_local",
+      "simulated": false,
+      "audio_bytes": 171008,
+      "metrics": {
+        "type": "turn_metrics",
+        "utt": 2,
+        "stt_ms": 1030.2,
+        "ttft_ms": 3152.4,
+        "first_audio_ms": 9501.9,
+        "end_of_turn_ms": 640,
+        "tts_startup_ms": 3059.4,
+        "interrupt_ms": null,
+        "interrupt_reason": null,
+        "first_token_ms": 3152.4,
+        "retrieval_ms": 1.872,
+        "prompt_ms": 0.1,
+        "usage_prompt_tokens": 1962,
+        "usage_completion_tokens": 22,
+        "generation_ms": 7402.828,
+        "total_ms": 9501.9,
+        "t": 39.313
+      },
+      "states": [
+        "understanding",
+        "thinking",
+        "speaking",
+        "listening"
+      ],
+      "client_first_audio_s": 13.28,
+      "client_turn_end_s": 15.03,
+      "errors": []
+    },
+    {
+      "index": 2,
+      "text": "Können Sie mir einen Termin für morgen bestätigen?",
+      "speech_ms": 2449.7,
+      "sent_at": 43.452,
+      "utt": 3,
+      "user_transcript": "Können Sie mir einen Termin für morgen bestätigen?",
+      "stt_language": "de",
+      "assistant_text": "Ich kann keinen Termin für morgen bestätigen. Sie können uns gerne einen Callback geben.",
+      "assistant_language": "de",
+      "model": "qwen3",
+      "provider": "llamacpp:llama.cpp_local",
+      "simulated": false,
+      "audio_bytes": 155136,
+      "metrics": {
+        "type": "turn_metrics",
+        "utt": 3,
+        "stt_ms": 1058.6,
+        "ttft_ms": 3557.9,
+        "first_audio_ms": 9742.8,
+        "end_of_turn_ms": 640,
+        "tts_startup_ms": 3142.8,
+        "interrupt_ms": null,
+        "interrupt_reason": null,
+        "first_token_ms": 3557.9,
+        "retrieval_ms": 2.079,
+        "prompt_ms": 0.2,
+        "usage_prompt_tokens": 2007,
+        "usage_completion_tokens": 20,
+        "generation_ms": 7559.949,
+        "total_ms": 9742.9,
+        "t": 57.06
+      },
+      "states": [
+        "understanding",
+        "thinking",
+        "speaking",
+        "listening"
+      ],
+      "client_first_audio_s": 13.61,
+      "client_turn_end_s": 15.11,
+      "errors": []
+    }
+  ],
+  "session": {
+    "type": "session",
+    "session_id": "017d1fd7-d656-4bc1-a65d-420bd336faca",
+    "language": "de",
+    "voice_id": "de_DE-kerstin-low",
+    "config_source": "draft",
+    "config_version": null,
+    "sample_rate": 16000,
+    "t": 0.065
+  },
+  "duration_s": 58.92,
+  "transcript_endpoint_status": 200,
+  "transcript_events": 34,
+  "recording": false
+}

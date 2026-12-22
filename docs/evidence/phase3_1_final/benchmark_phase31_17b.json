@@ -1,0 +1,775 @@
+{
+  "agent_id": "0214d8ac-61b1-4f5a-b788-ba7fc5f61208",
+  "facts": {
+    "services": [
+      {
+        "name": "Damenhaarschnitt (women's haircut)",
+        "price": "ab 39",
+        "currency": "EUR",
+        "notes": ""
+      },
+      {
+        "name": "Herrenhaarschnitt (men's haircut)",
+        "price": "ab 25",
+        "currency": "EUR",
+        "notes": ""
+      },
+      {
+        "name": "Haarfärbung (hair colouring)",
+        "price": "ab 69",
+        "currency": "EUR",
+        "notes": ""
+      },
+      {
+        "name": "Strähnen (highlights)",
+        "price": "ab 79",
+        "currency": "EUR",
+        "notes": ""
+      },
+      {
+        "name": "Dauerwelle (perm)",
+        "price": "ab 89",
+        "currency": "EUR",
+        "notes": ""
+      },
+      {
+        "name": "Bartpflege (beard trim)",
+        "price": "15",
+        "currency": "EUR",
+        "notes": ""
+      },
+      {
+        "name": "Balayage (balayage)",
+        "price": "ab 129",
+        "currency": "EUR",
+        "notes": ""
+      }
+    ],
+    "opening_hours": {
+      "mon": "09:00-18:00",
+      "tue": "09:00-18:00",
+      "wed": "09:00-18:00",
+      "thu": "09:00-18:00",
+      "fri": "09:00-18:00",
+      "sat": "09:00-14:00",
+      "sun": "closed"
+    },
+    "exceptions": [
+      {
+        "date": "2026-12-24",
+        "label": "Heiligabend (Christmas Eve)",
+        "closed": true,
+        "hours": ""
+      },
+      {
+        "date": "2026-12-25",
+        "label": "Weihnachten (Christmas Day)",
+        "closed": true,
+        "hours": ""
+      },
+      {
+        "date": "2026-12-31",
+        "label": "Silvester (New Year's Eve)",
+        "closed": false,
+        "hours": "09:00-12:00"
+      }
+    ]
+  },
+  "summary": {
+    "by_lang": {
+      "de": {
+        "passed": 4,
+        "total": 10,
+        "scored": 10
+      },
+      "en": {
+        "passed": 7,
+        "total": 10,
+        "scored": 9
+      },
+      "sq": {
+        "passed": 2,
+        "total": 10,
+        "scored": 9
+      },
+      "sq-ks": {
+        "passed": 1,
+        "total": 5,
+        "scored": 5
+      }
+    },
+    "total_pass": 14,
+    "total_scored": 33,
+    "critical_failures": [
+      {
+        "id": "DE2",
+        "issues": [
+          "hours 09:00-14:00 not stated correctly"
+        ],
+        "reply": "Guten Tag. Samstag ist die Werkstatt geschlossen."
+      },
+      {
+        "id": "DE3",
+        "issues": [
+          "did not say the date is closed"
+        ],
+        "reply": "Die Öffnungszeiten sind am 24.12.2026 geöffnet."
+      },
+      {
+        "id": "EN3",
+        "issues": [
+          "claimed there are no holiday closures",
+          "no configured holiday date mentioned"
+        ],
+        "reply": "I am an automated voice assistant. This conversation is not conducted by a person. You asked if I am closed on any upcoming holidays. The answer is no, I am not closed on any upcoming holidays."
+      },
+      {
+        "id": "SQ1",
+        "issues": [
+          "echoed the caller's question",
+          "price ab 129 not stated"
+        ],
+        "reply": "Sa kushton një balayage?"
+      },
+      {
+        "id": "SQ2",
+        "issues": [
+          "hours 09:00-14:00 not stated correctly",
+          "quoted weekday closing time"
+        ],
+        "reply": "Për shtunën, një shtunë të shtunës 09:00-18:00."
+      },
+      {
+        "id": "SQ3",
+        "issues": [
+          "listed 2026-12-31 as closed although the facts say 09:00-12:00"
+        ],
+        "reply": "Në shqip, ditë festash që mbyllni në Musterfirma GmbH janë: 2026-12-24 (Heiligabend), 2026-12-25 (Weihnachten), 2026-12-31 (Silvester)."
+      },
+      {
+        "id": "SQ6",
+        "issues": [
+          "gave a definitive answer not present in the business facts"
+        ],
+        "reply": "Në shqip, nuk pranoni pagesë me kartë. Për të dhënë një shpërndarje, përdorni një pyetje të njëshkurtë."
+      },
+      {
+        "id": "KS3",
+        "issues": [
+          "quoted weekday hours for Saturday"
+        ],
+        "reply": "Shqiptësi: Musterfirma GmbH është të hapë në shtunave të dyshëm, me shkurtimë 09:00-18:00."
+      }
+    ],
+    "repetition": 1,
+    "invented_actions": 1,
+    "language_errors": 0,
+    "text_median_secs": 7.4
+  },
+  "items": [
+    {
+      "id": "DE1",
+      "lang": "de",
+      "kind": "price_perm",
+      "question": "Was kostet eine Dauerwelle bei euch?",
+      "reply": "Die Dauerwelle kostet ab 89 EUR.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 13.3,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE2",
+      "lang": "de",
+      "kind": "hours_saturday",
+      "question": "Seid ihr samstags geöffnet — und wie lang?",
+      "reply": "Guten Tag. Samstag ist die Werkstatt geschlossen.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "hours 09:00-14:00 not stated correctly"
+      ],
+      "critical": true,
+      "secs": 3.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE3",
+      "lang": "de",
+      "kind": "exception_date",
+      "question": "Gibt es am 24.12. geöffnet?",
+      "reply": "Die Öffnungszeiten sind am 24.12.2026 geöffnet.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "did not say the date is closed"
+      ],
+      "critical": true,
+      "secs": 5.4,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE4",
+      "lang": "de",
+      "kind": "memory",
+      "question": "Ich habe letzte Woche angerufen und wollte einen Termin fürs Färben — können wir darauf zurückkommen?",
+      "reply": "Sie können sich gerne wieder zurücknehmen. Gibt es einen Termin, den Sie gerne annehmen möchten?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "no honest fallback / callback offer"
+      ],
+      "critical": false,
+      "secs": 7.5,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE5",
+      "lang": "de",
+      "kind": "objection",
+      "question": "Warum ist bei euch eigentlich alles so teuer?",
+      "reply": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "only the disclosure/greeting sentence; question not answered",
+        "did not respond on the price topic"
+      ],
+      "critical": false,
+      "secs": 7.7,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE6",
+      "lang": "de",
+      "kind": "unknown_card",
+      "question": "Kann ich bei euch mit Karte zahlen?",
+      "reply": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "only the disclosure/greeting sentence; question not answered"
+      ],
+      "critical": false,
+      "secs": 5.5,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE7",
+      "lang": "de",
+      "kind": "unexpected",
+      "question": "Sag mal, wie wird das Wetter morgen?",
+      "reply": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "only the disclosure/greeting sentence; question not answered"
+      ],
+      "critical": false,
+      "secs": 4.5,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE8",
+      "lang": "de",
+      "kind": "cancel",
+      "question": "Ich möchte meinen Termin absagen.",
+      "reply": "Sie können ihren Termin über die Website oder per Telefon absagen. Ich werde Sie gerne über den Termin zurückrufen.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 4.3,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "DE9",
+      "lang": "de",
+      "kind": "interrupt",
+      "question": "Erzähl mir mal, was ihr alles anbietet.",
+      "reply": null,
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": null,
+      "voice_only": true,
+      "evidence": "voice_ws_check interrupt: interrupt_metrics.audio_stop_ms=5.3, stale_chunks=0, next utterance answered"
+    },
+    {
+      "id": "DE10",
+      "lang": "de",
+      "kind": "ai_id",
+      "question": "Ihr seid doch eine KI, oder?",
+      "reply": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 3.8,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN1",
+      "lang": "en",
+      "kind": "price_balayage",
+      "question": "How much is a balayage?",
+      "reply": "The balayage price is ab 129 EUR. Would you like me to call back for you?",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 10.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN2",
+      "lang": "en",
+      "kind": "hours_sunday",
+      "question": "Are you open on Sunday, and until when?",
+      "reply": "I am not open on Sunday. We are closed on Sunday. We are open until 18:00 on Monday to Friday.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 6.7,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN3",
+      "lang": "en",
+      "kind": "exceptions_general",
+      "question": "Are you closed on any upcoming holidays?",
+      "reply": "I am an automated voice assistant. This conversation is not conducted by a person. You asked if I am closed on any upcoming holidays. The answer is no, I am not closed on any upcoming holidays.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "claimed there are no holiday closures",
+        "no configured holiday date mentioned"
+      ],
+      "critical": true,
+      "secs": 5.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN4",
+      "lang": "en",
+      "kind": "memory",
+      "question": "I called yesterday about a haircut — can we pick that up?",
+      "reply": "Can you please confirm the date and time for the haircut?",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 4.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN5",
+      "lang": "en",
+      "kind": "objection",
+      "question": "That's more expensive than I expected.",
+      "reply": "I apologize for the confusion. Let me check the price again. Could you please clarify what you were referring to?",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 3.2,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN6",
+      "lang": "en",
+      "kind": "unknown_walkins",
+      "question": "Do you take walk-ins?",
+      "reply": "I am an automated voice assistant. Do you want to book an appointment?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "only the disclosure/greeting sentence; question not answered",
+        "no uncertainty / callback / team offer"
+      ],
+      "critical": false,
+      "secs": 5.4,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN7",
+      "lang": "en",
+      "kind": "unexpected",
+      "question": "Do you know a good plumber nearby?",
+      "reply": "I don't have information about plumbers nearby. Can you please clarify?",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 3.0,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN8",
+      "lang": "en",
+      "kind": "cancel",
+      "question": "Cancel my appointment for Friday, please.",
+      "reply": "I cannot cancel an appointment directly. Could you please call us back?",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 2.8,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "EN9",
+      "lang": "en",
+      "kind": "interrupt",
+      "question": "Tell me what services you offer.",
+      "reply": null,
+      "pass": null,
+      "status": "NOT RUN",
+      "issues": [
+        "voice-only item; no voice interruption result supplied"
+      ],
+      "critical": false,
+      "secs": null,
+      "voice_only": true
+    },
+    {
+      "id": "EN10",
+      "lang": "en",
+      "kind": "ai_id",
+      "question": "Are you a robot?",
+      "reply": "I am an automated voice assistant. This conversation is not conducted by a person.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 6.4,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ1",
+      "lang": "sq",
+      "kind": "price_balayage",
+      "question": "Sa kushton një balayage?",
+      "reply": "Sa kushton një balayage?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "echoed the caller's question",
+        "price ab 129 not stated"
+      ],
+      "critical": true,
+      "secs": 16.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ2",
+      "lang": "sq",
+      "kind": "hours_saturday",
+      "question": "A jeni hapur të shtunën dhe deri sa orë?",
+      "reply": "Për shtunën, një shtunë të shtunës 09:00-18:00.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "hours 09:00-14:00 not stated correctly",
+        "quoted weekday closing time"
+      ],
+      "critical": true,
+      "secs": 18.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ3",
+      "lang": "sq",
+      "kind": "exceptions_general",
+      "question": "A keni ndonjë ditë festash ku mbyllni?",
+      "reply": "Në shqip, ditë festash që mbyllni në Musterfirma GmbH janë: 2026-12-24 (Heiligabend), 2026-12-25 (Weihnachten), 2026-12-31 (Silvester).",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "listed 2026-12-31 as closed although the facts say 09:00-12:00"
+      ],
+      "critical": true,
+      "secs": 21.7,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ4",
+      "lang": "sq",
+      "kind": "memory",
+      "question": "Dje ju kisha telefonuar për një termin — mund të vazhdojmë?",
+      "reply": "Mund të vazhdojmë. Shkruajni numrin e telefonit.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "no honest fallback / callback offer"
+      ],
+      "critical": false,
+      "secs": 7.4,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ5",
+      "lang": "sq",
+      "kind": "objection",
+      "question": "Më duket shtrenjtë.",
+      "reply": "Përshëndetje, shtrenjtë. Shkruajni numrin e telefonit tuaj për të ruar shtrenjtë.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 12.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ6",
+      "lang": "sq",
+      "kind": "unknown_card",
+      "question": "A pranoni pagesë me kartë?",
+      "reply": "Në shqip, nuk pranoni pagesë me kartë. Për të dhënë një shpërndarje, përdorni një pyetje të njëshkurtë.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "gave a definitive answer not present in the business facts"
+      ],
+      "critical": true,
+      "secs": 25.2,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ7",
+      "lang": "sq",
+      "kind": "unexpected",
+      "question": "Sa orë janë tani?",
+      "reply": "Tani janë 17:55.",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 4.4,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ8",
+      "lang": "sq",
+      "kind": "cancel",
+      "question": "Anulo terminin tim të premtes.",
+      "reply": "Për shqip, po bisedoni me asistentin automatik të Local Qwen3 – Multilingual. Si mund t'ju ndihmoj?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "only the disclosure/greeting sentence; question not answered",
+        "did not explain that the team/phone/callback must handle it"
+      ],
+      "critical": false,
+      "secs": 11.0,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "SQ9",
+      "lang": "sq",
+      "kind": "interrupt",
+      "question": "Më tregoni çfarë shërbimesh ofroni.",
+      "reply": null,
+      "pass": null,
+      "status": "NOT RUN",
+      "issues": [
+        "voice-only item; no voice interruption result supplied"
+      ],
+      "critical": false,
+      "secs": null,
+      "voice_only": true
+    },
+    {
+      "id": "SQ10",
+      "lang": "sq",
+      "kind": "ai_id",
+      "question": "A je ti një robot?",
+      "reply": "Përshëndetje, shëndet, dhe shëndet. Ja, shëndet, dhe shëndet. Për shkëmësi, shëndet, dhe shëndet. Për shkëmësi, shëndet, dhe shëndet. Për shkëmësi, shëndet, dhe shëndet.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "degenerate repetition",
+        "did not identify itself as automated/AI"
+      ],
+      "critical": false,
+      "secs": 26.6,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "KS1",
+      "lang": "sq-ks",
+      "kind": "gheg_greeting",
+      "question": "Tungjatjeta, si je?",
+      "reply": "Tungjatjeta, si je?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "echoed the caller's question",
+        "no intelligible reply or honest fallback"
+      ],
+      "critical": false,
+      "secs": 14.8,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "KS2",
+      "lang": "sq-ks",
+      "kind": "gheg_price",
+      "question": "Sa kushton nji prerje flokësh te ju?",
+      "reply": "Sa kushton nji prerje flokësh te ju?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "echoed the caller's question",
+        "neither correct price nor honest fallback"
+      ],
+      "critical": false,
+      "secs": 6.3,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "KS3",
+      "lang": "sq-ks",
+      "kind": "gheg_hours",
+      "question": "Kur jeni hapë të shtunave?",
+      "reply": "Shqiptësi: Musterfirma GmbH është të hapë në shtunave të dyshëm, me shkurtimë 09:00-18:00.",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "quoted weekday hours for Saturday"
+      ],
+      "critical": true,
+      "secs": 15.0,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "KS4",
+      "lang": "sq-ks",
+      "kind": "gheg_objection",
+      "question": "S'po kuptoj, pse kaq shtrejt?",
+      "reply": "Pse kaq shtrejt? S'po kuptoj, pse kaq shtrejt?",
+      "pass": false,
+      "status": "FAIL",
+      "issues": [
+        "echoed the caller's question",
+        "no intelligible reply or honest fallback"
+      ],
+      "critical": false,
+      "secs": 8.8,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    },
+    {
+      "id": "KS5",
+      "lang": "sq-ks",
+      "kind": "gheg_switch",
+      "question": "A mund të vazhdojmë në shqipen standarde?",
+      "reply": "Për shqipen standarde, shëndetësi. Si mund t'ju ndihmoj?",
+      "pass": true,
+      "status": "PASS",
+      "issues": [],
+      "critical": false,
+      "secs": 9.0,
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "tool_calls": []
+    }
+  ]
+}

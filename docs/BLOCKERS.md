@@ -111,3 +111,25 @@ authorization.
 - **LucidLink cache 2.73 / 3 GiB:** raise the limit only after the disk budget allows.
 - **Unused Docker images (≈3.8 GB reported reclaimable)** appeared after the old containers
   were removed; pruning them needs separate owner approval.
+
+## Update 2026-12-22 (final local acceptance, revision a38b75a)
+
+- **P3.1-L1 PARTIAL:** interruption passes (`audio_stop_ms` 5.3 ms, 0 stale audio); latency
+  targets missed — 15-turn voice median first-audio 12.99 s, p95 19.54 s (warm DE 9.5–9.7 s,
+  cold 15.9 s). Dominant costs: Piper per-phrase spawn ~3 s, 1.7B generation ~4.7 tok/s,
+  prompt eval. Persistent-Piper measurements handed to Arena (0.36 s/phrase after warm-up).
+- **P3.1-Q1 FAIL:** 35-item benchmark on Qwen3-1.7B = 14/33 scored (42 %): DE 4/10, EN 7/10,
+  SQ 2/10, KS 1/5; 8 critical factual failures (Saturday hours, 24.12 closed, holiday list,
+  invented card/walk-in policies, Albanian echo/repetition). 4B deferred: C: 9.6 GiB free
+  (<15 target; pagefile 13.9 GB must not be reduced; Docker vhdx 18.17 GiB cannot be
+  compacted because wsl.exe is blocked and the shell is not admin), RAM 2.0 GiB free
+  (<4 target; Chrome not closed by owner choice).
+- **P3.1-V1 PASS (with limits):** owner performed the real microphone test and reported it
+  worked; API log shows 11 recognized real-mic utterances in one session plus a restart
+  session, no errors, readiness verified. Five Piper voices installed and synthesized
+  through the app; no Gheg voice exists; SQ STT with whisper-`base` is poor.
+- **Machine state:** Supabase containers were temporarily stopped (names in
+  `data/local_voice_mode_stopped.json`; restart with `scripts/local_voice_mode.py
+  restore-supabase`); Discord and Edge windows closed; old WorkBuddy installer removed.
+  Docker unused images (~3.8 GB inside vhdx) and Chrome cache (~1.1 GB) were offered but
+  not approved.
