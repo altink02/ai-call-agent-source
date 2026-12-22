@@ -533,42 +533,47 @@ PR #1 remains open/unmerged pending the owner-agreed handover.
 - Genuine 1.7B: ticket flow works with an explicit prompt (`T-5604882827` saved, spoken =
   stored); indirect prompt does not select the tool; callback tool runs but wording is weak.
 - Report: `docs/PHASE_3_1_CORRECTNESS.md` §Round 2.
-## 12. Completion round — connection findings (2026-12-23, same branch)
+## 12. Completion round — integration (2026-12-23, same branch)
 
-Five source-review findings reproduced with failing tests, then fixed (full
-table + fresh/upgraded-DB results + WorkBuddy procedure:
-`docs/PHASE_3_1_CORRECTNESS.md` §6):
+Two completion efforts landed on `arena/f5ba8a97-ai-call-agent-source`:
+round 2 (`0af4c14`, pushed first) implemented the server-owned confirmation
+workflow, structured confirmations, `_reconcile_sqlite_indexes`,
+`_insert_idempotent` and the 27-test `tests/test_phase31_end_to_end.py`
+(details: `docs/PHASE_3_1_CORRECTNESS.md` "Round 2"). This session's
+continuation was **rebased onto it without discarding either side** (no
+force-push; `0af4c14` untouched) and contributes on top:
 
-1. Conversation executor never passed `confirmed` → server-owned `PendingAction`
-   workflow (`agent/confirmation.py`): proposal → validated args → question in
-   the conversation language → strict caller verdict → stored args executed with
-   `confirmed=True`, verified row spoken through the guard. Model-supplied
-   confirmation flags are never trusted.
-2. Guard destroyed valid confirmations (status line read as business hours;
-   callback refs claimed by ticket patterns) → reference-always-claims-its-domain
-   + keyword disambiguation + temporal-anchor requirement for hours decisions.
-3. SQLite startup reconciler never added indexes → `_reconcile_sqlite_indexes`
-   + `_ensure_sqlite_schema` in `db/session.py`; duplicate conflicts reported,
-   never deleted; owner `alembic_version` untouched.
-4. Persistence conflicts left the session dirty → rollback + bounded reread by
-   deterministic reference; twin's saved row returned as `duplicate: true`;
-   only a genuinely missing row raises (uncertain ≠ confirmed failure).
-5. `Ja, bitte!` not recognized → verdict patterns fixed; validation now runs
-   BEFORE the confirmation gate in `tool_sdk.registry.execute`.
+1. **`tool_sdk` registry**: `ToolResult.error_code` +
+   argument validation BEFORE the confirmation gate (invalid arguments can
+   never become a pending action; both validation layers agree).
+2. **`tests/test_phase31_connections.py` (29)** — connection-finding
+   regression tests over the integrated implementation: approval chain for
+   ticket AND callback, verdict table de/en/sq, late-"yes"/unrelated-turn
+   invalidation, model `confirmed` flag untrusted, guard streaming +
+   tool-only fallback, duplicate recovery on separate sessions.
+3. **`tests/integration/test_phase31_existing_db.py` (7)** — complementary
+   DB paths: alembic `upgrade head` on a seeded pre-correctness copy,
+   fresh/repair/idempotency, owner `alembic_version` untouched, workflow
+   after upgrade, full engine-restart visibility.
+4. Docs integration (correctness §6, this section, matrix P31C-21..31,
+   BLOCKERS).
 
-**Gates:** ruff clean · mypy 98 files (`apps/api/app` + `tool-sdk`) ·
-**pytest 423 passed** (387 + 36 new: `tests/test_phase31_connections.py` 29 +
-`tests/integration/test_phase31_existing_db.py` 7) · `alembic check` no drift.
-Web untouched this round (round-1 tsc/build/vitest stand).
+**Gates (integrated):** ruff clean · mypy 97 files · **pytest 450 passed** ·
+`alembic check` no drift (head `p31a0bfref01`) · web untouched this round
+(round-1 tsc/build/vitest stand).
 
 **Branch note:** Arena restricts this session to
 `arena/f5ba8a97-ai-call-agent-source` — WorkBuddy's running installation and
 tested revision (`91738f1`) are untouched; single-writer handover applies
-(WorkBuddy pins its tested revision; this branch carries the completion patch).
-No force-push, no other branch, PR #1 still unmerged.
+(WorkBuddy pins its tested revision). No force-push, no other branch,
+PR #1 still unmerged.
 
-**NOT RUN here:** PostgreSQL/Docker schema paths (no PostgreSQL available —
-alembic remains the PostgreSQL path, untested this round), genuine small-model
-tool selection, microphone hardware, owner benchmark (P3.1-L1/Q1/V1 open).
+**NOT RUN here:** PostgreSQL/Docker schema paths (no PostgreSQL available),
+microphone hardware, owner benchmark (P3.1-L1 PARTIAL / Q1 FAIL / V1
+PASS-with-limits unchanged); round 2's genuine small-model results are
+reported separately in the correctness report §2.7, never mixed with the
+deterministic evidence.
 **Not done by instruction:** persistent-Piper runtime, appointment booking,
-WhatsApp, model downloads, UI redesign.
+WhatsApp, model downloads, UI redesign. Flagged, not dropped: benchmark
+rescoring, audible-interruption test, Albanian diagnosis, local launch-script
+forced-termination (separate approval), persistent-Piper implementation.

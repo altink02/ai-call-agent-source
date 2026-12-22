@@ -173,14 +173,18 @@ authorization.
   request ("Erstelle bitte ein Support-Ticket …"), not for an indirect one; callback wording
   can be poor. This is the existing P3.1-Q1 model-quality blocker, not a wiring defect.
 - **NOT RUN this round:** human microphone re-test, latency, benchmarks, web build.
-## Update 2026-12-23 — completion round (connection findings)
+## Update 2026-12-23 — completion round integrated (connection findings)
 
-Connection findings 1–5 (no `confirmed` in the conversation executor, guard
-destroying valid confirmations, SQLite startup never adding indexes, no conflict
-recovery, verdict pattern gap) are **REPRODUCED + FIXED** with 36 new
-deterministic tests; suite 423 passed. Full table: `docs/PHASE_3_1_CORRECTNESS.md`
-§6. PostgreSQL/Docker schema paths **NOT RUN** (no PostgreSQL here); genuine
-model selection / mic / latency remain owner-machine items — **P3.1-L1 PARTIAL /
-Q1 FAIL / V1 PASS-with-limits unchanged**; benchmark rescoring, audible-
-interruption test, Albanian diagnosis and persistent-Piper runtime remain
-separate, not-silent-dropped scope (see HANDOVER §12).
+Connection findings 1–5 are **REPRODUCED + FIXED** on the integrated branch:
+round 2 (`0af4c14`) implemented the server-owned confirmation workflow,
+structured confirmations, SQLite index reconciliation and race-safe inserts;
+this session added the `tool_sdk` validation-before-gate hardening and two
+regression suites (29 + 7 tests) verified against that implementation —
+full suite **450 passed**. Full tables: `docs/PHASE_3_1_CORRECTNESS.md`
+"Round 2" + §6. PostgreSQL/Docker schema paths **NOT RUN** (no PostgreSQL
+here); genuine model selection / mic / latency remain owner-machine items —
+**P3.1-L1 PARTIAL / Q1 FAIL / V1 PASS-with-limits unchanged**; round 2's
+genuine 1.7B results are reported separately in the correctness report §2.7.
+Benchmark rescoring, audible-interruption test, Albanian diagnosis and
+persistent-Piper runtime remain separate, not-silent-dropped scope (see
+HANDOVER §12).
