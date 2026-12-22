@@ -18,9 +18,17 @@
     "build": "b13584",
     "binary": "C:\\Users\\panti\\.local\\llama.cpp\\b13584\\llama-server.exe",
     "flags": [
-      "-c", "2048", "-t", "4", "-np", "1",
-      "--reasoning-budget", "0", "--no-webui",
-      "--chat-template-kwargs", "{\"enable_thinking\":false}"
+      "-c",
+      "4096",
+      "-t",
+      "4",
+      "-np",
+      "1",
+      "--reasoning-budget",
+      "0",
+      "--no-webui",
+      "--chat-template-kwargs",
+      "{\"enable_thinking\":false}"
     ],
     "endpoint": "http://127.0.0.1:8080/v1",
     "app_provider_type": "llamacpp",
@@ -34,11 +42,16 @@
   "measured": {
     "host": "Intel i3-9100 (4 threads), 16 GB RAM, Windows 11, no dedicated GPU",
     "cold_load_from_lucidlink_s": 105,
-    "ram_working_set_mb": 2421,
+    "ram_idle_mb": 736,
+    "ram_during_inference_mb": "1600-2330",
+    "ram_working_set_peak_mb": 2421,
+    "time_to_first_token_s": "0.93 (warm, 46-token prompt); 2.34 on a colder run",
+    "generation_tokens_per_s": "6.8 sustained on a 26-token reply (5.5 overall incl. prefill); 3.6-9.7 across runs",
     "prompt_eval_tokens_per_s": "65 (cached prefix), 14 (new tokens)",
-    "generation_tokens_per_s": "3.6-9.7",
-    "agent_first_turn_s": "16-30 (new session, ~1,800-token prompt prefill)",
-    "agent_followup_turn_s": "4-17"
+    "agent_first_turn_s": "16-48 (new session, ~1,800-token prompt prefill)",
+    "agent_followup_turn_s": "3.5-17",
+    "app_side_ram_mb": "API (python) ~51 MB, dashboard (node) ~75 MB",
+    "agent_multiturn_note": "context raised from 2048 to 4096: a 3-turn console session exceeded 2048 tokens (prompt ~2000 + history)"
   },
   "notes": "1.7B Q4 is a baseline, not a quality guarantee: German and English answers are usable; Albanian is answered in Albanian but wording quality is limited. Thinking mode must stay disabled (--reasoning-budget 0 / enable_thinking=false) or reasoning leaks into the reply."
 }

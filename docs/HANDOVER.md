@@ -157,8 +157,9 @@ CPU-only and zero-cost, through the existing provider abstraction and Phase 2's 
   (1,282,439,264 B, SHA256 `d2387ca2…d9bc7b5`, Apache-2.0), mmap-loaded straight from the
   mount (no local copy). Manifest: `docs/model-manifests/qwen3-1.7b-q4_k_m.json` (also in
   LucidLink `AI-Models/Model-Manifests/`).
-- **Server flags:** `-c 2048 -t 4 -np 1 --reasoning-budget 0 --no-webui
-  --chat-template-kwargs '{"enable_thinking":false}'` (thinking must stay off).
+- **Server flags:** `-c 4096 -t 4 -np 1 --reasoning-budget 0 --no-webui
+  --chat-template-kwargs '{"enable_thinking":false}'` (thinking must stay off; context raised
+  from 2048 to 4096 after a 3-turn console session overflowed 2048).
 - **App wiring:** provider `llama.cpp local` (`provider_type=llamacpp`,
   `base_url=http://127.0.0.1:8080/v1`, `default_model=Qwen3-1.7B-Q4_K_M.gguf`, `is_local=true`,
   priority 100, timeout 120 s); agent `Local Qwen3 – Multilingual` (`llm_model_key=qwen3`,
@@ -167,9 +168,13 @@ CPU-only and zero-cost, through the existing provider abstraction and Phase 2's 
   `detail="genuine inference succeeded"`, `reply_preview="OK"`, `simulated=false`,
   `recorded=true`, 1.5 s; `POST /providers/{id}/test` → `ok=true`, `HTTP 200` (~60 ms).
   Agent console: `simulated=false`, `provider=llamacpp:llama.cpp_local` on every turn.
-- **Measured:** cold load 105 s; ~2.4 GB RAM working set; prompt eval ~65 tok/s (cached) /
-  ~14 tok/s new; generation 3.6-9.7 tok/s; agent first turn 16-48 s (new session, ~1,800-token
-  prompt), follow-ups 4-17 s; C: ~6 GB free; LucidLink cache 1.6 GB.
+- **Measured:** cold load 105 s; llama-server.exe ~736 MB idle, 1.6-2.3 GB during inference
+  (peak working set 2.4 GB); API python ~51-162 MB, dashboard node ~55-99 MB; time to first
+  token 0.93 s warm (46-token prompt), 2.34 s on a colder run; generation ~6.8 tok/s on a
+  26-token reply (3.6-9.7 across runs); prompt eval ~65 tok/s (cached) / ~14 tok/s new; agent
+  first turn 16-48 s (new session, ~1,800-2,000-token prompt with tool schemas), follow-ups
+  3.5-17 s; C: 8.0 GB free at last measurement; LucidLink cache store 1.8 GB (no size limit
+  configured in LucidLink settings — it grows on C: as weights are read).
 - **Defects found and fixed on this path (each with a regression test):**
   1. `POST /providers/{id}/test` compared `health.state.value == "up"` but the SDK state is
      `healthy` — every healthy provider reported `ok: false`. `tests/integration/test_provider_health.py`.
@@ -184,13 +189,85 @@ CPU-only and zero-cost, through the existing provider abstraction and Phase 2's 
      reconciler emitted `DEFAULT {}` unquoted and the API refused to start on an existing
      database (`unrecognized token: "{"`). Now quoted/escaped.
      `tests/unit/test_sqlite_reconcile.py`.
-- **Quality limits (1.7B Q4, honest):** real inference works and DE/EN are mostly in-language,
-  but answers are inconsistent: one DE turn said "Samstag ist geschlossen" despite the company
-  facts, one EN turn replied in German, SQ is Albanian with imperfect wording. Treat 1.7B as a
-  baseline; tune instructions in Agent Studio or benchmark a 3-4B quantised model when disk/RAM
-  allow.
+  5. `ProviderRouter.execute()` built `ProviderUnavailable.detail` with `a.__dict__` on the
+     slotted `AttemptLog` → `AttributeError` → HTTP 500 non-JSON whenever every provider
+     failed (e.g. model context overflow). Now `dataclasses.asdict(a)`.
+     `tests/unit/test_router_attempts.py`.
+- **Quality limits (1.7B Q4, honest):** see §7 (25-turn structured suite). Real inference works,
+  but instruction-following is fragile once the full production prompt is assembled: DE normal
+  and DE multi-turn context are correct, prices and objection handling are wrong or ignored,
+  SQ degrades into repetition/echo, and EN frequently comes back in German. Root cause is the
+  model's capacity, not the prompt: the same system prompt with the language directive answered
+  directly (no tool schemas, ~1,150 tokens) replies in correct English; with the agent's 4
+  bound tool schemas (~1,690-2,000 tokens) it flips language or echoes the caller. Treat 1.7B
+  as a baseline; for usable phone quality either trim tool bindings/prompt or benchmark a 3-4B
+  quantised model when disk/RAM allow.
 - **Workspace helpers (outside the repo, in the WorkBuddy workspace):** `start_llm.py`
   (detached llama-server, `--status/--stop`), `run_local.py --no-browser --restart`
-  (API :8000 + dashboard :3000), `llm_probe.py`, `test_local_agent.py`.
+  (API :8000 + dashboard :3000), `llm_probe.py`, `test_local_agent.py`, `multilingual_test.py`,
+  `prompt_lang_probe.py`, `browser_check.mjs`.
 - **Not done yet:** Docker Compose boot (needs `infra/docker/.env` + `app.env` secrets and
-  disk for image builds), restart/LucidLink-reconnect test, STT/TTS neural models.
+  disk for image builds), restart/LucidLink-reconnect test, live call pipeline wiring of
+  STT/TTS (Pipecat voice worker not installed).
+
+## 7. Local verification round 2 (owner machine, 2026-12-22 late): speech, multilingual, instruction control
+
+**App runtime.** Native on the host (venv + `next start`), no `aica` containers running.
+API `127.0.0.1:8000`, dashboard `0.0.0.0:3000`, llama-server `127.0.0.1:8080`.
+`aiortc 1.18.0` present in `.venv`; **`pipecat-ai` is NOT installed** (only referenced in
+docs/decisions; the voice worker is optional and not running). Headless Chrome check of all
+dashboard pages: 0 console errors, 0 failed requests; HTTP 500 and React #441 did not
+reproduce on the current build.
+
+**Instruction control (proven).** PATCH `system_prompt` with marker text → next console reply
+begins with the marker and follows the new instruction; restoring the prompt removes it.
+Evidence: `instruction_change_results.json`. Model changes are real behaviour changes.
+
+**Multilingual suite (`multilingual_test.py`, 25 turns, 12 sections, new session per section,
+4 bound tools, salon Musterfirma GmbH facts, temp 0.3, max_tokens 140).** All 25 turns:
+`simulated=false`, `provider=llamacpp:llama.cpp_local`, no HTTP 500. Results are poor on
+quality — recorded honestly:
+
+| Section | Result |
+|---|---|
+| de_normal (Saturday hours) | correct: 09:00-14:00 |
+| de_sales (perm price) | **wrong**: said 39 EUR (women's haircut price) instead of 89 EUR |
+| de_unexpected (bicycles) | correct: does not sell bicycles |
+| de_troubleshooting (booking page down) | weak: asks caller to reopen the page, no callback offered |
+| de_objection (89 EUR too expensive) | **ignored**: generic greeting, no discount/objection answer |
+| de_multiturn (name Anna, hours, "what's my name") | correct: remembered name + hours over 3 turns |
+| sq_standard (open Saturday? haircut price?) | **failed**: repetition loop ("Shqipto…"), then echoed the question |
+| sq_kosovo_gheg (Tung, qysh je… / sa kushton…) | **failed**: meta-answer "Gjenero termin…", garbled "kushtë 39 EUR për gjimët" |
+| sq_multiturn (name Arta, Sunday hours, "si quhem") | **failed**: echoed questions on turns 2-3, no context use |
+| en_american (open Saturday / perm / book tomorrow 2pm) | **wrong language**: all 3 turns replied in German (prices were right) |
+| en_objection (90 bucks steep, discounts?) | English but off-topic: "cannot confirm a binding appointment" |
+| en_multiturn (Mike, Sunday, name) | **wrong language**: all 3 turns in German, name retained |
+
+Root-cause check (`prompt_lang_probe.py` + direct probes): the app's prompt for an EN turn
+contains `OUTPUT LANGUAGE FOR THIS CONVERSATION: English (en)` and the English disclosure
+(3,936 chars). Sent directly to llama-server without tools (1,159 prompt tokens) the model
+answers in English. With the agent's 4 tool schemas (1,691 prompt tokens) it produced an
+English reply that echoed the caller's question; through the app (~2,000 tokens) it often
+answers in German. So: not a prompt bug — 1.7B capacity under the full production prompt.
+
+**Speech components (installed, verified as providers, NOT wired into live calls yet).**
+- STT: faster-whisper 1.2.1 (ctranslate2 4.9.4, int8, CPU, 4 threads); model `base` as a flat
+  directory on LucidLink `AI-Models/Speech-Recognition/faster-whisper/base/` (145 MB,
+  SHA256 in `docs/model-manifests/faster-whisper-base-int8.json`). Load 1.3 s; provider test
+  ok; transcribed Piper German output exactly in 1.9 s; known issue: PyAV 19.1.0 breaks
+  file-path decoding, adapter feeds PCM int16 numpy arrays. Provider id
+  `20b5aaad-2ac0-4410-b3d2-20133b41c12f` (`faster_whisper`, kind stt).
+- TTS: piper-tts 1.9.2 (OHF-Voice/piper1-gpl) in its **own** venv
+  `C:/Users/panti/.local/piper/venv/Scripts/piper.exe` (must NOT be installed in the app
+  `.venv`: `scripts/licence_gate.py` scans installed distributions and fails on the GPL-3.0
+  package; isolated, the gate passes and the adapter invokes piper.exe as a subprocess); voice
+  `de_DE-thorsten-medium.onnx` (63 MB, SHA256 in
+  `docs/model-manifests/piper-de_DE-thorsten-medium.json`) on LucidLink
+  `AI-Models/Text-To-Speech/piper/`; 22050 Hz mono WAV. End-to-end through the app:
+  `POST /api/v1/providers/voices/6d8f021a-13b0-4b96-a9e9-dc4f844402d6/preview` → 178,688 bytes
+  PCM, 2.17 s, `simulated=false`, `provider=piper`, `detail="rendered by piper"` (voice id
+  `de_DE-thorsten-medium` must match the `.onnx` file stem). The legacy rhasspy 2023.11.14
+  binary fails on German voices — do not use it. Provider id
+  `78413556-cf19-4f84-8db1-eaf1bcaf6c43` (`piper`, kind tts). espeak-ng stays as fallback only.
+- Not installed: `pipecat-ai`, `torch`, `livekit-api`. Disk after speech models: C: 8.0 GB free
+  (target 10 GB — LucidLink cache holds 1.8 GB of the models on C:).

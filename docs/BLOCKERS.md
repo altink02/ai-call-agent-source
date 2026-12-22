@@ -37,3 +37,20 @@ authorization.
 - **Model quality:** 1.7B Q4 answers DE/EN correctly, SQ in Albanian with imperfect wording,
   and can lapse to German on later mixed-language turns. Next: benchmark a 3-4B quantised model
   when disk/RAM allow, without changing the provider abstraction.
+
+## Update 2026-12-22 (late) — speech providers + multilingual evidence
+
+- **Speech is installed on the dev-lite path:** faster-whisper `base` (int8 CPU) and Piper
+  `de_DE-thorsten-medium` weights on LucidLink, both registered as providers and health-tested;
+  `pipecat-ai` is still **not installed**, so no live microphone call path exists (P3-V1 open).
+- **1.7B quality is the main open risk:** 25-turn multilingual suite (HANDOVER §7) shows
+  correct DE opening/hours/context, but wrong DE price, ignored DE objection, failing SQ
+  (repetition/echo) and EN answered in German. Verified not a prompt bug: the same system
+  prompt without tool schemas answers EN correctly; the 4 bound tool schemas push the request
+  to ~2,000 tokens and the 1.7B model loses the language directive.
+  Cheap mitigations to try first (no new download): fewer tool bindings on the agent, shorter
+  `company_facts`/instructions. Proper fix: 3-4B quantised model when disk/RAM allow.
+- **Disk:** C: 8.0 GB free (target 10 GB). LucidLink cache (on C:) is 1.8 GB and has no size
+  limit configured — every new model read grows the SSD footprint. Do not download another
+  model without either limiting the LucidLink cache or freeing SSD space first.
+- **Still NOT RUN:** Docker Compose `app + local` boot; restart / LucidLink reconnect.

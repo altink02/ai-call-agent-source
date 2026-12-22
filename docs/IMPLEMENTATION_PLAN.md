@@ -94,7 +94,13 @@ mentioned there.
   evidence: `docs/VERIFICATION_MATRIX.md` §"Local-model milestone".
 - Fixed on that path (with regression tests): provider health verdict, per-provider timeout
   floor over `LLMRequest.timeout_s`, active-language prompt directive + localized default
-  disclosure. Added `docs/model-manifests/qwen3-1.7b-q4_k_m.json`, `scripts/stack.py`
+  disclosure, `ProviderRouter` attempt details (`asdict` on slotted `AttemptLog`), SQLite
+  reconciler quoting JSON defaults. Added `docs/model-manifests/qwen3-1.7b-q4_k_m.json`,
+  `faster-whisper-base-int8.json`, `piper-de_DE-thorsten-medium.json`, `scripts/stack.py`
   (status/diagnostics/start/stop), `host.docker.internal` for host-run model servers.
-- Still open: Docker Compose boot with the `local` profile; speech (STT/TTS) weights after the
-  disk reserve is restored; larger-model benchmark for Albanian quality.
+- Round 2 (late 2026-12-22): speech providers (faster-whisper base, Piper de_DE-thorsten-medium)
+  installed on LucidLink and health-tested; 25-turn DE/SQ/EN suite run (no 500s, quality weak —
+  see HANDOVER §7); instruction-change behaviour proven; context raised to 4096.
+- Still open: Docker Compose boot with the `local` profile; live voice pipeline (`pipecat-ai`
+  not installed); 1.7B instruction-following under the full prompt; larger-model benchmark for
+  Albanian quality.
