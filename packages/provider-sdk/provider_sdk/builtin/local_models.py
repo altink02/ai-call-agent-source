@@ -444,15 +444,38 @@ class PiperTTS(TTSProvider):
     ``piper`` and never links ``libpiper``; it spawns the ``piper`` executable and talks over
     stdin/stdout. That keeps the aggregation boundary clean (D-014).
 
+    Two modes (see :mod:`provider_sdk.builtin.piper_worker` for the verified protocol):
+
+    * ``legacy`` (default, the locally verified behavior) — one fresh process per phrase;
+      kept as the rollback path until the persistent-mode acceptance check passes.
+    * ``persistent`` (opt-in via ``PIPER_TTS_MODE=persistent``) — one long-lived process
+      per (voice, speed) reused across phrases through the process-wide worker manager.
+      Output granularity is **completed-phrase audio** chunked for transport — not
+      token-level streaming.
+
     For on-prem distribution where shipping the GPL binary would trigger source-disclosure
     obligations, use :class:`SherpaOnnxTTS` with the same ``.onnx`` voices instead.
     """
 
     name = "piper"
 
-    def __init__(self, *, executable: str = "piper", voices_dir: str = "models/piper") -> None:
+    def __init__(
+        self,
+        *,
+        executable: str = "piper",
+        voices_dir: str = "models/piper",
+        mode: str | None = None,
+        worker_idle_s: float | None = None,
+        temp_dir: str | None = None,
+    ) -> None:
+        from .piper_worker import resolve_mode
+
         self.executable = executable
         self.voices_dir = Path(voices_dir)
+        self.mode = resolve_mode(mode)
+        self._worker_idle_s = worker_idle_s
+        self._temp_dir = temp_dir or None
+        self._lease_token: int | None = None
 
     def info(self) -> ProviderInfo:
         return ProviderInfo(
@@ -516,6 +539,10 @@ class PiperTTS(TTSProvider):
         return voices
 
     async def synthesize_stream(self, request: SynthesisRequest) -> AsyncIterator[AudioChunk]:
+        if self.mode == "persistent":
+            async for chunk in self._synthesize_persistent(request):
+                yield chunk
+            return
         if shutil.which(self.executable) is None:
             raise ProviderUnavailable(
                 f"'{self.executable}' executable not found on PATH. Install Piper separately — it "
@@ -573,7 +600,90 @@ class PiperTTS(TTSProvider):
     async def health(self) -> HealthReport:
         if shutil.which(self.executable) is None:
             return HealthReport(state=HealthState.DOWN, detail=f"'{self.executable}' not on PATH")
+        if self.mode == "persistent":
+            from .piper_worker import get_piper_worker_manager
+
+            state = get_piper_worker_manager().state
+            # The process existing is NOT readiness — only a completed synthesis makes
+            # the worker "ready"; anything else is reported as-is.
+            detail = f"piper executable found; persistent worker state={state}"
+            if state == "failed":
+                return HealthReport(state=HealthState.DEGRADED, detail=detail)
+            return HealthReport(state=HealthState.HEALTHY, detail=detail)
         return HealthReport(state=HealthState.HEALTHY, detail="piper executable found")
+
+    # -- persistent mode ---------------------------------------------------------------
+
+    def _worker_spec(self, request: SynthesisRequest) -> Any:
+        from .piper_worker import WorkerSpec
+
+        model_path = self.voices_dir / f"{request.voice_id}.onnx"
+        return WorkerSpec(
+            executable=self.executable,
+            model_path=str(model_path),
+            length_scale=round(1.0 / max(0.5, request.speed), 3),
+        )
+
+    def _ensure_lease(self) -> None:
+        """Hold one conversation lease per provider instance (released in ``aclose``)."""
+        if self._lease_token is None:
+            from .piper_worker import get_piper_worker_manager
+
+            self._lease_token = get_piper_worker_manager().acquire_lease()
+
+    async def _synthesize_persistent(
+        self, request: SynthesisRequest
+    ) -> AsyncIterator[AudioChunk]:
+        from .piper_worker import get_piper_worker_manager
+
+        if shutil.which(self.executable) is None:
+            raise ProviderUnavailable(
+                f"'{self.executable}' executable not found on PATH. Install Piper separately — it "
+                "is intentionally NOT a Python dependency of this project (GPL-3.0).",
+                provider=self.name,
+            )
+        spec = self._worker_spec(request)
+        if not Path(spec.model_path).exists():
+            raise ProviderUnavailable(f"voice model not found: {spec.model_path}", provider=self.name)
+        # One logical line per request: piper's stdin loop treats every newline as a new
+        # utterance, so multiline text must never leak in as untracked extra requests.
+        text = " ".join((request.text or "").split())
+        if not text:
+            raise ProviderUnavailable("no text to synthesise", provider=self.name)
+
+        self._ensure_lease()
+        manager = get_piper_worker_manager()
+        manager.configure(idle_close_s=self._worker_idle_s, temp_root=self._temp_dir)
+        started = time.perf_counter()
+        result = await manager.submit(
+            text=text,
+            spec=spec,
+            timeout_s=request.timeout_s,
+        )
+        if result.channels != 1:
+            raise ProviderUnavailable(
+                f"Piper output is not mono ({result.channels} channels) — refusing to "
+                "mislabel interleaved data as the browser's mono PCM stream",
+                provider=self.name,
+            )
+        slice_bytes = result.sample_rate // 10 * 2
+        data = result.data
+        for offset in range(0, len(data), slice_bytes):
+            yield AudioChunk(
+                data=data[offset : offset + slice_bytes],
+                sample_rate=result.sample_rate,
+                elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
+                is_final=offset + slice_bytes >= len(data),
+            )
+
+    async def aclose(self) -> None:
+        # The shared worker belongs to the process, not to this provider instance:
+        # releasing the lease lets the idle timer stop it; active sessions keep it warm.
+        if self._lease_token is not None:
+            from .piper_worker import get_piper_worker_manager
+
+            get_piper_worker_manager().release_lease()
+            self._lease_token = None
 
 
 __all__ = [

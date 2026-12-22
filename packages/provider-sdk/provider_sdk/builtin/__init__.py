@@ -288,6 +288,9 @@ def build_provider(provider_type: str, config: dict[str, Any]) -> Any:
         return PiperTTS(
             executable=config.get("executable", "piper"),
             voices_dir=config.get("voices_dir", "models/piper"),
+            mode=config.get("mode"),
+            worker_idle_s=config.get("worker_idle_s"),
+            temp_dir=config.get("temp_dir"),
         )
 
     if key == "openai_compatible_tts":

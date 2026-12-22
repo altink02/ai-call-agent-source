@@ -140,6 +140,22 @@ def default_router(*, include_scripted: bool = True) -> ProviderRouter:
     return router
 
 
+def apply_app_provider_defaults(provider_type: str, config: dict[str, Any]) -> None:
+    """Inject app-level (settings/.env) provider defaults a row config may not carry.
+
+    The persistent-Piper switch lives in Settings so one documented setting —
+    ``PIPER_TTS_MODE`` in the environment or ``.env`` — governs every construction
+    path (router rows, provider test, preview). An explicit value in the row's
+    ``extra`` config still wins (setdefault semantics).
+    """
+    if provider_type != "piper":
+        return
+    config.setdefault("mode", settings.piper_tts_mode)
+    config.setdefault("worker_idle_s", settings.piper_worker_idle_s)
+    if settings.piper_worker_temp_dir:
+        config.setdefault("temp_dir", settings.piper_worker_temp_dir)
+
+
 async def build_router_for_tenant(
     db: AsyncSession,
     tenant_id: uuid.UUID | None,
@@ -236,6 +252,7 @@ async def build_router_for_tenant(
             **({"model_path": row.model_path} if row.model_path else {}),
             **(row.extra or {}),
         }
+        apply_app_provider_defaults(provider_type, config)
 
         try:
             provider = build_provider(provider_type, config)

@@ -480,19 +480,20 @@ async def test_provider(
 
     from provider_sdk.builtin import build_provider, canonical_type
 
+    from app.services.provider_manager import apply_app_provider_defaults
+
     try:
-        provider = build_provider(
-            canonical_type(row.provider_type),
-            {
-                "name": row.display_name,
-                "base_url": row.base_url,
-                "api_key": api_key,
-                "model": row.default_model,
-                "timeout_s": row.timeout_s,
-                **({"model_path": row.model_path} if row.model_path else {}),
-                **(row.extra or {}),
-            },
-        )
+        test_config: dict[str, Any] = {
+            "name": row.display_name,
+            "base_url": row.base_url,
+            "api_key": api_key,
+            "model": row.default_model,
+            "timeout_s": row.timeout_s,
+            **({"model_path": row.model_path} if row.model_path else {}),
+            **(row.extra or {}),
+        }
+        apply_app_provider_defaults(canonical_type(row.provider_type), test_config)
+        provider = build_provider(canonical_type(row.provider_type), test_config)
     except Exception as exc:
         return ProviderTestResult(ok=False, provider=row.display_name, detail=str(exc))
 
@@ -551,19 +552,20 @@ async def _runtime_client(row: ProviderConfig, db: AsyncSession):
     api_key = await _decrypt_credential(db, row)
     from provider_sdk.builtin import build_provider, canonical_type
 
+    from app.services.provider_manager import apply_app_provider_defaults
+
     try:
-        provider = build_provider(
-            canonical_type(row.provider_type),
-            {
-                "name": row.display_name,
-                "base_url": row.base_url,
-                "api_key": api_key,
-                "model": row.default_model,
-                "timeout_s": row.timeout_s,
-                **({"model_path": row.model_path} if row.model_path else {}),
-                **(row.extra or {}),
-            },
-        )
+        build_config: dict[str, Any] = {
+            "name": row.display_name,
+            "base_url": row.base_url,
+            "api_key": api_key,
+            "model": row.default_model,
+            "timeout_s": row.timeout_s,
+            **({"model_path": row.model_path} if row.model_path else {}),
+            **(row.extra or {}),
+        }
+        apply_app_provider_defaults(canonical_type(row.provider_type), build_config)
+        provider = build_provider(canonical_type(row.provider_type), build_config)
     except Exception as exc:
         return None, str(exc)
     return provider, None
@@ -1147,14 +1149,25 @@ async def preview_voice(
             ),
         }
     except Exception as exc:
+        from provider_sdk.builtin.piper_worker import WorkerBusy
+
+        busy = isinstance(exc, WorkerBusy)
         return {
             "voice_id": voice.voice_id,
             "audio_base64": None,
             "content_type": None,
-            "simulated": True,
+            "simulated": info.simulated,
             "provider": info.name,
-            "detail": f"synthesis failed: {exc}",
+            **({"code": "tts_busy"} if busy else {}),
+            "detail": (
+                f"speech worker busy: {exc}" if busy else f"synthesis failed: {exc}"
+            ),
         }
+    finally:
+        # Releases a persistent-worker lease taken for this preview (no-op in legacy
+        # mode); the active conversation's worker is never held by a preview.
+        with contextlib.suppress(Exception):
+            await provider.aclose()
 
 
 # --------------------------------------------------------------------------------------

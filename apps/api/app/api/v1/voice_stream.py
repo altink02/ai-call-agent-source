@@ -26,6 +26,7 @@ from pydantic import BaseModel, Field
 from sqlalchemy import select
 
 from app.api.deps import DbSession, TenantPrincipal
+from app.core.config import settings
 from app.core.errors import Forbidden, NotFound
 from app.core.logging import get_logger
 from app.db.session import get_sessionmaker
@@ -444,6 +445,48 @@ async def voice_readiness(
             )
         )
 
+    # 3b — speech worker diagnostics (compact: mode, state, voice, recent error).
+    # Never claims readiness from a merely-existing process: "ready" requires a
+    # completed synthesis; before that the persistent worker reports not_tested.
+    if tts_row is not None and tts_row.provider_type == "piper":
+        from provider_sdk.builtin.piper_worker import get_piper_worker_manager
+
+        snap = get_piper_worker_manager().snapshot()
+        mode = settings.piper_tts_mode
+        recent_error = str(snap.get("last_error") or "").strip()
+        if mode == "legacy":
+            worker_status = "ready"
+            detail = "mode=legacy — one piper process per phrase (verified default)"
+            action = ""
+        elif snap["state"] == "failed":
+            worker_status = "failed"
+            detail = f"mode=persistent, state=failed — {recent_error[:160] or 'unknown error'}"
+            action = "Restart the API after checking the piper executable and voice file."
+        elif snap["state"] in ("ready", "busy"):
+            worker_status = "ready"
+            detail = (
+                f"mode=persistent, state={snap['state']}, voice={snap['voice'] or '—'}, "
+                f"restarts={snap['restarts']}, queue={snap['queue_depth']}/{snap['queue_max']}, "
+                f"last_error={recent_error[:160] or '—'}"
+            )
+            action = ""
+        else:
+            worker_status = "not_tested"
+            detail = (
+                f"mode=persistent, state={snap['state']} — no completed synthesis yet "
+                f"(readiness follows real output, not a running process)"
+            )
+            action = "Start a voice conversation; the worker reports ready after real synthesis."
+        items.append(
+            VoiceReadinessItem(
+                key="tts_worker",
+                label="Speech worker",
+                status=worker_status,
+                detail=detail,
+                action=action,
+            )
+        )
+
     # 4 — client-side checks (the server cannot know these; the browser fills them in)
     items.append(
         VoiceReadinessItem(
@@ -570,6 +613,7 @@ async def voice_stream(websocket: WebSocket) -> None:
 
     pipeline: VoicePipeline | None = None
     warm_task: asyncio.Task[Any] | None = None
+    prepared_tts: Any = None
     try:
         async with get_sessionmaker()() as db:
             try:
@@ -598,6 +642,7 @@ async def voice_stream(websocket: WebSocket) -> None:
                 await websocket.close(code=4403)
                 return
 
+            prepared_tts = prepared.tts
             recorder = sessions.create(
                 agent_id=str(ticket.agent_id),
                 tenant_id=str(ticket.tenant_id),
@@ -687,6 +732,11 @@ async def voice_stream(websocket: WebSocket) -> None:
         if pipeline is not None:
             with contextlib.suppress(Exception):
                 await pipeline.close()
+        # Release the persistent-worker lease for this conversation (no-op in legacy
+        # mode); the idle timer then stops an unused worker after the configured period.
+        if prepared_tts is not None:
+            with contextlib.suppress(Exception):
+                await prepared_tts.aclose()
         with contextlib.suppress(Exception):
             await websocket.close()
 
