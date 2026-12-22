@@ -327,7 +327,7 @@ class TestCallerConfirmationWorkflow:
             tenant,
             db_session,
             [
-                ("Gerne, ich lege das an.", [_ticket_call("Termin verschieben")]),
+                ("Gerne, ich lege das an.", [_ticket_call("Termin verschieben Verbindungstest")]),
                 ("", []),
             ],
         )
@@ -337,21 +337,21 @@ class TestCallerConfirmationWorkflow:
         assert session._pending_action.action == "create_support_ticket"
         assert "Ja" in first.reply or "ja" in first.reply.lower(), first.reply
         # nothing saved yet, and no success claim
-        assert await _ticket_count(db_session, tenant, "Termin verschieben") == 0
+        assert await _ticket_count(db_session, tenant, "Termin verschieben Verbindungstest") == 0
         assert "T-" not in first.reply
 
         second = await session.respond("Ja.")
         # one saved ticket, spoken reference == stored reference
-        assert await _ticket_count(db_session, tenant, "Termin verschieben") == 1
+        assert await _ticket_count(db_session, tenant, "Termin verschieben Verbindungstest") == 1
         row = (
             await db_session.execute(
                 select(SupportTicket).where(
                     SupportTicket.tenant_id == tenant,
-                    SupportTicket.subject == "Termin verschieben",
+                    SupportTicket.subject == "Termin verschieben Verbindungstest",
                 )
             )
         ).scalar_one()
-        assert row.subject == "Termin verschieben"
+        assert row.subject == "Termin verschieben Verbindungstest"
         assert row.reference in second.reply
         assert session._pending_action is None
         # transcript (history) carries the same reference
@@ -607,7 +607,7 @@ class TestDuplicateRequestRecovery:
         from app.db.session import get_sessionmaker
         from sqlalchemy.exc import IntegrityError
 
-        subject = "Doppelte Anfrage"
+        subject = "Doppelte Anfrage Verbindungstest"
         expected_ref = ToolServices._deterministic_reference(
             "T", tenant, None, None, subject, "", "normal", ""
         )
@@ -768,7 +768,7 @@ class TestStreamingPaths:
             tenant,
             db_session,
             [
-                ("", [_callback_call("+491709999999")]),  # model emits ONLY a tool call
+                ("", [_callback_call("+491705550999")]),  # model emits ONLY a tool call
             ],
         )
         result = await session.respond("Rufen Sie mich zurück.")
@@ -776,7 +776,7 @@ class TestStreamingPaths:
             await db_session.execute(
                 select(Callback).where(
                     Callback.tenant_id == tenant,
-                    Callback.phone == "+491709999999",
+                    Callback.phone == "+491705550999",
                 )
             )
         ).scalar_one()
