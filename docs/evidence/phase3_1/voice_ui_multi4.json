@@ -1,0 +1,1496 @@
+{
+ "label": "multi4",
+ "wav": "C:\\Users\\panti\\WorkBuddy AI\\spaces\\2026_12_21_14-29-12\\fake_mic\\multi4.wav",
+ "language": "de",
+ "voice": "de_DE-thorsten-medium",
+ "startedAt": "2026-12-22T16:07:20.283Z",
+ "samples": [
+  {
+   "t": 2,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 4,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 6,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 8,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 10,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 12,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 14,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 16,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 18,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 20,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 22,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 24,
+   "pill": "Speaking",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 31,
+    "ctxState": "running",
+    "playedSamples": 73984
+   },
+   "wsBinaryFrames": 31,
+   "wsBinaryBytes": 147969
+  },
+  {
+   "t": 26,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 28,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 30,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 32,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 34,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 37,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 39,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 41,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 43,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 45,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 47,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 49,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 51,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 53,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 55,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 57,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 106496
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 212994
+  },
+  {
+   "t": 59,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 61,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 63,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 65,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 67,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 69,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 71,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 73,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 75,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 77,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 85,
+    "ctxState": "running",
+    "playedSamples": 201216
+   },
+   "wsBinaryFrames": 85,
+   "wsBinaryBytes": 402435
+  },
+  {
+   "t": 79,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 81,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 83,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 85,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 87,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 89,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 91,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 93,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 95,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 97,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 99,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 101,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 103,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 105,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 114,
+    "ctxState": "running",
+    "playedSamples": 269056
+   },
+   "wsBinaryFrames": 114,
+   "wsBinaryBytes": 538116
+  },
+  {
+   "t": 107,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 109,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 111,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 113,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 115,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 117,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 119,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 121,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 123,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 125,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 127,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 129,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 131,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 133,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 135,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 137,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 139,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 141,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 143,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 145,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 147,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 149,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 151,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 153,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 155,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 157,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 159,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 161,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 163,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  },
+  {
+   "t": 165,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nWann haben Sie samstags geöffnet?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00-14:00.\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nDie Dauer Welle kostet 39 EUR.\n\nYOU\n\nVerkaufen Sie auch Faride?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nWir verkaufen Haarpflegeprodukte in der Salon.\n\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 140,
+    "ctxState": "running",
+    "playedSamples": 331008
+   },
+   "wsBinaryFrames": 140,
+   "wsBinaryBytes": 662022
+  }
+ ],
+ "languageSet": "de",
+ "voiceSet": "de_DE-thorsten-medium",
+ "voiceOptions": [
+  "",
+  "de_DE-kerstin-low",
+  "de_DE-thorsten-medium",
+  "en_US-joe-medium",
+  "en_US-ljspeech-medium",
+  "sq_AL-edon-medium"
+ ],
+ "startClicked": true,
+ "ended": true,
+ "problems": [],
+ "wsEvents": [
+  {
+   "type": "session",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Hallo, wie geht es Ihnen?",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 2376.5
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "Guten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?",
+   "message": "",
+   "utt": 1
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 2376.5,
+   "ttft_ms": 10572.1,
+   "first_audio_ms": 19349.8,
+   "total_ms": 19349.9
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 1
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 2376.5,
+   "ttft_ms": 10572.1,
+   "first_audio_ms": 19349.8,
+   "total_ms": 21502.4
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Wann haben Sie samstags geöffnet?",
+   "message": "",
+   "utt": 2,
+   "stt_ms": 6631.7
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "Samstag ist die Öffnung von 09:00-14:00.",
+   "message": "",
+   "utt": 2
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 2,
+   "stt_ms": 6631.7,
+   "ttft_ms": 8698.3,
+   "first_audio_ms": 23152.2,
+   "total_ms": 23152.2
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 2
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 2,
+   "stt_ms": 6631.7,
+   "ttft_ms": 8698.3,
+   "first_audio_ms": 23152.2,
+   "total_ms": 23190.6
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Was kostet eine Dauer Welle bei Ihnen?",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 1411.2
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "Die Dauer Welle kostet 39 EUR.",
+   "message": "",
+   "utt": 3
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 1411.2,
+   "ttft_ms": 3635.2,
+   "first_audio_ms": 10697.1,
+   "total_ms": 10697.2
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 3
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 1411.2,
+   "ttft_ms": 3635.2,
+   "first_audio_ms": 10697.1,
+   "total_ms": 10713.3
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Verkaufen Sie auch Faride?",
+   "message": "",
+   "utt": 4,
+   "stt_ms": 990.6
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "Wir verkaufen Haarpflegeprodukte in der Salon.",
+   "message": "",
+   "utt": 4
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 4,
+   "stt_ms": 990.6,
+   "ttft_ms": 1994.6,
+   "first_audio_ms": 7344.9,
+   "total_ms": 7344.9
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 4
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 4,
+   "stt_ms": 990.6,
+   "ttft_ms": 1994.6,
+   "first_audio_ms": 7344.9,
+   "total_ms": 7359.7
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Hallo, wie geht es Ihnen?",
+   "message": "",
+   "utt": 5,
+   "stt_ms": 1040.3
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "disconnected",
+   "text": "",
+   "message": ""
+  }
+ ],
+ "wsBinaryFrames": 140,
+ "wsBinaryBytes": 662022
+}

@@ -1,0 +1,728 @@
+{
+ "label": "en2",
+ "wav": "C:\\Users\\panti\\WorkBuddy AI\\spaces\\2026_12_21_14-29-12\\fake_mic\\en_2turns.wav",
+ "language": "en",
+ "voice": "en_US-joe-medium",
+ "startedAt": "2026-12-22T16:12:48.816Z",
+ "samples": [
+  {
+   "t": 2,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 4,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 6,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 8,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 10,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 12,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 14,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 16,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 18,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 20,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 22,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 24,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 26,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 28,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 30,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 32,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 34,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 36,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 38,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 40,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 42,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 44,
+   "pill": "Speaking",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 20,
+    "ctxState": "running",
+    "playedSamples": 46592
+   },
+   "wsBinaryFrames": 20,
+   "wsBinaryBytes": 93186
+  },
+  {
+   "t": 46,
+   "pill": "Speaking",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 20,
+    "ctxState": "running",
+    "playedSamples": 46592
+   },
+   "wsBinaryFrames": 20,
+   "wsBinaryBytes": 93186
+  },
+  {
+   "t": 48,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 50,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 52,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 54,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 56,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 58,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 60,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 62,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 64,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 66,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 68,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 70,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 72,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 74,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 76,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  },
+  {
+   "t": 78,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nEN · en_US-joe-medium · Draft\nYOU\n\nHello, are you open on Saturday?\n\nYOU\n\nHow much is a perm?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nThe perm costs 89 EUR. Would you like me to check the website for more details?\n\nYOU\n\nHello, are you open on Saturday?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 48,
+    "ctxState": "running",
+    "playedSamples": 113664
+   },
+   "wsBinaryFrames": 48,
+   "wsBinaryBytes": 227331
+  }
+ ],
+ "languageSet": "en",
+ "voiceSet": "en_US-joe-medium",
+ "voiceOptions": [
+  "",
+  "de_DE-kerstin-low",
+  "de_DE-thorsten-medium",
+  "en_US-joe-medium",
+  "en_US-ljspeech-medium",
+  "sq_AL-edon-medium"
+ ],
+ "startClicked": true,
+ "ended": true,
+ "problems": [],
+ "wsEvents": [
+  {
+   "type": "session",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Hello, are you open on Saturday?",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 7477.3
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "audio_stop",
+   "text": "",
+   "reason": "barge_in",
+   "message": "",
+   "utt": 2
+  },
+  {
+   "type": "state",
+   "state": "interrupted",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "How much is a perm?",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 1774.6
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "The perm costs 89 EUR. Would you like me to check the website for more details?",
+   "message": "",
+   "utt": 3
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 1774.6,
+   "ttft_ms": 4678.3,
+   "first_audio_ms": 12069.3,
+   "total_ms": 12069.3
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 3
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 1774.6,
+   "ttft_ms": 4678.3,
+   "first_audio_ms": 12069.3,
+   "total_ms": 15724.2
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Hello, are you open on Saturday?",
+   "message": "",
+   "utt": 4,
+   "stt_ms": 1718.9
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "disconnected",
+   "text": "",
+   "message": ""
+  }
+ ],
+ "wsBinaryFrames": 48,
+ "wsBinaryBytes": 227331
+}

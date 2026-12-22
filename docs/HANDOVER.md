@@ -407,3 +407,34 @@ listed above; no concurrent changes were overwritten.
   `next build` 0; `alembic check` clean. Latency/quality targets **pending
   WorkBuddy** (BLOCKERS P3.1-L1/Q1/V1). Acceptance:
   `docs/PHASE_3_1_ACCEPTANCE.md`; benchmark: `docs/PHASE_3_1_BENCHMARK.md`.
+
+---
+
+## 9. Phase 3.1 local round (2026-12-22, revision c500e98 + local KV-cache repair)
+
+- **Merged revision running:** fast-forwarded to Arena's `c500e98` (3.1a/b/c: shared voice
+  retrieval, latency metrics, compact prompt, relevance tool threshold, structured business
+  facts). Web rebuilt; `GET /api/v1/system/version` reports `build_revision=c500e98…`.
+- **Local runtime repair on top:** `AgentSession` now fixes the prompt's "Current date and
+  time" once per call (`self._call_time`). The minute-precision timestamp used to change
+  prompt section 9 whenever a turn crossed a minute boundary, invalidating llama.cpp's KV
+  cache: turns 2/3 re-evaluated 742/802 tokens (~11 s); with the fix 73/64 tokens
+  (TTFT 1.8/1.1 s). Regression test `TestPromptStabilityAcrossTurns`.
+- **Structured business facts configured** on the local agent (salon services/prices,
+  weekly hours, two dated exceptions) — fact grounding fixed the price errors (DE perm
+  "ab 89 EUR", EN "The perm costs ab 89 EUR"). Acceptance suite: 21/30 (DE 10/12, EN 9/10,
+  SQ 2/6, KS 0/2). No tool calls emitted; `simulated=false` everywhere.
+- **Voices:** `de_DE-kerstin-low` (CC0, female), `en_US-joe-medium` (CC0, male),
+  `en_US-ljspeech-medium` (public domain, female), `sq_AL-edon-medium` (CC0) downloaded to
+  LucidLink, hashed, manifested and registered in the app voice library (5 voices total).
+  `en_US-ryan-medium` and `hfc_*` rejected for non-commercial licences.
+- **Browser path verified automatically** (headless Chrome, WAV fake microphone): German
+  greeting, 4 consecutive turns, barge-in (`audio_stop:barge_in` → `interrupted`), English
+  with `en_US-joe-medium` (correct 89 EUR answer), Albanian reply; audio frames delivered
+  and scheduled on AudioContext; zero console/HTTP errors. **Human microphone test NOT RUN.**
+- **Storage/RAM:** ~3.2 GB host files removed with approval (dev caches, old workspace
+  dependency folders), Docker build cache + 5 stopped old containers removed; C: 9.9 GiB
+  free because Windows grew `pagefile.sys` to 13.83 GB under memory pressure (left alone).
+  Idle free RAM 1.05 GiB with the full stack; voice turn minimum 0.59 GiB.
+- **Qwen3-4B deferred** (2.33 GiB, Apache-2.0): disk and RAM budgets both fail today.
+- Details and evidence: `docs/PHASE_3_1_LOCAL_REPORT.md`, `docs/evidence/phase3_1/`.

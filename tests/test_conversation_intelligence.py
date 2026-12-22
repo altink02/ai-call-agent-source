@@ -439,3 +439,34 @@ class TestConsoleWiring:
             TestMessageResponse(session_id="s2", reply="ok", language="de").interrupted
             is False
         )
+
+
+# --------------------------------------------------------------------------- #
+# Prompt stability for llama.cpp KV cache reuse (local runtime repair)        #
+# --------------------------------------------------------------------------- #
+class TestPromptStabilityAcrossTurns:
+    """The system prompt must not change between turns of one call.
+
+    Local evidence: the prompt carried a minute-precision "Current date and time"
+    line in section 9. Every turn that crossed a minute boundary re-evaluated
+    ~740 tokens (~11 s on the owner's CPU) because llama.cpp's KV cache prefix no
+    longer matched. The call-start timestamp is fixed for the session instead.
+    """
+
+    def test_current_time_is_fixed_for_the_session(self, monkeypatch: pytest.MonkeyPatch) -> None:
+        from app.agent import conversation as conv
+
+        stamps = iter(["Tuesday, 22 December 2026 16:01", "Tuesday, 22 December 2026 16:02"])
+        monkeypatch.setattr(conv.time, "strftime", lambda _fmt: next(stamps, "16:03"))
+        session = AgentSession(_config(), router=None, retriever=InMemoryRetriever([]))
+        first = session._prompt_inputs().current_time
+        second = session._prompt_inputs().current_time
+        assert first == "Tuesday, 22 December 2026 16:01"
+        assert second == first
+        assert "Current date and time: Tuesday, 22 December 2026 16:01" in session._system_prompt
+
+    def test_system_prompt_identical_for_same_inputs(self) -> None:
+        session = AgentSession(_config(), router=None, retriever=InMemoryRetriever([]))
+        a = build_system_prompt(session._prompt_inputs())
+        b = build_system_prompt(session._prompt_inputs())
+        assert a == b

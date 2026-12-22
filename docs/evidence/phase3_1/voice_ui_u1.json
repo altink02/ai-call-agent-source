@@ -1,0 +1,460 @@
+{
+ "label": "u1",
+ "wav": "C:\\Users\\panti\\WorkBuddy AI\\spaces\\2026_12_21_14-29-12\\fake_mic\\u1_greeting.wav",
+ "language": "de",
+ "voice": "de_DE-thorsten-medium",
+ "startedAt": "2026-12-22T16:05:50.458Z",
+ "samples": [
+  {
+   "t": 2,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 4,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 6,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 8,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 10,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 12,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 14,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 16,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 18,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 20,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 22,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 24,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 26,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 28,
+   "pill": "Speaking",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 31,
+    "ctxState": "running",
+    "playedSamples": 72704
+   },
+   "wsBinaryFrames": 31,
+   "wsBinaryBytes": 145410
+  },
+  {
+   "t": 30,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 32,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 34,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 36,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 38,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 40,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 42,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 44,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  },
+  {
+   "t": 46,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nHallo, wie geht es Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nGuten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?\n\nYOU\n\nHallo, wie geht es Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 45,
+    "ctxState": "running",
+    "playedSamples": 105472
+   },
+   "wsBinaryFrames": 45,
+   "wsBinaryBytes": 210948
+  }
+ ],
+ "languageSet": "de",
+ "voiceSet": "de_DE-thorsten-medium",
+ "voiceOptions": [
+  "",
+  "de_DE-kerstin-low",
+  "de_DE-thorsten-medium",
+  "en_US-joe-medium",
+  "en_US-ljspeech-medium",
+  "sq_AL-edon-medium"
+ ],
+ "startClicked": true,
+ "ended": true,
+ "problems": [],
+ "wsEvents": [
+  {
+   "type": "session",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Hallo, wie geht es Ihnen?",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 7282.4
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "Guten Tag. Ich bin ein automatischer Sprachassistent. Wie kann ich Ihnen helfen?",
+   "message": "",
+   "utt": 1
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 7282.4,
+   "ttft_ms": 13841.9,
+   "first_audio_ms": 23636.8,
+   "total_ms": 23636.8
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 1
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 7282.4,
+   "ttft_ms": 13841.9,
+   "first_audio_ms": 23636.8,
+   "total_ms": 25620.4
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Hallo, wie geht es Ihnen?",
+   "message": "",
+   "utt": 2,
+   "stt_ms": 1108.5
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "disconnected",
+   "text": "",
+   "message": ""
+  }
+ ],
+ "wsBinaryFrames": 45,
+ "wsBinaryBytes": 210948
+}

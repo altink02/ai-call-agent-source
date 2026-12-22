@@ -401,6 +401,13 @@ class AgentSession:
         self.disclosures_played: list[str] = []
         self._current_task: asyncio.Task[Any] | None = None
         self._started = time.monotonic()
+        # Local runtime fix: the prompt's "Current date and time" line must be stable for
+        # the whole call. It used to be rebuilt with minute precision on every turn, which
+        # changed the prompt in the middle (section 9) whenever a turn crossed a minute
+        # boundary and forced llama.cpp to re-evaluate the rest of the prompt (~740 tokens,
+        # ~11 s prompt processing on the owner's 4-thread CPU) because the KV cache no
+        # longer matched. The call start time is still accurate enough for "today".
+        self._call_time = time.strftime("%A, %d %B %Y %H:%M")
 
         # Compute the system prompt once; it is stable for the whole call (good for KV caching).
         self._system_prompt = build_system_prompt(self._prompt_inputs())
@@ -431,7 +438,7 @@ class AgentSession:
             caller_context=caller_context,
             custom_vocabulary=self.config.custom_vocabulary,
             tool_summary=self._tool_summary(),
-            current_time=time.strftime("%A, %d %B %Y %H:%M"),
+            current_time=self._call_time,
             timezone=self.config.timezone,
             playbook=dict(self.config.playbook),
             instructions=dict(self.config.instructions),

@@ -192,3 +192,25 @@ NOT RUN. Details: `docs/PHASE_3_LOCAL_VERIFICATION.md`.
 | P31-11 | TTFA 3–5 s median / p95 < 8 s / stop ≤ 500 ms | **NOT CLAIMED — PENDING** | BLOCKERS P3.1-L1 (metrics shipped, owner run required) |
 | P31-12 | Quality ≥90 % genuine multilingual, 0 critical-fact failures | **NOT CLAIMED — PENDING** | BLOCKERS P3.1-Q1 |
 | P31-13 | Preserve test baseline + full local gates | **PASS 2026-12-22** | `scripts/dev.py verify` → 341 tests; `tsc` 0; `next build` 0; `alembic check` clean |
+
+---
+
+## Phase 3.1 — local round (2026-12-22, owner machine, revision c500e98 + KV-cache repair)
+
+Environment: Windows 11, i3-9100 4 threads, 15.7 GB RAM, no GPU, native dev-lite.
+Full evidence and numbers: `docs/PHASE_3_1_LOCAL_REPORT.md`, `docs/evidence/phase3_1/`.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| P31-1 | Merged revision integrated and running | **PASS** | fast-forward to `15161e3` (includes 3.1a–d); `GET /api/v1/system/version` → `build_revision=15161e3…`; web rebuilt (`tsc` clean, `next build` ok); 87 targeted tests pass |
+| P31-2 | Approved storage cleanup | **PASS** | dev caches/temp 0.25 GB; old workspace dependency folders 2.97 GB; Docker build cache 1.57 GB + 5 old stopped containers (~1.97 GB); Supabase stack, volumes and sources preserved |
+| P31-3 | Disk after cleanup | **PARTIAL** | 9.9 GiB free: ~3.2 GB host data removed but Windows auto-expanded `pagefile.sys` to 13.83 GB during the RAM-pressure test (not reduced) |
+| P31-4 | RAM measured with full stack | **PASS (measured, tight)** | idle 1.05 GiB free / commit 24.97 of 26.71 GiB; voice turn min 0.59 GiB free; llama 1,970 MB, API 489 MB, Chrome 3,502 MB, WSL 843 MB |
+| P31-5 | Four Piper voices installed (de female, en male, en female, sq) | **PASS** | CC0/public-domain weights, SHA-256 in `docs/model-manifests/`, registered in app; preview synthesis 2.2–2.8 s each, `simulated=false`; LucidLink cache 2.73 / 3 GiB |
+| P31-6 | Browser end-to-end (headless Chrome, WAV fake mic) DE greeting / 4 turns / interruption | **PASS (automated, not human)** | `voice_ui_u1/multi4/interrupt.json`: transcripts, audio frames 45/140/54, AudioContext running, zero console/HTTP errors; barge-in `audio_stop:barge_in` |
+| P31-7 | Browser end-to-end EN and SQ with matching voices | **PASS / PARTIAL** | EN: correct English answer "The perm costs 89 EUR."; SQ: Albanian reply but whisper-base transcript degraded and test WAV looped before audio |
+| P31-8 | Real human microphone acceptance (DE/EN/SQ) | **NOT RUN** | owner procedure in `PHASE_3_1_LOCAL_REPORT.md` §5 |
+| P31-9 | Prompt KV-cache stability repair | **PASS** | `self._call_time` fixed per session; llama prompt eval turns 2/3 dropped 742/802 → 73/64 tokens; TTFT 11.1/11.6 s → 1.8/1.1 s; `TestPromptStabilityAcrossTurns` |
+| P31-10 | Acceptance suite before/after | **21/30 → 21/30 (DE 8→10/12)** | a0029bc: DE 8, SQ 4, KS 0, EN 9; c500e98 + structured facts: DE 10, SQ 2, KS 0, EN 9; price errors fixed by fact grounding |
+| P31-11 | Qwen3-4B-Q4_K_M fit | **DEFERRED** | 2.33 GiB, sha256 7485fe6f…, Apache-2.0; disk 9.9 GiB and ~1 GiB free RAM → not downloaded |
+| P31-12 | Backend verify after repair | **PASS** | licence gate, ruff, mypy, pytest all green (see commit) |

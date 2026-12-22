@@ -1,0 +1,40 @@
+{
+  "id": "piper-de_DE-kerstin-low",
+  "display_name": "Piper de_DE-kerstin-low (German female (Kerstin), low quality)",
+  "kind": "tts",
+  "file_name": "de_DE-kerstin-low.onnx",
+  "size_bytes": 63104526,
+  "sha256": "d352a7641892cebf2903859af94e9ba81a141110215fe3943bcda7f7da401b7a",
+  "config_file": "de_DE-kerstin-low.onnx.json",
+  "config_sha256": "56e708556b7b9b7a53c4f8957e021421e69f11a600962bba554cffbe72cf2d47",
+  "format": "ONNX (Piper VITS)",
+  "upstream": "rhasspy/piper-voices de/de_DE/kerstin/low (Hugging Face)",
+  "license": {
+    "engine": "Piper (OHF-Voice/piper1-gpl) is GPL-3.0; used out-of-process via CLI, not linked into the app",
+    "weights": "CC0",
+    "weights_source": "https://github.com/rhasspy/dataset-voice-kerstin",
+    "commercial_allowed": true,
+    "risk": "LOW for weights; engine GPL-3.0 requires out-of-process use"
+  },
+  "runtime": {
+    "engine": "piper-tts (OHF-Voice/piper1-gpl)",
+    "version": "1.9.2",
+    "binary": "C:/Users/panti/.local/piper/venv/Scripts/piper.exe (dedicated venv, NOT in the app .venv)",
+    "sample_rate_hz": 22050,
+    "channels": 1,
+    "app_provider_type": "piper",
+    "app_provider_extra": {
+      "executable": "C:/Users/panti/.local/piper/venv/Scripts/piper.exe",
+      "voices_dir": "C:/Volumes/localai/test/AI-Models/Text-To-Speech/piper"
+    }
+  },
+  "storage": {
+    "model_dir": "C://Volumes//localai//test//AI-Models//Text-To-Speech//piper",
+    "lucidlink_filespace_mount": "C://Volumes//localai//test"
+  },
+  "measured": {
+    "host": "Intel i3-9100 (4 threads), 16 GB RAM, Windows 11, no dedicated GPU",
+    "synthesis_via_app": "POST /api/v1/providers/voices/{id}/preview -> real piper PCM, simulated=false (see docs/evidence/phase3_1/voice_samples)"
+  },
+  "notes": "Downloaded 2026-12-22 with owner approval; SHA-256 verified after download. Registered in the app voice library (provider_type piper, engine piper-subprocess). License check: weights are CC0/public domain; the Piper engine itself is GPL-3.0 and only ever invoked as a separate process."
+}

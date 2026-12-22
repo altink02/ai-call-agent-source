@@ -91,3 +91,23 @@ authorization.
   ends, re-download the three model artefacts using `docs/model-manifests/` or renew.
 - **Still open from earlier rounds:** Docker Compose `app + local` boot not run; 1.7B prompt
   instruction-following; LucidLink cache on C: must be monitored (`scripts/storage_monitor.py`).
+
+## Update 2026-12-22 (Phase 3.1 local round)
+
+- **Human microphone test NOT RUN.** Automated headless-Chrome tests with WAV fake-mic
+  input cover the browser path (DE 4 turns, interruption, EN, SQ) — see
+  `PHASE_3_1_LOCAL_REPORT.md` §4–5. A person speaking into the laptop microphone is still
+  required for acceptance.
+- **Disk 9.9 GiB free** (target 15 GiB): ~3.2 GB was removed with owner approval, but
+  Windows auto-expanded `pagefile.sys` to 13.83 GB during the RAM-pressure voice test and
+  the pagefile must not be reduced to recover space. Next safe lever: Chrome "Cached images
+  and files" (~1 GB) via Chrome settings.
+- **RAM is the binding constraint for a 4B model:** 0.6–1.0 GiB free with Chrome, Docker,
+  WorkBuddy and llama-server running; closing Chrome/Discord/Edge background frees ~4.5 GB.
+  Qwen3-4B-Q4_K_M deferred (disk budget also fails). Keep 1.7B for now.
+- **1.7B accuracy after fact grounding:** DE 10/12 (prices fixed), EN 9/10, SQ 2/6, KS 0/2
+  = 21/30. Remaining: unknown-date invention, booking/troubleshooting callbacks, Albanian
+  quality, Gheg unsupported. faster-whisper `base` mishears some words.
+- **LucidLink cache 2.73 / 3 GiB:** raise the limit only after the disk budget allows.
+- **Unused Docker images (≈3.8 GB reported reclaimable)** appeared after the old containers
+  were removed; pruning them needs separate owner approval.
