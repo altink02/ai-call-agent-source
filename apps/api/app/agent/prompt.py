@@ -452,6 +452,7 @@ def build_messages(
     *,
     developer_policy: str | None = None,
     budget_tokens: int | None = None,
+    turn_context: str = "",
 ) -> list[ChatMessage]:
     """Assemble the message list with system/developer policy separation (spec §38).
 
@@ -459,12 +460,36 @@ def build_messages(
     is trimmed oldest-first until it fits alongside the system prompt. The
     system prompt and developer policy are never trimmed — important
     instructions must not be silently truncated (owner contract §4).
+
+    Phase 3.1 — stable prompt prefix (latency): ``turn_context`` (retrieved
+    knowledge for THIS turn) is appended to the **current turn's user
+    message**, never into the system prompt. The system prompt and the older
+    history therefore stay byte-identical across turns, which is what a
+    llama.cpp server slot (or any prefix cache) needs to reuse the already
+    evaluated prompt prefix instead of re-processing ~1k tokens every turn.
+    The stored history keeps the raw caller text — knowledge is never
+    persisted into conversation history.
     """
     messages: list[ChatMessage] = [ChatMessage(role=ChatRole.SYSTEM, content=system_prompt)]
     if developer_policy:
         messages.append(ChatMessage(role=ChatRole.DEVELOPER, content=developer_policy))
+
+    body: list[ChatMessage] = list(history)
+    if turn_context:
+        # Attach to the newest user message (scan back: tool-loop turns end with
+        # tool/assistant messages after the current user message).
+        for idx in range(len(body) - 1, -1, -1):
+            if body[idx].role == ChatRole.USER:
+                original = body[idx].content or ""
+                body[idx] = ChatMessage.user(
+                    f"{original}\n\n"
+                    f"[KNOWLEDGE — retrieved for this question, authoritative, verbatim]\n"
+                    f"{turn_context}"
+                )
+                break
+
     if budget_tokens is None or budget_tokens <= 0:
-        messages.extend(history)
+        messages.extend(body)
         return messages
 
     used = estimate_tokens(system_prompt) + (
@@ -472,7 +497,7 @@ def build_messages(
     )
     kept: list[ChatMessage] = []
     # Newest first, then restore order — whole messages only, never partial.
-    for message in reversed(history):
+    for message in reversed(body):
         cost = estimate_tokens(message.content or "")
         if used + cost > budget_tokens:
             break

@@ -41,6 +41,9 @@ class VadEvent:
     kind: str  # "speech_start" | "speech_end"
     audio: bytes = b""
     duration_ms: int = 0
+    #: Phase 3.1 — how long the detector waited after the last voiced frame
+    #: before firing speech_end (the configured silence window, measured).
+    end_of_turn_ms: int = 0
 
 
 def _rms(pcm: bytes) -> float:
@@ -162,6 +165,7 @@ class EnergyVad:
         frames = self._speech_frames
         voiced = self._voiced_frames
         duration_ms = frames * self.config.frame_ms
+        end_of_turn_ms = self._silence_run * self.config.frame_ms
         self._in_speech = False
         self._utterance = bytearray()
         self._speech_frames = 0
@@ -172,4 +176,9 @@ class EnergyVad:
         if voiced < self._min_speech_frames:
             # Too short to be speech (a click, a cough): treat as noise, not an utterance.
             return VadEvent(kind="discarded", audio=b"", duration_ms=duration_ms)
-        return VadEvent(kind="speech_end", audio=audio, duration_ms=duration_ms)
+        return VadEvent(
+            kind="speech_end",
+            audio=audio,
+            duration_ms=duration_ms,
+            end_of_turn_ms=end_of_turn_ms,
+        )

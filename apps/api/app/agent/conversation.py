@@ -185,6 +185,54 @@ class RetrievalHit:
     score: float = 0.0
 
 
+#: Bilingual cue table for tool relevance (Phase 3.1): caller-language token →
+#: English terms that appear in tool names/descriptions. Conservative on purpose —
+#: only clear business synonyms, never a guess that could select a wrong tool.
+_TOOL_SYNONYMS: dict[str, tuple[str, ...]] = {
+    "termin": ("appointment", "book"),
+    "termine": ("appointment", "book"),
+    "vereinbaren": ("appointment", "book"),
+    "buchen": ("appointment", "book"),
+    "gebucht": ("appointment", "book"),
+    "preis": ("price", "cost"),
+    "preise": ("price", "cost"),
+    "kosten": ("price", "cost"),
+    "kostet": ("price", "cost"),
+    "kostenlos": ("price", "cost"),
+    "rückruf": ("callback",),
+    "rueckruf": ("callback",),
+    "anrufen": ("callback", "call"),
+    "wissen": ("knowledge",),
+    "kunde": ("customer", "lookup"),
+    "kunden": ("customer", "lookup"),
+    "telefon": ("phone", "call"),
+    "nummer": ("phone", "number"),
+    "sprache": ("language",),
+    "offenlegung": ("disclosure",),
+    "auflegen": ("end_call", "close"),
+    "geöffnet": ("hours", "calling"),
+    "oeffnen": ("hours", "calling"),
+    "zeiten": ("hours", "calling"),
+    "uhrzeit": ("hours", "calling"),
+}
+
+
+#: Tools that ship with EVERY request once bound, regardless of relevance or
+#: token budget: compliance guards and the callback path the unknown-info rule
+#: depends on. Dropping these to save tokens would turn guards into decoration.
+_ALWAYS_TOOLS = frozenset(
+    {
+        "check_calling_hours",
+        "get_disclosure_requirement",
+        "log_disclosure",
+        "check_do_not_call",
+        "save_opt_out",
+        "redact_sensitive_transcript",
+        "request_callback",
+    }
+)
+
+
 class _TurnInterrupted(asyncio.CancelledError):
     """Barge-in signal raised from inside a provider stream.
 
@@ -465,14 +513,29 @@ class AgentSession:
         query_tokens = {
             t for t in _re.findall(r"[a-z0-9äöüß]+", (user_text or "").lower()) if len(t) > 2
         }
+        # Phase 3.1: callers speak German (or Albanian) while most tool
+        # descriptions are English — a tiny bilingual cue table keeps relevance
+        # selection honest instead of silently matching nothing.
+        expanded = set(query_tokens)
+        for token in query_tokens:
+            expanded.update(_TOOL_SYNONYMS.get(token, ()))
 
         def score(spec: ToolSpec) -> tuple[int, str]:
-            haystack = f"{spec.name} {spec.description}".lower()
-            hits = sum(1 for t in query_tokens if t in haystack)
+            haystack = f"{spec.name.replace('_', ' ')} {spec.description}".lower()
+            hits = sum(1 for t in expanded if t in haystack)
             return (-hits, spec.name)
 
         specs.sort(key=score)
-        return specs[:top_k]
+
+        # Phase 3.1: do not ship schemas when no action is plausibly needed —
+        # but NEVER drop a compliance/safety tool (owner contract §4: relevant
+        # selection may not omit a necessary tool to save tokens).
+        always = [s for s in specs if s.name in _ALWAYS_TOOLS]
+        relevant = [s for s in specs if s.name not in _ALWAYS_TOOLS and score(s)[0] < 0]
+        # Budget applies to the whole request: safety tools always keep their
+        # slot, relevance fills the rest — never more than top_k schemas.
+        selected = relevant[: max(0, top_k - len(always))] + always
+        return selected[:top_k]
 
     def request_interrupt(self) -> None:
         """Barge-in: stop generation at the next streamed chunk (Phase 3 8/11)."""
@@ -659,11 +722,17 @@ class AgentSession:
         on_attempt: Callable[[], None] | None = None,
     ) -> tuple[str, list[ToolExecution], str | None, str | None, bool]:
         """Stream a reply, executing tool calls until the model produces text."""
+        # Phase 3.1 (latency): the system prompt is built WITHOUT per-turn
+        # knowledge so it stays byte-identical across turns — a llama.cpp slot
+        # can reuse the evaluated prefix. Retrieved knowledge rides the current
+        # user message instead (see build_messages(turn_context=...)).
         knowledge = "\n\n".join(f"[{h.source_name or 'Quelle'}] {h.text}" for h in hits)
-        system_prompt = build_system_prompt(self._prompt_inputs(knowledge=knowledge))
+        prompt_started = time.perf_counter()
+        system_prompt = build_system_prompt(self._prompt_inputs(knowledge=""))
         # The last history entry is the caller's message for this turn (appended by respond()).
         user_text = self.history[-1].content if self.history else ""
         tool_specs = self._available_tool_specs(user_text)
+        result.latency["prompt_ms"] = round((time.perf_counter() - prompt_started) * 1000, 1)
 
         executions: list[ToolExecution] = []
         final_text = ""
@@ -671,6 +740,7 @@ class AgentSession:
         model_name: str | None = None
         simulated = False
         iterations = 0
+        tool_total_ms = 0.0
 
         while iterations <= self.config.max_tool_iterations:
             iterations += 1
@@ -680,6 +750,7 @@ class AgentSession:
                     self.history,
                     developer_policy=self._developer_policy,
                     budget_tokens=self.config.context_budget_tokens,
+                    turn_context=knowledge,
                 ),
                 tools=tool_specs,
                 tool_choice="auto" if tool_specs else "none",
@@ -695,7 +766,7 @@ class AgentSession:
 
             async def _stream(
                 provider: LLMProvider, _request: LLMRequest = request
-            ) -> tuple[str, list[ToolCall], bool, str | None, int]:
+            ) -> tuple[str, list[ToolCall], bool, str | None, int, int, int]:
                 # `request` is rebound on every turn of the enclosing loop, so it is bound as a
                 # default argument here rather than closed over. Closing over it happens to work
                 # only while this coroutine is awaited immediately; the moment the router retries
@@ -704,6 +775,8 @@ class AgentSession:
                 calls: list[ToolCall] = []
                 is_simulated = False
                 usage_tokens = 0
+                usage_prompt = 0
+                usage_completion = 0
                 if on_attempt is not None:
                     on_attempt()
                 async for chunk in provider.stream(_request):
@@ -719,10 +792,9 @@ class AgentSession:
                     if chunk.tool_call_delta:
                         calls.append(chunk.tool_call_delta)
                     if chunk.usage is not None:
-                        usage_tokens = int(
-                            (chunk.usage.prompt_tokens or 0)
-                            + (chunk.usage.completion_tokens or 0)
-                        )
+                        usage_prompt = int(chunk.usage.prompt_tokens or 0)
+                        usage_completion = int(chunk.usage.completion_tokens or 0)
+                        usage_tokens = usage_prompt + usage_completion
                     if chunk.finish_reason is FinishReason.CANCELLED:
                         break
                 info = provider.info()
@@ -737,7 +809,15 @@ class AgentSession:
                 # provider's configured default. Phase 2: the playground must show
                 # the real model, not an empty field.
                 used_model = _request.model or getattr(info, "default_model", None)
-                return "".join(collected), calls, is_simulated, used_model, usage_tokens
+                return (
+                    "".join(collected),
+                    calls,
+                    is_simulated,
+                    used_model,
+                    usage_tokens,
+                    usage_prompt,
+                    usage_completion,
+                )
 
             outcome = await self.router.execute(
                 ProviderKind.LLM,
@@ -751,6 +831,12 @@ class AgentSession:
             model_name = outcome.value[3] or model_name
             if outcome.value[4]:
                 result.tokens = outcome.value[4]
+            if outcome.value[5]:
+                # Phase 3.1: prompt-eval vs generation split. The exact
+                # prompt_eval_duration lives in llama-server logs; the app
+                # exposes both token counts plus ttft for the same maths.
+                result.latency["usage_prompt_tokens"] = outcome.value[5]
+                result.latency["usage_completion_tokens"] = outcome.value[6]
             provider_name = outcome.provider
 
             text = "".join(text_parts).strip()
@@ -773,11 +859,14 @@ class AgentSession:
                     )
                 )
                 result.latency[f"tool_{call.name}_ms"] = execution.duration_ms
+                tool_total_ms += float(execution.duration_ms or 0.0)
 
             if iterations > self.config.max_tool_iterations:
                 logger.warning("tool loop limit reached", extra={"agent": self.config.agent_id})
                 break
 
+        if executions:
+            result.latency["tool_ms"] = round(tool_total_ms, 1)
         if not final_text and executions:
             # The model only called tools and produced no text — say something rather than nothing.
             final_text = executions[-1].spoken or _tool_only_reply(self.language)

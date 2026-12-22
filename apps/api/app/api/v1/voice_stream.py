@@ -585,6 +585,14 @@ async def voice_stream(websocket: WebSocket) -> None:
                     await pipeline.on_client_barge_in()
                 elif kind == "commit":
                     await pipeline.flush_utterance()
+                elif kind == "playback_metrics":
+                    # Client-reported audible playback timing (Phase 3.1 §2) —
+                    # stored on the in-memory recorder only, never audio.
+                    pipeline.recorder.add(
+                        "playback_metrics",
+                        utt=int(control.get("utt") or 0),
+                        queue_ms=float(control.get("queue_ms") or 0.0),
+                    )
                 elif kind == "ping":
                     await send_json({"type": "pong", "at": time.time()})
                 elif kind == "end":

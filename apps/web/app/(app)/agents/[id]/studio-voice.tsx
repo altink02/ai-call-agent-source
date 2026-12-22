@@ -51,7 +51,26 @@ type ServerEvent =
   | { type: "audio"; utt: number; seq: number; sample_rate: number; bytes: number }
   | { type: "audio_stop"; utt: number; reason: string }
   | { type: "audio_end"; utt: number; seq: number }
-  | { type: "turn_metrics"; utt: number; stt_ms?: number | null; ttft_ms?: number | null; first_audio_ms?: number | null; total_ms?: number | null }
+  | {
+      type: "turn_metrics";
+      utt: number;
+      stt_ms?: number | null;
+      ttft_ms?: number | null;
+      first_audio_ms?: number | null;
+      total_ms?: number | null;
+      end_of_turn_ms?: number | null;
+      tts_startup_ms?: number | null;
+      interrupt_ms?: number | null;
+      interrupt_reason?: string | null;
+      retrieval_ms?: number | null;
+      prompt_ms?: number | null;
+      generation_ms?: number | null;
+      tool_ms?: number | null;
+      usage_prompt_tokens?: number | null;
+      usage_completion_tokens?: number | null;
+    }
+  | { type: "interrupt_metrics"; utt: number; reason: string; audio_stop_ms: number }
+  | { type: "playback_metrics"; utt: number; queue_ms: number }
   | { type: "speech_start" }
   | { type: "speech_discarded"; duration_ms: number }
   | { type: "error"; stage: string; message: string; code?: string | null; actionable?: string | null };
@@ -176,7 +195,20 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
   const [seconds, setSeconds] = useState<number>(0);
   const [sessionId, setSessionId] = useState<string | null>(null);
   const [serverInfo, setServerInfo] = useState<{ language: string; voice: string; config: string } | null>(null);
-  const [metrics, setMetrics] = useState<{ stt_ms?: number | null; ttft_ms?: number | null; first_audio_ms?: number | null; total_ms?: number | null } | null>(null);
+  const [metrics, setMetrics] = useState<{
+    stt_ms?: number | null;
+    ttft_ms?: number | null;
+    first_audio_ms?: number | null;
+    total_ms?: number | null;
+    end_of_turn_ms?: number | null;
+    tts_startup_ms?: number | null;
+    interrupt_ms?: number | null;
+    retrieval_ms?: number | null;
+    prompt_ms?: number | null;
+    usage_prompt_tokens?: number | null;
+    usage_completion_tokens?: number | null;
+    playback_queue_ms?: number | null;
+  } | null>(null);
   const [micReady, setMicReady] = useState<boolean>(false);
   const [transportReady, setTransportReady] = useState<boolean>(false);
   const [turnCompleted, setTurnCompleted] = useState<boolean>(false);
@@ -193,6 +225,7 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
   const activeUttRef = useRef<number>(0);
   const pendingMetaRef = useRef<{ utt: number; sampleRate: number } | null>(null);
   const nextStartRef = useRef<number>(0);
+  const lastPlaybackMetricUttRef = useRef<number>(0);
   const localBargeRef = useRef<boolean>(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const pollRef = useRef<number | null>(null);
@@ -282,6 +315,16 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
       source.start(startAt);
       nextStartRef.current = startAt + audioBuffer.duration;
       sourcesRef.current.add(source);
+      if (meta.utt !== lastPlaybackMetricUttRef.current) {
+        // First scheduled chunk of this utterance: report the queue delay so the
+        // server-side transcript records genuine client playback timing.
+        lastPlaybackMetricUttRef.current = meta.utt;
+        const queueMs = Math.round(Math.max(0, (startAt - now) * 1000));
+        const socket = wsRef.current;
+        if (socket && socket.readyState === WebSocket.OPEN) {
+          socket.send(JSON.stringify({ type: "playback_metrics", utt: meta.utt, queue_ms: queueMs }));
+        }
+      }
       source.onended = () => {
         sourcesRef.current.delete(source);
       };
@@ -408,9 +451,24 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
             ttft_ms: msg.ttft_ms,
             first_audio_ms: msg.first_audio_ms,
             total_ms: msg.total_ms,
+            end_of_turn_ms: msg.end_of_turn_ms,
+            tts_startup_ms: msg.tts_startup_ms,
+            interrupt_ms: msg.interrupt_ms,
+            retrieval_ms: msg.retrieval_ms,
+            prompt_ms: msg.prompt_ms,
+            usage_prompt_tokens: msg.usage_prompt_tokens,
+            usage_completion_tokens: msg.usage_completion_tokens,
           });
           setTurnCompleted(true);
           setNotice(null);
+          break;
+        case "playback_metrics":
+          // Client-side truth: how long the first chunk of this utterance waited
+          // in the AudioContext queue before audible playback started.
+          setMetrics((prev) => ({ ...(prev ?? {}), playback_queue_ms: msg.queue_ms }));
+          break;
+        case "interrupt_metrics":
+          setMetrics((prev) => ({ ...(prev ?? {}), interrupt_ms: msg.audio_stop_ms }));
           break;
         case "error":
           setError(msg.actionable ? `${msg.message} ${msg.actionable}` : msg.message);
@@ -811,6 +869,13 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
               <div><dt className="inline text-ink-muted">First token: </dt><dd className="inline">{metrics?.ttft_ms != null ? `${metrics.ttft_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Speech end → first audio: </dt><dd className="inline">{metrics?.first_audio_ms != null ? `${metrics.first_audio_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Total response: </dt><dd className="inline">{metrics?.total_ms != null ? `${metrics.total_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">End-of-turn detect: </dt><dd className="inline">{metrics?.end_of_turn_ms != null ? `${metrics.end_of_turn_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">Knowledge retrieval: </dt><dd className="inline">{metrics?.retrieval_ms != null ? `${metrics.retrieval_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">Prompt build: </dt><dd className="inline">{metrics?.prompt_ms != null ? `${metrics.prompt_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">TTS startup (first phrase): </dt><dd className="inline">{metrics?.tts_startup_ms != null ? `${metrics.tts_startup_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">Client playback queue: </dt><dd className="inline">{metrics?.playback_queue_ms != null ? `${metrics.playback_queue_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">Interrupt → audio_stop: </dt><dd className="inline">{metrics?.interrupt_ms != null ? `${metrics.interrupt_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">Prompt / reply tokens: </dt><dd className="inline">{metrics?.usage_prompt_tokens != null ? `${metrics.usage_prompt_tokens} / ${metrics.usage_completion_tokens ?? "—"}` : "—"}</dd></div>
             </dl>
             <p className="mt-2 text-[11px] text-ink-muted">
               Recording is off. The transcript stays in memory only (lost when the API restarts).

@@ -93,7 +93,7 @@ class VoicePipeline:
         self._turn_task: asyncio.Task[Any] | None = None
         self._tts_task: asyncio.Task[Any] | None = None
         self._closed = False
-        self._timing: dict[str, float | int | None] = {}
+        self._timing: dict[str, Any] = {}
         self._first_audio_sent = False
         self.metrics: list[dict[str, Any]] = []
 
@@ -150,12 +150,22 @@ class VoicePipeline:
     # -- interruption ------------------------------------------------------------------
 
     async def interrupt(self, *, reason: str) -> None:
+        interrupt_started = time.perf_counter()
         self._utt += 1
         await self._cancel_tasks(include_turn=True)
         self.vad.set_sensitivity(IDLE_SENSITIVITY)
         self._first_audio_sent = False
         await self._send_json({"type": "audio_stop", "utt": self._utt, "reason": reason})
-        self.recorder.add("interrupted", reason=reason, utt=self._utt)
+        # Phase 3.1: how long from the interrupt decision until playback stop was
+        # told to the client (target: <= 500 ms; client-side playback adds its own
+        # buffered remainder, which only the browser can measure).
+        interrupt_ms = round((time.perf_counter() - interrupt_started) * 1000, 1)
+        self._timing["interrupt_ms"] = interrupt_ms
+        self._timing["interrupt_reason"] = reason
+        await self._send_json(
+            {"type": "interrupt_metrics", "utt": self._utt, "reason": reason, "audio_stop_ms": interrupt_ms}
+        )
+        self.recorder.add("interrupted", reason=reason, utt=self._utt, audio_stop_ms=interrupt_ms)
         await self._set_state("interrupted")
         if not self._closed:
             await self._set_state("listening")
@@ -194,6 +204,7 @@ class VoicePipeline:
             elif event.kind == "speech_end":
                 if self._turn_task is not None and not self._turn_task.done():
                     await self.interrupt(reason="new_utterance")
+                self._timing["end_of_turn_ms"] = event.end_of_turn_ms
                 self._turn_task = asyncio.create_task(
                     self._handle_utterance(event.audio, event.duration_ms)
                 )
@@ -207,7 +218,12 @@ class VoicePipeline:
         self._utt += 1
         utt = self._utt
         self._first_audio_sent = False
-        self._timing = {"speech_end_at": speech_end_at, "utt": utt}
+        self._timing = {
+            "speech_end_at": speech_end_at,
+            "utt": utt,
+            # carried over from the VAD event that triggered this turn
+            "end_of_turn_ms": self._timing.get("end_of_turn_ms"),
+        }
         self.recorder.add("speech_end", duration_ms=duration_ms, utt=utt)
         try:
             await self._set_state("understanding")
@@ -306,6 +322,13 @@ class VoicePipeline:
                 await self._set_state("listening")
                 return
 
+            # Phase 3.1: carry the conversation-core breakdown (retrieval, prompt
+            # build, usage tokens, tools) into the emitted turn metrics.
+            turn_latency = getattr(turn, "latency", None)
+            if isinstance(turn_latency, dict):
+                for key, value in turn_latency.items():
+                    if value is not None:
+                        self._timing[key] = value
             reply = (getattr(turn, "reply", "") or "").strip()
             self.recorder.provider = getattr(turn, "provider", None) or self.recorder.provider
             self.recorder.model = getattr(turn, "model", None) or self.recorder.model
@@ -369,6 +392,7 @@ class VoicePipeline:
     async def _speak(self, utt: int, queue: asyncio.Queue[str | None], language: str) -> None:
         seq = 0
         spoke_any = False
+        first_phrase_at: float | None = None
         try:
             while True:
                 phrase = await queue.get()
@@ -376,6 +400,8 @@ class VoicePipeline:
                     break
                 if utt != self._utt:
                     return
+                if first_phrase_at is None:
+                    first_phrase_at = time.perf_counter()
                 try:
                     async for chunk in self.hooks.synthesize(phrase, self.voice_id, language, self.speed):
                         if utt != self._utt:
@@ -385,6 +411,10 @@ class VoicePipeline:
                             continue
                         if not spoke_any:
                             spoke_any = True
+                            if first_phrase_at is not None and self._timing.get("tts_startup_ms") is None:
+                                self._timing["tts_startup_ms"] = round(
+                                    (time.perf_counter() - first_phrase_at) * 1000, 1
+                                )
                             await self._set_state("speaking")
                             await self._on_first_audio(utt)
                         seq += 1
@@ -444,7 +474,7 @@ class VoicePipeline:
     def _metrics_payload(self) -> dict[str, Any]:
         speech_end = self._timing.get("speech_end_at")
         first_audio = self._timing.get("first_audio_at")
-        return {
+        payload: dict[str, Any] = {
             "stt_ms": self._timing.get("stt_ms"),
             "ttft_ms": self._timing.get("first_token_ms"),
             "first_audio_ms": (
@@ -452,7 +482,18 @@ class VoicePipeline:
                 if first_audio is not None and speech_end is not None
                 else None
             ),
+            # Phase 3.1 breakdown — every key is measured, none guessed.
+            "end_of_turn_ms": self._timing.get("end_of_turn_ms"),
+            "tts_startup_ms": self._timing.get("tts_startup_ms"),
+            "interrupt_ms": self._timing.get("interrupt_ms"),
+            "interrupt_reason": self._timing.get("interrupt_reason"),
         }
+        # Conversation-core latency (retrieval_ms, prompt_ms, usage_*_tokens,
+        # tool_ms, generation_ms …) copied from TurnResult.latency above.
+        for key, value in self._timing.items():
+            if key.endswith("_ms") or key.endswith("_tokens"):
+                payload.setdefault(key, value)
+        return payload
 
     def _total_ms(self) -> float | None:
         speech_end = self._timing.get("speech_end_at")

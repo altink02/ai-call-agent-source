@@ -89,14 +89,30 @@ class TestToolSelection:
 
     def test_more_tools_than_budget_sends_only_top_k(self) -> None:
         session = self._session(top_k=2)
+        # No tool is relevant to small talk: the request must stay within the
+        # budget and ship only the always-on safety core (Phase 3.1).
         selected = session._available_tool_specs("Wann kostet eine Beratung?")
-        assert len(selected) == 2
+        assert len(selected) <= 2
+        assert {s.name for s in selected} == {"request_callback"}
+        # A relevant question fills the remaining budget slots.
+        filled = session._available_tool_specs("Ich möchte einen Termin buchen")
+        assert len(filled) == 2
+        assert "book_appointment" in {s.name for s in filled}
+        assert "request_callback" in {s.name for s in filled}
 
     def test_relevant_tool_ranks_first(self) -> None:
         session = self._session(top_k=2)
         selected = session._available_tool_specs("Ich möchte einen Termin buchen")
         names = [s.name for s in selected]
         assert names[0] == "book_appointment"
+
+    def test_safety_tools_survive_zero_relevance(self) -> None:
+        """Compliance tools may never be dropped to save tokens (contract §4)."""
+        session = self._session(top_k=1)
+        selected = session._available_tool_specs("hallo welt xyz")
+        names = {s.name for s in selected}
+        assert "request_callback" in names
+        assert len(selected) <= 1
 
     def test_selection_is_deterministic(self) -> None:
         session = self._session(top_k=2)
