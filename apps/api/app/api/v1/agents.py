@@ -1042,7 +1042,10 @@ async def test_agent(
             # degraded path — which is how an opt-out request came to be acknowledged without
             # being recorded. See app/services/tool_services.py.
             tool_services=build_tool_services(
-                db, principal.tenant_id, actor_user_id=principal.user_id
+                db,
+                principal.tenant_id,
+                actor_user_id=principal.user_id,
+                timezone=agent.timezone,
             ),
         )
         session.start(language=payload.language)

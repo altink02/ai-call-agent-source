@@ -205,6 +205,7 @@ class CallbackPublic(ORMModel):
     id: uuid.UUID
     contact_id: uuid.UUID | None = None
     call_id: uuid.UUID | None = None
+    reference: str | None = None
     phone: str
     status: CallbackStatus
     scheduled_at: datetime | None = None

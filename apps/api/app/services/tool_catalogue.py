@@ -14,10 +14,8 @@ allowlist covers most of them without new code.
 from __future__ import annotations
 
 import datetime as dt
-import hashlib
 import json
 import re
-import time
 from functools import lru_cache
 from typing import Any
 
@@ -36,6 +34,19 @@ logger = get_logger(__name__)
 
 #: Hosts that generic HTTP tools may reach unless a tenant configures an allowlist.
 DEFAULT_HTTP_ALLOWLIST: tuple[str, ...] = ()
+
+
+def _say(language: str | None, variants: dict[str, str]) -> str:
+    """Pick the spoken phrase for the call language (de/en/sq), German as the base."""
+    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
+    return variants.get(lang, variants["de"])
+
+
+def _uuid_or_none(value: Any) -> Any:
+    """Pass through real ids; drop empty/placeholder strings before they reach a FK."""
+    if value in (None, "", "None"):
+        return None
+    return value
 
 
 async def _record(
@@ -162,29 +173,105 @@ def _register_call_control(registry: ToolRegistry) -> None:
         side_effect=SideEffect.WRITE,
     )
     async def request_callback(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        # Phase 3.1 correctness (D3): a callback REQUEST is a row in `callbacks` with
+        # status pending — no call is placed, no staff member has accepted, no time is
+        # guaranteed. The spoken wording states exactly that stored status, and only
+        # after the row exists. The timeline event is an audit trail, not the record.
         phone = arguments.get("phone") or context.caller_number
         if not phone:
             return ToolResult(
                 ok=False,
                 error="no callback number available",
-                spoken="Unter welcher Nummer erreichen wir Sie am besten?",
+                spoken=_say(context.language, {
+                    "de": "Unter welcher Nummer erreichen wir Sie am besten?",
+                    "en": "What number can we reach you on?",
+                    "sq": "Nën çfarë numri mund t'ju kontaktojmë?",
+                }),
             )
-        # A callback the caller asked for must actually be queued. Claiming it was noted is a
-        # promise about a future action, which is the one kind of statement a caller can verify.
-        return await _record(
-            context,
-            "callback_requested",
-            {
+        scheduler = context.services.get("callback_scheduler")
+        if scheduler is None:
+            return ToolResult(
+                ok=False,
+                error="callback persistence is not available in this session",
+                spoken=_say(context.language, {
+                    "de": "Das Speichern von Rückrufwünschen ist in dieser Sitzung nicht "
+                    "verfügbar — ich kann Ihre Anfrage deshalb nicht aufnehmen.",
+                    "en": "Saving callback requests isn't available in this session, so I "
+                    "can't take your request down.",
+                    "sq": "Ruajtja e kërkesave për thirrje nuk është e disponueshme në këtë "
+                    "sesion, prandaj nuk mund të regjistroj kërkesën tuaj.",
+                }),
+            )
+        try:
+            saved = await scheduler(
+                phone=phone,
+                reason=arguments.get("reason", ""),
+                preferred_language=context.language or None,
+                contact_id=_uuid_or_none(context.contact_id),
+                call_id=_uuid_or_none(context.call_id),
+            )
+        except Exception as exc:
+            logger.warning("callback write failed: %s", exc)
+            return ToolResult(
+                ok=False,
+                error=f"callback write failed: {type(exc).__name__}",
+                spoken=_say(context.language, {
+                    "de": "Ich konnte Ihre Rückrufanfrage gerade nicht speichern und sage "
+                    "daher nicht, dass sie aufgenommen ist.",
+                    "en": "I couldn't save your callback request just now, so I won't "
+                    "claim it was taken.",
+                    "sq": "Nuk mund të ruaj kërkesën tuaj për thirrje tani, prandaj nuk "
+                    "them se u regjistrua.",
+                }),
+            )
+        reference = str(saved.get("reference") or "")
+        record_id = str(saved.get("record_id") or "")
+        status = str(saved.get("status") or "pending")
+        if not reference or not record_id:
+            return ToolResult(
+                ok=False,
+                error="callback writer returned no stored record",
+                spoken=_say(context.language, {
+                    "de": "Die Speicherung hat keine Bestätigung geliefert — Ihre Anfrage "
+                    "ist damit nicht bestätigt.",
+                    "en": "The save returned no confirmation, so your request is not "
+                    "confirmed.",
+                    "sq": "Ruajtja nuk dha konfirmim, prandaj kërkesa juaj nuk është e "
+                    "konfirmuar.",
+                }),
+            )
+        recorder = context.services.get("event_recorder")
+        if recorder is not None and context.call_id:
+            try:
+                await recorder(
+                    "callback_requested",
+                    {
+                        "action": "callback_requested",
+                        "reference": reference,
+                        "record_id": record_id,
+                        "status": status,
+                        "phone": phone,
+                    },
+                )
+            except Exception:
+                logger.warning("callback audit event failed", exc_info=True)
+        return ToolResult(
+            ok=True,
+            data={
                 "action": "callback_requested",
-                "phone": phone,
-                "reason": arguments.get("reason", ""),
+                "record_id": record_id,
+                "reference": reference,
+                "status": status,
+                "duplicate": bool(saved.get("duplicate")),
             },
-            tool="request_callback",
-            spoken="Ich habe Ihren Rückrufwunsch notiert.",
-            spoken_on_failure=(
-                "Ich konnte Ihren Rückrufwunsch gerade nicht speichern. "
-                "Bitte versuchen Sie es später noch einmal."
-            ),
+            spoken=_say(context.language, {
+                "de": f"Ihre Rückrufanfrage ist gespeichert — Referenz {reference}, Status: "
+                "vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt.",
+                "en": f"Your callback request is saved — reference {reference}, status: "
+                "pending. No callback time has been confirmed yet.",
+                "sq": f"Kërkesa juaj për thirrje është ruajtur — referenca {reference}, "
+                "statusi: në pritje. Ende nuk është konfirmuar asnjë orar.",
+            }),
         )
 
     @registry.tool(
@@ -201,14 +288,34 @@ def _register_call_control(registry: ToolRegistry) -> None:
         side_effect=SideEffect.WRITE,
     )
     async def set_call_language(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        # Phase 3.1 correctness (D2/D7): this used to return success and SPEAK a language
+        # switch that nothing performed — the voice, prompt and recognition hint stayed
+        # put. A complete, safe mid-call transition (validate voice → stop audio → switch
+        # session+prompt+STT+voice as one unit → reject stale output) is out of this
+        # round, so the action is disabled with a truthful unavailable response instead
+        # of returning success. The current configuration is preserved untouched.
+        target = str(arguments.get("language") or "")
+        current = (context.language or "de").split("-")[0].split("_")[0]
+        current_name = {"de": "Deutsch", "en": "English", "sq": "shqip"}.get(current, current)
+        target_name = {"de": "Deutsch", "en": "English", "sq": "shqip"}.get(target, target)
         return ToolResult(
-            ok=True,
-            data={"action": "language_changed", "language": arguments["language"]},
-            spoken={
-                "de": "Gerne, ich spreche weiter auf Deutsch.",
-                "sq": "Në rregull, vazhdoj në shqip.",
-                "en": "Sure, I'll continue in English.",
-            }.get(arguments["language"], ""),
+            ok=False,
+            error="mid-call language switching is not available in this build",
+            data={
+                "action": "language_switch_unavailable",
+                "requested": target,
+                "current": current,
+                "available": False,
+            },
+            spoken=_say(context.language, {
+                "de": f"Ein Sprachwechsel während des Gesprächs ist nicht verfügbar — "
+                f"wir bleiben bei {current_name}. Für {target_name} starten Sie bitte ein "
+                "neues Gespräch.",
+                "en": f"Switching languages mid-call isn't available — we'll stay in "
+                f"{current_name}. Start a new session for {target_name}.",
+                "sq": f"Ndryshimi i gjuhës gjatë bisedës nuk është i disponueshme — "
+                f"vazhdojmë në {current_name}. Për {target_name} filloni një sesion të ri.",
+            }),
         )
 
     @registry.tool(
@@ -252,7 +359,10 @@ def _register_compliance(registry: ToolRegistry) -> None:
 
         policy = CompliancePolicy(
             country_code=arguments.get("country_code", "DE"),
-            timezone=arguments.get("timezone", "Europe/Berlin"),
+            # Configured timezone first (tenant/agent), then the caller's explicit
+            # argument — never a hard-coded city (Phase 3.1 D10).
+            timezone=arguments.get("timezone")
+            or str(context.services.get("timezone") or "UTC"),
         )
         decision = ComplianceEngine(policy).check_calling_hours()
         return ToolResult(
@@ -667,9 +777,22 @@ def _register_internal(registry: ToolRegistry) -> None:
         parameters={"type": "object", "properties": {}},
     )
     async def get_holiday_status(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        # Date-dependent decision: the configured tenant/agent timezone, never the
+        # server's local clock and never a hard-coded city (Phase 3.1 D10).
+        from zoneinfo import ZoneInfo
+
+        tz_name = str(context.services.get("timezone") or "UTC")
+        try:
+            zone = ZoneInfo(tz_name)
+        except Exception:
+            zone = ZoneInfo("UTC")
+            tz_name = "UTC"
+        today = dt.datetime.now(zone).date().isoformat()
         holidays = context.services.get("holidays") or []
-        today = dt.date.today().isoformat()
-        return ToolResult(ok=True, data={"today": today, "is_holiday": today in holidays})
+        return ToolResult(
+            ok=True,
+            data={"today": today, "timezone": tz_name, "is_holiday": today in holidays},
+        )
 
     @registry.tool(
         "get_location_status",
@@ -747,27 +870,103 @@ def _register_support(registry: ToolRegistry) -> None:
         requires_confirmation=True,
     )
     async def create_support_ticket(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        # Phase 3.1 correctness (D1): the spoken reference MUST be the reference of the
+        # stored row. There is no placeholder path and no simulated success — a missing
+        # service is an unavailable capability, reported as a failure the model can repeat
+        # honestly, never as a saved ticket.
         creator = context.services.get("ticket_creator")
-        reference = f"T-{hashlib.sha256(f'{context.call_id}{time.time()}'.encode()).hexdigest()[:8].upper()}"
-        if creator is not None:
+        if creator is None:
+            return ToolResult(
+                ok=False,
+                error="ticket persistence is not available in this session",
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Die Speicherung von Vorgängen ist in dieser Sitzung nicht "
+                        "verfügbar — ich kann Ihre Anfrage deshalb nicht aufnehmen.",
+                        "en": "Saving requests isn't available in this session, so I can't "
+                        "take your issue down.",
+                        "sq": "Ruajtja e kërkesave nuk është e disponueshme në këtë sesion, "
+                        "prandaj nuk mund të regjistroj çështjen tuaj.",
+                    },
+                ),
+            )
+        try:
             created = await creator(
                 subject=arguments["subject"],
                 description=arguments.get("description", ""),
                 priority=arguments.get("priority", "normal"),
                 category=arguments.get("category"),
-                contact_id=context.contact_id,
-                call_id=context.call_id,
+                contact_id=_uuid_or_none(context.contact_id),
+                call_id=_uuid_or_none(context.call_id),
             )
+        except Exception as exc:
+            logger.warning("support ticket write failed: %s", exc)
             return ToolResult(
-                ok=True,
-                data={"ticket": created, "reference": created.get("reference", reference)},
-                spoken=f"Ich habe ein Ticket angelegt. Die Nummer ist {reference}.",
+                ok=False,
+                error=f"ticket write failed: {type(exc).__name__}",
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Ich konnte Ihre Anfrage gerade nicht speichern und sage daher "
+                        "nicht, dass sie aufgenommen ist.",
+                        "en": "I couldn't save your request just now, so I won't claim it "
+                        "was taken.",
+                        "sq": "Nuk mund të ruaj kërkesën tuaj tani, prandaj nuk them se u "
+                        "regjistrua.",
+                    },
+                ),
             )
+        reference = str(created.get("reference") or "")
+        record_id = str(created.get("record_id") or "")
+        status = str(created.get("status") or "open")
+        if not reference or not record_id:
+            # A writer that returns no stored record cannot substantiate a confirmation.
+            return ToolResult(
+                ok=False,
+                error="ticket writer returned no stored record",
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Die Speicherung hat keine Bestätigung geliefert — ich kann "
+                        "Ihre Anfrage deshalb nicht als aufgenommen bestätigen.",
+                        "en": "The save returned no confirmation, so I can't confirm your "
+                        "request was taken.",
+                        "sq": "Ruajtja nuk dha konfirmim, prandaj nuk mund të konfirmoj se "
+                        "kërkesa u mor.",
+                    },
+                ),
+            )
+        # Audit timeline AFTER persistence — the event points at the stored reference; it
+        # never substitutes for the row.
+        recorder = context.services.get("event_recorder")
+        if recorder is not None and context.call_id:
+            try:
+                await recorder(
+                    "support_ticket_created",
+                    {
+                        "action": "support_ticket_created",
+                        "reference": reference,
+                        "record_id": record_id,
+                        "status": status,
+                    },
+                )
+            except Exception:
+                logger.warning("ticket audit event failed", exc_info=True)
         return ToolResult(
             ok=True,
-            data={"reference": reference, "subject": arguments["subject"], "persisted": False},
-            spoken=f"Ich habe Ihr Anliegen notiert. Die Vorgangsnummer ist {reference}.",
-            simulated=True,
+            data={
+                "action": "support_ticket_created",
+                "record_id": record_id,
+                "reference": reference,
+                "status": status,
+                "duplicate": bool(created.get("duplicate")),
+            },
+            spoken=_say(context.language, {
+                "de": f"Ihr Anliegen ist gespeichert. Vorgangsnummer {reference}, Status: offen.",
+                "en": f"Your request is saved. Reference {reference}, status: open.",
+                "sq": f"Kërkesa juaj është ruajtur. Referenca {reference}, statusi: hapur.",
+            }),
         )
 
     @registry.tool(

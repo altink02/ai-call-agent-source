@@ -662,7 +662,7 @@ async def run_text_simulation(
         router=built.router,
         tools=registry,
         commercial_mode=settings.commercial_mode,
-        tool_services=build_tool_services(db, tenant.id),
+        tool_services=build_tool_services(db, tenant.id, timezone=agent.timezone),
     )
     session.start()
 
@@ -696,7 +696,9 @@ async def run_text_simulation(
     # than passed at construction because `Call` is created after `AgentSession` — and without the
     # call id a tool that records something has no timeline to record it on, which is how a
     # recorded complaint ended up as a claim with nothing behind it.
-    session.tool_services = build_tool_services(db, tenant.id, call_id=call.id)
+    session.tool_services = build_tool_services(
+        db, tenant.id, call_id=call.id, timezone=agent.timezone
+    )
 
     transcript = Transcript(call_id=call.id, tenant_id=tenant.id, language=config.default_language)
     db.add(transcript)

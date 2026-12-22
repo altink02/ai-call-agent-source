@@ -41,6 +41,7 @@ from provider_sdk import (
 )
 from tool_sdk import ToolContext, ToolRegistry, ToolResult
 
+from app.agent.fact_guard import FactIndex, TurnGuard, evidence_from_executions
 from app.agent.prompt import (
     PromptInputs,
     build_messages,
@@ -388,6 +389,21 @@ class AgentSession:
         # and an opt-out request came to be acknowledged without being recorded. Build the dict
         # with `app.services.tool_services.build_tool_services`.
         self.tool_services: dict[str, Any] = dict(tool_services or {})
+        # Services derived once per session from the session config: closed-date
+        # holidays for `get_holiday_status` (from the owner's structured facts)
+        # and a timezone fallback for date-dependent tool decisions. Kept separate
+        # so a later re-assignment of `tool_services` (the call row is created
+        # after the session) cannot silently drop them.
+        facts = dict(config.business_facts or {})
+        holidays = [
+            str(exc.get("date"))
+            for exc in facts.get("exceptions") or []
+            if isinstance(exc, dict) and exc.get("closed") and exc.get("date")
+        ]
+        self._derived_services: dict[str, Any] = {
+            "holidays": holidays,
+            "timezone": (self.tool_services.get("timezone") or config.timezone or "UTC"),
+        }
 
         self.machine = CallStateMachine()
         self.turn_detector = LayeredTurnDetector(language=config.default_language)
@@ -737,6 +753,20 @@ class AgentSession:
         # can reuse the evaluated prefix. Retrieved knowledge rides the current
         # user message instead (see build_messages(turn_context=...)).
         knowledge = "\n\n".join(f"[{h.source_name or 'Quelle'}] {h.text}" for h in hits)
+        # Phase 3.1 correctness: every piece of reply text — streamed to the voice
+        # pipeline, accumulated for interrupted partials, or returned as the final
+        # reply — passes the FactGuard first. Consumers only ever see approved text.
+        def _emit_approved(piece: str) -> None:
+            self._delta_accum += piece
+            if on_delta is not None:
+                on_delta(piece)
+
+        guard = TurnGuard(
+            index=FactIndex.from_facts(self.config.business_facts),
+            language=self.language,
+            timezone=self.config.timezone or "UTC",
+            emit=_emit_approved,
+        )
         prompt_started = time.perf_counter()
         system_prompt = build_system_prompt(self._prompt_inputs(knowledge=""))
         # The last history entry is the caller's message for this turn (appended by respond()).
@@ -796,9 +826,8 @@ class AgentSession:
                         raise _TurnInterrupted()
                     if chunk.text:
                         collected.append(chunk.text)
-                        self._delta_accum += chunk.text
-                        if on_delta is not None:
-                            on_delta(chunk.text)
+                        # Guard approves/replaces/blocks before ANY consumer sees it.
+                        guard.feed(chunk.text)
                     if chunk.tool_call_delta:
                         calls.append(chunk.tool_call_delta)
                     if chunk.usage is not None:
@@ -877,9 +906,30 @@ class AgentSession:
 
         if executions:
             result.latency["tool_ms"] = round(tool_total_ms, 1)
-        if not final_text and executions:
-            # The model only called tools and produced no text — say something rather than nothing.
-            final_text = executions[-1].spoken or _tool_only_reply(self.language)
+
+        # Resolve held action-claim sentences against the executions of THIS turn,
+        # emit the remainder, and assemble the approved reply. A model that only
+        # called tools gets its curated spoken line through the same gate (and, in
+        # streaming mode, actually reaches the voice queue).
+        evidence = evidence_from_executions(executions)
+        approved = guard.flush(evidence)
+        if approved:
+            final_text = approved
+        elif executions:
+            final_text = guard.emit_fallback(
+                executions[-1].spoken or _tool_only_reply(self.language), evidence
+            )
+
+        # Redacted, bounded guard diagnostics on the call timeline — never the
+        # customer's words, never secrets (sha256 prefix + length only).
+        payloads = guard.event_payloads()
+        recorder = self.tool_services.get("event_recorder")
+        if payloads and recorder is not None and self.config.call_id:
+            for payload in payloads:
+                try:
+                    await recorder("fact_guard_blocked", payload)
+                except Exception:
+                    logger.warning("fact_guard event write failed", exc_info=True)
 
         return final_text, executions, provider_name, model_name, simulated
 
@@ -904,7 +954,7 @@ class AgentSession:
             contact_id=self.config.contact_id,
             language=self.language,
             permissions=self.config.permissions,
-            services=self.tool_services,
+            services={**self.tool_services, **self._derived_services},
         )
         try:
             result: ToolResult = await self.tools.execute(call.name, call.arguments, context)

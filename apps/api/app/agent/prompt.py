@@ -253,7 +253,17 @@ def business_facts_block(facts: dict | None) -> str:
                 continue
             price = str(service.get("price") or "").strip()
             currency = str(service.get("currency") or "").strip()
-            entry = f"- {name}: {price} {currency}".strip() if price else f"- {name}: price not set"
+            # Qualifier and unit are part of the fact: a "from" price is spoken as a
+            # starting price, never as an exact one (and the FactGuard enforces it).
+            qualifier = str(service.get("price_qualifier") or "exact").strip().lower()
+            unit = str(service.get("unit") or "").strip()
+            prefix = "ab " if price and qualifier == "from" else ""
+            unit_suffix = f" {unit}" if price and unit else ""
+            entry = (
+                f"- {name}: {prefix}{price} {currency}{unit_suffix}".strip()
+                if price
+                else f"- {name}: price not set"
+            )
             notes = str(service.get("notes") or "").strip()
             if notes:
                 entry += f" ({notes})"

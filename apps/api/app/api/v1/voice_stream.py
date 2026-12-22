@@ -14,6 +14,7 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
+import re
 import time
 import uuid
 from pathlib import Path
@@ -304,9 +305,16 @@ async def voice_readiness(
                         meta = {}
                 raw_audio = meta.get("audio")
                 audio: dict[str, Any] = raw_audio if isinstance(raw_audio, dict) else {}
+                # Phase 3.1 §5: a voice's language counts as VERIFIED only when the
+                # installed filename declares it in the standard <lang>_<REGION>-… form.
+                # Anything else stays "" (unverified) — the resolver refuses it rather
+                # than guessing compatibility from a random stem.
+                stem_base = parts[0].split("_")[0] if parts else ""
+                language_verified = bool(re.fullmatch(r"[a-z]{2,3}", stem_base or ""))
                 entry: dict[str, str] = {
                     "id": onnx_file.stem,
-                    "language": parts[0].split("_")[0] if parts else "",
+                    "language": stem_base if language_verified else "",
+                    "language_verified": "true" if language_verified else "false",
                     "name": onnx_file.stem,
                     "size_mb": str(round(onnx_file.stat().st_size / 1048576, 1)),
                     "license": "per-voice — THIRD_PARTY_LICENSE_AUDIT",
@@ -331,6 +339,28 @@ async def voice_readiness(
                 f"Put a voice (.onnx + .onnx.json) into {voices_dir}.",
             )
     if tts_problem is None:
+        # Phase 3.1 §5 honesty: show which installed voices actually carry a
+        # verifiable language instead of implying every file on disk is usable.
+        unverified = [v["id"] for v in voices if v.get("language_verified") != "true"]
+        if unverified:
+            items.append(
+                VoiceReadinessItem(
+                    key="voice_language_metadata",
+                    label="Voice language metadata",
+                    status="not_tested",
+                    detail=(
+                        "These installed voices do not declare a language in the "
+                        "<lang>_<REGION>-name form: "
+                        + ", ".join(unverified)
+                        + ". The resolver treats them as unverified and will not "
+                        "select them for a language match."
+                    ),
+                    action=(
+                        "Rename to the standard form (e.g. de_DE-kerstin-low.onnx) "
+                        "or install voices that carry language metadata."
+                    ),
+                )
+            )
         items.append(
             VoiceReadinessItem(
                 key="tts_engine",

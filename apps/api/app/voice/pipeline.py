@@ -244,7 +244,9 @@ class VoicePipeline:
                 await self._set_state("listening")
                 return
             detected = getattr(result, "language", None)
-            language = self.language or (detected if self.auto_language and detected else "") or "de"
+            # No silent default: an unset language stays empty (the chosen voice
+            # governs pronunciation) instead of quietly claiming German.
+            language = self.language or (detected if self.auto_language and detected else "")
             confidence = getattr(result, "confidence", None)
             self.recorder.add(
                 "user_transcript",

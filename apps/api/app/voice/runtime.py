@@ -106,6 +106,11 @@ def _lang_base(value: str | None) -> str:
     return (value or "").strip().lower().replace("_", "-").split("-")[0]
 
 
+def _lang_full(value: str | None) -> str:
+    """Full normalized locale ("de-de"), empty when the value has no region."""
+    return (value or "").strip().lower().replace("_", "-")
+
+
 async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
     """Resolve the session voice, refusing any silent cross-language fallback.
 
@@ -127,9 +132,13 @@ async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
         voices = []
     ids = [v.id for v in voices]
     want = _lang_base(language)
+    want_full = _lang_full(language)
 
     def speaks(voice: Any) -> str:
         return _lang_base(getattr(voice, "language", "") or "")
+
+    def speaks_full(voice: Any) -> str:
+        return _lang_full(getattr(voice, "language", "") or "")
 
     if requested:
         match = next((v for v in voices if v.id == requested), None)
@@ -139,6 +148,16 @@ async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
                 f"The selected voice '{requested}' is not installed.",
                 f"Installed voices: {', '.join(ids) or 'none'}. Choose one in the Voice tab or install the .onnx file.",
             )
+        raw_lang = str(getattr(match, "language", "") or "").strip()
+        if not raw_lang:
+            # Missing voice-language metadata is UNVERIFIED, never "compatible".
+            raise VoiceNotReady(
+                "voice_language_unverified",
+                f"Voice '{requested}' has no language metadata — it cannot be verified to "
+                "speak this conversation's language.",
+                "Re-download the voice with its .onnx.json sidecar, or pick a verified voice "
+                "in the Voice tab.",
+            )
         voice_lang = speaks(match)
         if voice_lang and voice_lang not in {want, "mul"}:
             raise VoiceNotReady(
@@ -146,14 +165,24 @@ async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
                 f"Voice '{requested}' speaks '{voice_lang or 'unknown'}', but this conversation "
                 f"runs in '{want}' — it would mispronounce the language.",
                 f"Pick an installed {want} voice in the Voice tab"
-                + (f" (installed: {', '.join(ids)})" if ids else ", or install a {want} .onnx voice"),
+                + (f" (installed: {', '.join(ids)})" if ids else f", or install a {want} .onnx voice"),
             )
         return requested
 
-    for voice in voices:
-        # ``mul`` marks a genuinely multi-language voice — a valid choice for any
-        # session language; anything else must match exactly (no silent fallback).
-        if speaks(voice) in {want, "mul"}:
+    # Exact locale first (a requested "en-us" prefers an en-us voice), then any
+    # voice of the same base language, then a genuinely multi-language voice.
+    # Callers surface which tier matched so a base-language fallback is visible,
+    # never silent.
+    candidates = [v for v in voices if speaks(v) in {want, "mul"}]
+    if want_full and want_full != want:
+        exact = next((v for v in candidates if speaks_full(v) == want_full), None)
+        if exact is not None:
+            return exact.id
+    same_base = next((v for v in candidates if speaks(v) == want), None)
+    if same_base is not None:
+        return same_base.id
+    for voice in candidates:
+        if speaks(voice) == "mul":
             return voice.id
     if not voices:
         raise VoiceNotReady(
@@ -249,7 +278,12 @@ async def prepare_voice_session(db: AsyncSession, ticket: VoiceTicket) -> Prepar
             agent_id=ticket.agent_id,
         ),
         commercial_mode=principal.tenant_id is not None,
-        tool_services=build_tool_services(db, principal.tenant_id, actor_user_id=principal.user_id),
+        tool_services=build_tool_services(
+            db,
+            principal.tenant_id,
+            actor_user_id=principal.user_id,
+            timezone=getattr(config, "timezone", None),
+        ),
     )
     session.start(language=language)
 

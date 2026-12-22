@@ -24,6 +24,7 @@ record of the request outliving the request is the point.
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from collections.abc import Awaitable, Callable
 from typing import Any
@@ -35,7 +36,14 @@ from app.core.errors import AppError
 from app.core.logging import get_logger
 from app.db.types import utcnow
 from app.models.call import CallEvent
-from app.models.contact import DncReason, DoNotCallEntry
+from app.models.contact import (
+    Callback,
+    CallbackStatus,
+    DncReason,
+    DoNotCallEntry,
+    SupportTicket,
+    TicketStatus,
+)
 
 logger = get_logger(__name__)
 
@@ -62,12 +70,16 @@ class ToolServices:
         call_id: uuid.UUID | None = None,
         actor_user_id: uuid.UUID | None = None,
         turn_index: int | None = None,
+        timezone: str | None = None,
     ) -> None:
         self.db = db
         self.tenant_id = tenant_id
         self.call_id = call_id
         self.actor_user_id = actor_user_id
         self.turn_index = turn_index
+        #: The tenant's configured timezone — date-dependent tool decisions use this,
+        #: never a hard-coded city (Phase 3.1 correctness round, D10).
+        self.timezone = (timezone or "").strip() or "UTC"
         self._started = utcnow()
 
     # -- do-not-call ---------------------------------------------------------------------
@@ -155,13 +167,154 @@ class ToolServices:
 
     # -- the dict the tools read ---------------------------------------------------------
 
+    # -- business-action persistence (Phase 3.1 correctness round) -----------------------
+
+    @staticmethod
+    def _coerce_uuid(value: Any) -> uuid.UUID | None:
+        if value is None or value == "":
+            return None
+        if isinstance(value, uuid.UUID):
+            return value
+        try:
+            return uuid.UUID(str(value))
+        except (ValueError, AttributeError, TypeError):
+            return None
+
+    @staticmethod
+    def _deterministic_reference(prefix: str, *parts: Any) -> str:
+        """A stable reference for one submitted action.
+
+        The same call + same payload derives the same reference, so a retry after a
+        timeout or reconnect finds the stored row instead of creating a duplicate.
+        """
+        key = "|".join("" if part is None else str(part) for part in parts)
+        return f"{prefix}-{hashlib.sha256(key.encode('utf-8')).hexdigest()[:10].upper()}"
+
+    async def create_ticket(
+        self,
+        *,
+        subject: str,
+        description: str = "",
+        priority: str = "normal",
+        category: str | None = None,
+        contact_id: uuid.UUID | str | None = None,
+        call_id: uuid.UUID | str | None = None,
+    ) -> dict[str, Any]:
+        """Persist a support ticket. Returns the STORED record — never a placeholder.
+
+        Returns a dict with ``action``, ``record_id``, ``reference``, ``status`` and
+        ``duplicate``. Raises only when the row neither exists nor can be written, so
+        the caller can report an *uncertain* outcome instead of inventing success.
+        """
+        contact = self._coerce_uuid(contact_id)
+        call = self._coerce_uuid(call_id) or self.call_id
+        reference = self._deterministic_reference(
+            "T", self.tenant_id, call, contact, subject, description[:200]
+        )
+        existing = (
+            await self.db.execute(
+                select(SupportTicket).where(
+                    SupportTicket.tenant_id == self.tenant_id,
+                    SupportTicket.reference == reference,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return {
+                "action": "support_ticket_created",
+                "record_id": str(existing.id),
+                "reference": existing.reference,
+                "status": existing.status.value if hasattr(existing.status, "value") else str(existing.status),
+                "duplicate": True,
+            }
+        row = SupportTicket(
+            tenant_id=self.tenant_id,
+            contact_id=contact,
+            call_id=call,
+            reference=reference,
+            subject=subject[:300],
+            description=description[:4000],
+            priority=priority,
+            category=category,
+            status=TicketStatus.OPEN,
+        )
+        self.db.add(row)
+        await self.db.commit()
+        await self.db.refresh(row)
+        return {
+            "action": "support_ticket_created",
+            "record_id": str(row.id),
+            "reference": row.reference,
+            "status": row.status.value if hasattr(row.status, "value") else str(row.status),
+            "duplicate": False,
+        }
+
+    async def queue_callback(
+        self,
+        *,
+        phone: str,
+        reason: str = "",
+        preferred_language: str | None = None,
+        contact_id: uuid.UUID | str | None = None,
+        call_id: uuid.UUID | str | None = None,
+    ) -> dict[str, Any]:
+        """Persist a callback REQUEST (status pending). No call is placed here.
+
+        Same idempotency contract as :meth:`create_ticket`. The returned status is
+        always the stored one — a request that is saved is *pending*, never
+        *scheduled*, *completed* or guaranteed at any particular time.
+        """
+        contact = self._coerce_uuid(contact_id)
+        call = self._coerce_uuid(call_id) or self.call_id
+        reference = self._deterministic_reference(
+            "R", self.tenant_id, call, phone, reason[:120]
+        )
+        existing = (
+            await self.db.execute(
+                select(Callback).where(
+                    Callback.tenant_id == self.tenant_id,
+                    Callback.reference == reference,
+                )
+            )
+        ).scalar_one_or_none()
+        if existing is not None:
+            return {
+                "action": "callback_requested",
+                "record_id": str(existing.id),
+                "reference": existing.reference,
+                "status": existing.status.value if hasattr(existing.status, "value") else str(existing.status),
+                "duplicate": True,
+            }
+        row = Callback(
+            tenant_id=self.tenant_id,
+            contact_id=contact,
+            call_id=call,
+            reference=reference,
+            phone=phone,
+            status=CallbackStatus.PENDING,
+            reason=reason or None,
+            preferred_language=preferred_language,
+        )
+        self.db.add(row)
+        await self.db.commit()
+        await self.db.refresh(row)
+        return {
+            "action": "callback_requested",
+            "record_id": str(row.id),
+            "reference": row.reference,
+            "status": row.status.value if hasattr(row.status, "value") else str(row.status),
+            "duplicate": False,
+        }
+
     def as_dict(self) -> dict[str, Any]:
         """Keyed by the names the tools already use, so no tool body had to change to use them."""
         return {
             "dnc_checker": self.is_on_do_not_call,
             "opt_out_writer": self.record_opt_out,
             "event_recorder": self.record_event,
-            "timezone": "Europe/Berlin",
+            "ticket_creator": self.create_ticket,
+            "callback_scheduler": self.queue_callback,
+            "timezone": self.timezone,
         }
 
 
@@ -172,6 +325,7 @@ def build_tool_services(
     call_id: uuid.UUID | None = None,
     actor_user_id: uuid.UUID | None = None,
     turn_index: int | None = None,
+    timezone: str | None = None,
 ) -> dict[str, Any]:
     """Convenience factory: the dict to pass as `ToolContext(services=...)`."""
     return ToolServices(
@@ -180,4 +334,5 @@ def build_tool_services(
         call_id=call_id,
         actor_user_id=actor_user_id,
         turn_index=turn_index,
+        timezone=timezone,
     ).as_dict()

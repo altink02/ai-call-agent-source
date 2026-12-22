@@ -304,6 +304,9 @@ class Callback(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
     )
     contact_id: Mapped[uuid.UUID | None] = mapped_column(UUIDType, nullable=True, index=True)
     call_id: Mapped[uuid.UUID | None] = mapped_column(UUIDType, nullable=True)
+    #: Owner-visible reference announced by the assistant ("R-XXXXXXXX"). NULL only for
+    #: rows written before Phase 3.1 correctness round. Idempotent retries match on it.
+    reference: Mapped[str | None] = mapped_column(String(64), nullable=True, index=True)
     phone: Mapped[str] = mapped_column(String(32), nullable=False, index=True)
     status: Mapped[CallbackStatus] = mapped_column(
         StringEnum(CallbackStatus),
@@ -324,6 +327,9 @@ class Callback(UUIDPrimaryKeyMixin, TimestampMixin, SoftDeleteMixin, Base):
         Index(
             "ix_callback_tenant_status_sched", "tenant_id", "status", "scheduled_at"
         ),
+        # One row per (tenant, reference): retried submissions collide here
+        # instead of creating duplicate callback records (Phase 3.1 correctness).
+        Index("uq_callbacks_tenant_reference", "tenant_id", "reference", unique=True),
     )
 
 

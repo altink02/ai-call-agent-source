@@ -341,6 +341,12 @@ class BusinessService(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     price: str | None = Field(default=None, max_length=64)
     currency: str = Field(default="EUR", max_length=8)
+    #: "exact" = the price IS the price; "from" = starting-from price ("ab …").
+    #: The FactGuard refuses a from-price stated as an exact price and vice versa.
+    price_qualifier: str = Field(default="exact", max_length=16)
+    #: Optional unit as the owner phrases it ("pro Person", "per cut"). Spoken
+    #: verbatim next to the price when set — never derived or recomputed.
+    unit: str = Field(default="", max_length=64)
     notes: str = Field(default="", max_length=500)
 
 
