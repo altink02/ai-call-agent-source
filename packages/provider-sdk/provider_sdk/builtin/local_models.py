@@ -18,6 +18,7 @@ Licence notes enforced in code:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import shutil
 import time
@@ -538,7 +539,27 @@ class PiperTTS(TTSProvider):
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout, _stderr = await process.communicate(request.text.encode("utf-8"))
+        try:
+            stdout, stderr = await process.communicate(request.text.encode("utf-8"))
+        except asyncio.CancelledError:
+            # Barge-in cancels the TTS task while Piper is still synthesising. On Windows
+            # cancelling communicate() alone leaves the child running and the caller waiting
+            # for the pipe to close; kill the child so cancellation is immediate.
+            with contextlib.suppress(ProcessLookupError, OSError):
+                process.kill()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(process.wait(), timeout=1.0)
+            raise
+        if not stdout:
+            # Silence is not a valid synthesis result: surface the engine's stderr so the
+            # owner sees why the voice produced no audio (bad executable, missing model,
+            # crashed subprocess) instead of a silent empty turn.
+            detail = stderr.decode("utf-8", errors="replace").strip()[-400:]
+            raise ProviderUnavailable(
+                f"Piper produced no audio (exit code {process.returncode}): "
+                f"{detail or 'no error output'}",
+                provider=self.name,
+            )
 
         slice_bytes = request.sample_rate // 10 * 2
         for offset in range(0, len(stdout), slice_bytes):

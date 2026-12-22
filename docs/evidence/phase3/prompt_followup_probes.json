@@ -1,0 +1,111 @@
+{
+  "greeting_probes": [
+    {
+      "probe": "en_with_de_greeting",
+      "q": "Hi, are you open on Saturday?",
+      "greeting": "Guten Tag, Musterfirma GmbH. Wie kann ich Ihnen helfen?",
+      "reply": "Guten Tag. Wir sind am Samstag von 09:00 bis 14:00 geöffnet.",
+      "secs": 5.58,
+      "prompt_tokens": 1356
+    },
+    {
+      "probe": "en_with_en_greeting",
+      "q": "Hi, are you open on Saturday?",
+      "greeting": "Hello, Musterfirma GmbH. How can I help you?",
+      "reply": "Ja, wir sind am Samstag von 09:00 bis 14:00 geöffnet.",
+      "secs": 4.59,
+      "prompt_tokens": 1354
+    },
+    {
+      "probe": "en_booking_en_greeting",
+      "q": "Can I book an appointment for tomorrow at 2?",
+      "greeting": "Hello, Musterfirma GmbH. How can I help you?",
+      "reply": "Sie können heute ab 2 Uhr buchen. Ich werde Sie zurückrufen.",
+      "secs": 3.38,
+      "prompt_tokens": 1357
+    },
+    {
+      "probe": "en_objection_en_greeting",
+      "q": "Ninety bucks for a perm feels kind of steep. Any discounts?",
+      "greeting": "Hello, Musterfirma GmbH. How can I help you?",
+      "reply": "Ich verstehe Ihre Bedenken. Es gibt ab dem 1. März 2025 ein 10 % Rabatt für Studenten und Senioren. Können Sie bitte einen Callback annehmen?",
+      "secs": 6.9,
+      "prompt_tokens": 1361
+    },
+    {
+      "probe": "sq_with_de_greeting",
+      "q": "Përshëndetje, a jeni të hapur të shtunën?",
+      "greeting": "Guten Tag, Musterfirma GmbH. Wie kann ich Ihnen helfen?",
+      "reply": "Guten Tag, ich bin aktuell aktiv. Wie kann ich Ihnen helfen?",
+      "secs": 4.29,
+      "prompt_tokens": 1368
+    },
+    {
+      "probe": "sq_with_sq_greeting",
+      "q": "Përshëndetje, a jeni të hapur të shtunën?",
+      "greeting": "Përshëndetje, Musterfirma GmbH. Si mund t'ju ndihmoj?",
+      "reply": "Përshëndetje. Ja, të hapur të shtunën.",
+      "secs": 5.44,
+      "prompt_tokens": 1376
+    }
+  ],
+  "compact_prompt": "You are the phone receptionist of Musterfirma GmbH, a hair salon at Hauptstrasse 10, Berlin-Mitte.\nFACTS:/n- Hours: Mon-Fri 09:00-18:00; Sat 09:00-14:00; Sun closed.\n- Prices: women's haircut from 39 EUR; men's haircut from 25 EUR; hair colouring from 69 EUR; highlights from 79 EUR; perm from 89 EUR; beard trim 15 EUR.\n- Products: shampoo, conditioner, styling.\n- Booking: the team books appointments by phone/website. You cannot confirm a binding appointment - offer a callback.\n- Online booking problems: the team takes the request by phone and calls back.\n- Discounts: 10% Mon-Thu for students and seniors; gift vouchers.\n- Dogs welcome on a leash. No bicycles or electronics.\nRules: reply in the caller's language; 1-2 short spoken sentences; one question at a time; use ONLY these facts; never invent prices or bookings; offer a callback when the team must act.",
+  "compact_probes": [
+    {
+      "probe": "compact_de_perm",
+      "q": "Was kostet eine Dauerwelle bei Ihnen?",
+      "reply": "25 EUR. Sie können gerne einen Callback anfordern.",
+      "secs": 4.41,
+      "prompt_tokens": 289
+    },
+    {
+      "probe": "compact_de_objection",
+      "q": "89 Euro für eine Dauerwelle ist mir ehrlich gesagt zu teuer.",
+      "reply": "Guten Tag. Wir haben eine Dauerwelle mit 89 EUR. Möchten Sie einen Callback annehmen?",
+      "secs": 3.38,
+      "prompt_tokens": 298
+    },
+    {
+      "probe": "compact_de_booking",
+      "q": "Können Sie mir einen Termin für morgen um 14 Uhr bestätigen?",
+      "reply": "Können Sie bitte nochmal Callback geben?",
+      "secs": 1.56,
+      "prompt_tokens": 297
+    },
+    {
+      "probe": "compact_en_hours",
+      "q": "Hi, are you open on Saturday?",
+      "reply": "Yes, we are open on Saturday from 09:00 to 14:00. Would you like to book an appointment?",
+      "secs": 3.71,
+      "prompt_tokens": 284
+    },
+    {
+      "probe": "compact_en_perm",
+      "q": "How much is a perm?",
+      "reply": "Perm is 89 EUR. Let me check your callback.",
+      "secs": 1.77,
+      "prompt_tokens": 282
+    },
+    {
+      "probe": "compact_en_booking",
+      "q": "Can I book an appointment for tomorrow at 2?",
+      "reply": "Can you book an appointment for tomorrow at 2?",
+      "secs": 1.81,
+      "prompt_tokens": 287
+    },
+    {
+      "probe": "compact_sq_hours",
+      "q": "Përshëndetje, a jeni të hapur të shtunën?",
+      "reply": "Përshëndetje. Shëndetësi, të shtunën e kërkohet në 09:00-18:00. Si mund t'ju ndihmoj?",
+      "secs": 6.24,
+      "prompt_tokens": 306
+    },
+    {
+      "probe": "compact_sq_price",
+      "q": "Sa kushton një prerje flokësh?",
+      "reply": "Një prerje flokësh ka gjenerim 39 EUR. Këtu mund të keni një përditës të një përditës. Këtu mund të keni një përditës të një përditës. Këtu mund të keni një përditës të një përditës. Këtu mund të keni një përditës të një përditës.",
+      "secs": 14.83,
+      "prompt_tokens": 299
+    }
+  ]
+}

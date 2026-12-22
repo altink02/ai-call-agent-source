@@ -60,6 +60,16 @@ mentioned there.
   local VAD, barge-in, interruption safety; Piper/sherpa-onnx neural voices
   (Albanian `sq_AL-edon-medium` pending owner listening); measured latency,
   not invented targets; eSpeak only as an explicitly labelled diagnostic mode.
+  **Status 2026-12-22: IMPLEMENTED on `arena/f5ba8a97-ai-call-agent-source` as a
+  transport-agnostic in-repo pipeline (Pipecat NOT installed — documented technical
+  blocker, `OPEN_SOURCE_DECISIONS.md` §7): `apps/api/app/voice/`, voice WebSocket
+  `/api/v1/voice/stream` (tickets, PCM transport, events, barge-in, metrics),
+  Agent Studio Voice tab with readiness panel. REAL-MODEL VERIFIED with a synthetic
+  microphone (Piper PCM → faster-whisper → llama.cpp Qwen3-1.7B → Piper) for DE 3
+  turns, barge-in and EN/SQ sessions; real browser microphone NOT RUN (owner
+  procedure: `docs/PHASE_3_LOCAL_VERIFICATION.md` §5). Latency is 9–24 s
+  speech-end→first audio on this CPU (1.7B, ~1,400-token prompt) — not yet
+  conversational; EN/SQ neural voices not installed.**
 - **Phase 4 — business actions:** safe local knowledge ingestion with real
   embeddings (or labelled lexical mode); "correct this answer" → approved
   example + regression test; allowlisted tools with server-side authorization
@@ -104,3 +114,16 @@ mentioned there.
 - Still open: Docker Compose boot with the `local` profile; live voice pipeline (`pipecat-ai`
   not installed); 1.7B instruction-following under the full prompt; larger-model benchmark for
   Albanian quality.
+
+
+## Addendum 2026-12-22 (late) — Phase 3 voice + round 3
+
+- Voice runtime + Voice Playground + authenticated WebSocket PCM transport implemented and
+  verified with genuine models over a synthetic microphone; barge-in latency 0.54 s, no stale
+  audio. Evidence and limits: `docs/PHASE_3_LOCAL_VERIFICATION.md`.
+- Prompt experiment A–D and 30-turn acceptance suite (23/30) recorded; active-language-only
+  prompt rules and localized session greetings fixed in the app.
+- Storage: C: 10.3 GiB free; LucidLink cache limited to 3 GiB (2.34 GiB used); monitoring
+  utility `scripts/storage_monitor.py`; Qwen3-4B assessed as NOT fitting now (disk + RAM).
+- Exposed local admin password rotated; helper scripts read `data/.admin_pass`; no secrets
+  in the repo. `scripts/docker/start.ps1 -NoOllama` fixed.

@@ -20,6 +20,7 @@ import { useState, useTransition } from "react";
 
 import { DeleteForm, PublishForm } from "./agent-actions";
 import { ExamplesPanel, PlaygroundPanel } from "./studio-playground";
+import { VoicePlaygroundPanel } from "./studio-voice";
 import {
   Card,
   CardBody,
@@ -48,6 +49,7 @@ type TabKey =
   | "prompt"
   | "examples"
   | "playground"
+  | "voice"
   | "versions";
 
 const TABS: TabKey[] = [
@@ -58,6 +60,7 @@ const TABS: TabKey[] = [
   "prompt",
   "examples",
   "playground",
+  "voice",
   "versions",
 ];
 
@@ -69,6 +72,7 @@ const TAB_LABEL_KEY: Record<TabKey, string> = {
   prompt: "studio.tabPrompt",
   examples: "studio.tabExamples",
   playground: "studio.tabPlayground",
+  voice: "studio.tabVoice",
   versions: "studio.tabVersions",
 };
 
@@ -163,6 +167,7 @@ export function AgentStudio(props: StudioProps) {
       {tab === "prompt" ? <PromptTab {...props} /> : null}
       {tab === "examples" ? <ExamplesPanel {...props} /> : null}
       {tab === "playground" ? <PlaygroundPanel {...props} /> : null}
+      {tab === "voice" ? <VoicePlaygroundPanel agent={props.agent} /> : null}
       {tab === "versions" ? <VersionsTab {...props} /> : null}
     </div>
   );

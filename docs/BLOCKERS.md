@@ -54,3 +54,31 @@ authorization.
   limit configured — every new model read grows the SSD footprint. Do not download another
   model without either limiting the LucidLink cache or freeing SSD space first.
 - **Still NOT RUN:** Docker Compose `app + local` boot; restart / LucidLink reconnect.
+
+
+## Update 2026-12-22 (round 3) — Phase 3 voice verified with synthetic mic; real mic still open
+
+- **Real browser microphone NOT RUN (P3-V1 open):** the voice pipeline works end-to-end over
+  the WebSocket with genuine faster-whisper + Qwen3-1.7B + Piper using Piper-synthesised
+  input; the browser audio path (getUserMedia, AudioContext playback, local barge-in,
+  echo cancellation) needs one owner session — procedure in `PHASE_3_LOCAL_VERIFICATION.md` §5.
+- **Latency is not conversational:** 9–24 s speech-end → first audio on 4 CPU threads with the
+  ~1,400-token production prompt. Needs a smaller prompt or stronger hardware/model.
+- **Model quality (1.7B):** acceptance 23/30 (DE 9/12, SQ 4/6, KS 1/2, EN 9/10). Genuine
+  failures: perm price (39/69 vs 89 EUR), ignored price objection, invented opening on an
+  unknown date, missing/echoed Albanian answers, invented “open tomorrow”, EN booking without
+  callback. No tool calls. A 4B model is assessed but **not downloaded**: C: 10.3 GiB free
+  (threshold 10 GiB) and only ~1 GB physical RAM free while Docker/Chrome/WorkBuddy run.
+- **Voices:** only `de_DE-thorsten-medium` installed; EN and SQ neural voices are missing and
+  eSpeak is never substituted. EN/SQ voice quality is therefore unverified.
+- **Pipecat not installed:** `pipecat-ai` 1.19.0 needs torch ≥ 2.5 (~2 GB unpacked) plus
+  onnxruntime/transformers; does not fit the SSD budget. Documented decision in
+  `OPEN_SOURCE_DECISIONS.md` §7.
+- **Docker cleanup needs owner approval:** ~633 MB build cache and ~1.97 GB of stopped
+  containers (old `2026_12_15_23-13-28-*` stack, two aloco containers, stopped
+  `supabase_edge_runtime_workspace`) are reclaimable without touching the running Supabase
+  stack or its volumes. Chrome caches ~3.08 GB can be cleared from Chrome settings.
+- **LucidLink trial expiry** is not exposed by the CLI; check the desktop client. If the trial
+  ends, re-download the three model artefacts using `docs/model-manifests/` or renew.
+- **Still open from earlier rounds:** Docker Compose `app + local` boot not run; 1.7B prompt
+  instruction-following; LucidLink cache on C: must be monitored (`scripts/storage_monitor.py`).

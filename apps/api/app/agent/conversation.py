@@ -22,6 +22,7 @@ from __future__ import annotations
 import asyncio
 import re
 import time
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from typing import Any
 
@@ -435,8 +436,15 @@ class AgentSession:
     def should_end(self) -> bool:
         return self.elapsed_seconds >= self.config.max_call_seconds
 
-    def start(self) -> str:
-        """Move the call into the active state and return the greeting to speak."""
+    def start(self, language: str | None = None) -> str:
+        """Move the call into the active state and return the greeting to speak.
+
+        ``language`` lets a transport that already knows the session language (console
+        test, voice session ticket) start in that language. A greeting written by the
+        owner is in the agent's default language; when the session runs in another
+        supported language, the localized default greeting is used instead so the
+        first assistant turn does not anchor the model to the wrong language.
+        """
         from app.agent.state import CallState
 
         # The machine starts in INITIALIZING; go through RINGING so the transition log reads
@@ -445,7 +453,13 @@ class AgentSession:
             self.machine.to(CallState.RINGING, reason="call signalled")
         self.machine.to(CallState.ACTIVE, reason="session started")
 
-        greeting = self.config.greeting or _default_greeting(self.config.agent_name, self.language)
+        if language and language in self.config.supported_languages:
+            self.language = language
+            self.turn_detector.language = language
+        if self.language == self.config.default_language:
+            greeting = self.config.greeting or _default_greeting(self.config.agent_name, self.language)
+        else:
+            greeting = _default_greeting(self.config.agent_name, self.language)
         if self.config.disclosure_required:
             self.disclosures_played.append("automation_disclosure")
         if self.config.is_recording and self.config.recording_notice_text:
@@ -470,10 +484,18 @@ class AgentSession:
 
     # -- main loop ----------------------------------------------------------------------
 
-    async def respond(self, user_text: str, *, language: str | None = None) -> TurnResult:
+    async def respond(
+        self,
+        user_text: str,
+        *,
+        language: str | None = None,
+        on_delta: Callable[[str], None] | None = None,
+    ) -> TurnResult:
         """Process one caller turn and produce the agent's reply.
 
         ``language`` overrides detection when the transport already knows (e.g. the console).
+        ``on_delta`` (Phase 3 voice) receives streamed answer text as it arrives so the
+        pipeline can start speaking the first sentence before the reply is finished.
         """
         from app.agent.state import CallState
 
@@ -521,7 +543,7 @@ class AgentSession:
         generation_started = time.perf_counter()
         try:
             reply, tool_executions, provider, model, simulated = await self._generate_with_tools(
-                hits, result
+                hits, result, on_delta=on_delta
             )
         except ProviderNotConfigured:
             # Phase 2 honesty: no model is connected. Do NOT answer with a canned
@@ -562,7 +584,11 @@ class AgentSession:
         return result
 
     async def _generate_with_tools(
-        self, hits: list[RetrievalHit], result: TurnResult
+        self,
+        hits: list[RetrievalHit],
+        result: TurnResult,
+        *,
+        on_delta: Callable[[str], None] | None = None,
     ) -> tuple[str, list[ToolExecution], str | None, str | None, bool]:
         """Stream a reply, executing tool calls until the model produces text."""
         knowledge = "\n\n".join(f"[{h.source_name or 'Quelle'}] {h.text}" for h in hits)
@@ -608,6 +634,8 @@ class AgentSession:
                 async for chunk in provider.stream(_request):
                     if chunk.text:
                         collected.append(chunk.text)
+                        if on_delta is not None:
+                            on_delta(chunk.text)
                     if chunk.tool_call_delta:
                         calls.append(chunk.tool_call_delta)
                     if chunk.usage is not None:

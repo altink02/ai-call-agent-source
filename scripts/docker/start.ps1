@@ -50,10 +50,16 @@ $env:BUILD_REVISION = $Revision
 Write-Host "source commit: $Revision"
 
 # 4. Build + start (profiles: local + app — never gpu).
-$upArgs = @("--profile", "local", "--profile", "app", "up", "-d")
+# -NoOllama must drop the "local" profile (it only contains the Ollama model backend),
+# matching scripts/docker/start.sh --no-ollama. Previously the switch was declared but
+# ignored, so -NoOllama still started Ollama.
+$profileArgs = @("--profile", "app")
+if (-not $NoOllama) { $profileArgs = @("--profile", "local") + $profileArgs }
+$upArgs = $profileArgs + @("up", "-d")
 if (-not $NoBuild) { $upArgs += "--build" }
 & docker @Compose @upArgs
 if ($LASTEXITCODE -ne 0) { Write-Error "docker compose up failed."; exit 1 }
+if ($NoOllama) { Write-Host "model backend: not started (-NoOllama)" } else { Write-Host "model backend: Ollama (profile local)" }
 
 # 5. Migrations once, with output.
 Write-Host "applying database migrations..."

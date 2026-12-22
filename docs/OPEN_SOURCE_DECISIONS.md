@@ -232,3 +232,58 @@ Notes:
   on 16 GB RAM CPU-only. Small multilingual alternatives (e.g. Llama-3.2-3B,
   Gemma-2-2B Q4) remain owner choices via any model id the runtime serves —
   model names are never permanent hard-coded limits.
+
+---
+
+## 7. Phase 3 voice research (fetched 2026-12-22 via GitHub API and PyPI JSON)
+
+**Decision: a transport-agnostic in-repo voice pipeline on a WebSocket PCM transport,
+not Pipecat.** `pipecat-ai` (1.19.0 on PyPI) is **not installed**. The documented
+technical blockers on the owner machine (Intel i3-9100, 4 threads, 16 GB RAM, no GPU,
+~10 GB free SSD, zero budget) are:
+
+* `pipecat-ai` 1.19.0 requires `torch>=2.5` (the PyPI wheel alone is ~534 MB compressed,
+  multi-GB unpacked), `onnxruntime`, `transformers`, `kokoro-onnx` and `websockets`.
+  Torch + its CUDA/native payload does not fit the remaining SSD budget together with the
+  existing venv (457 MB) and Next.js build, and the CPU wheel still adds ~2 GB.
+* This repo's `scripts/licence_gate.py` rejects copyleft distributions in the app venv;
+  Piper (`piper-tts` 1.9.2) is **GPL-3.0-or-later** and therefore stays out-of-process in
+  an isolated venv (`C:/Users/panti/.local/piper/venv`), invoked through the existing
+  `PiperTTS` provider. Adding `pipecat-ai` would not remove that obligation.
+* The voice pipeline written for Phase 3 (`apps/api/app/voice/`) implements the same
+  concepts Pipecat popularised — energy/adaptive VAD with pre-roll, streaming sentence
+  segmentation, LLM token streaming with cancellation, TTS streaming, barge-in that
+  invalidates the current utterance id, and stale-audio rejection — directly on the
+  existing FastAPI/WebSocket stack. It is transport-agnostic (`VoicePipeline` takes
+  `send_json`/`send_audio` callbacks and `VoiceHooks`), so a future Twilio/WhatsApp or
+  Pipecat transport can reuse it without changing the conversation engine.
+* **What would change this decision:** if the owner frees ~8–10 GB SSD and accepts the
+  torch dependency, Pipecat's transport/serialiser ecosystem could replace the WebSocket
+  transport layer; the `VoiceHooks` boundary (STT → AgentSession → TTS) was kept small
+  specifically to allow that.
+
+| Project | Licence (GitHub API) | Stars (2026-12-22) | Role / evaluation | Adopted? |
+|---|---|---|---|---|
+| [pipecat-ai/pipecat](https://github.com/pipecat-ai/pipecat) | BSD-2-Clause | 18,072 | Real-time voice agent framework; would bring torch/onnxruntime/transformers | No — technical blocker above; concepts reimplemented in-repo |
+| [livekit/agents](https://github.com/livekit/agents) | Apache-2.0 | 15,977 | WebRTC agent framework; needs LiveKit server/SFU + heavy plugins | No — LiveKit transport is disabled (`LIVEKIT_ENABLED=false`), too heavy |
+| [SYSTRAN/faster-whisper](https://github.com/SYSTRAN/faster-whisper) | MIT | 27,696 | CTranslate2 Whisper; CPU int8; `base` model 141 MB | **Yes** — installed 1.2.1, provider `faster-whisper`, DE/SQ/EN capable |
+| [ggml-org/whisper.cpp](https://github.com/ggml-org/whisper.cpp) | MIT | 56,360 | C/C++ Whisper, very small binary, no Python deps | Evaluated; not needed — faster-whisper already installed and smaller to operate than building a second runtime |
+| [snakers4/silero-vad](https://github.com/snakers4/silero-vad) | MIT | 10,955 | Neural VAD (torch/onnx); best accuracy | Not installed (torch blocker); an energy VAD with adaptive noise floor is used for now, Silero remains the upgrade path |
+| [OHF-Voice/piper1-gpl](https://github.com/OHF-Voice/piper1-gpl) | GPL-3.0 | 6,708 | Fast local neural TTS (VITS, ONNX) | **Yes** — `piper-tts` 1.9.2 in isolated venv, out-of-process provider; voice `de_DE-thorsten-medium` (MIT weights, 63 MB) |
+| [hexgrad/kokoro](https://github.com/hexgrad/kokoro) | Apache-2.0 | 10,961 | 82M-parameter TTS; Apache-2.0; `kokoro-onnx` exists | Not installed — needs new weights (hundreds of MB) and has limited Albanian coverage |
+| [resemble-ai/chatterbox](https://github.com/resemble-ai/chatterbox) | MIT | 29,113 | Expressive TTS, but heavy (torch, ~GB) | No — too heavy for 16 GB CPU-only |
+| [QwenLM/Qwen3-TTS](https://github.com/QwenLM/Qwen3-TTS) | Apache-2.0 | 15,351 | Strong multilingual TTS, but GPU-oriented/large | No — no GPU, disk budget |
+| [k2-fsa/sherpa-onnx](https://github.com/k2-fsa/sherpa-onnx) | Apache-2.0 | 16,792 | Lightweight ONNX STT/TTS/VAD runtime; Albanian Piper voices usable | Not installed — Piper already covers TTS; candidate for Silero VAD replacement without torch |
+| [rhasspy/piper](https://github.com/rhasspy/piper) | MIT | 11,346 | Original Piper archive (weights source) | Weights source only |
+
+**Voice licensing note:** Piper's *engine* is GPL-3.0-or-later and is used out-of-process
+via CLI (no linking into the app). The `de_DE-thorsten-medium` weights are MIT. Running
+Piper as a separate program is a deliberate boundary, not a claim that GPL obligations
+disappear — if Piper were ever vendored or linked, the distribution would need GPL
+compliance review.
+
+**Language coverage honesty:** only `de_DE-thorsten-medium` is installed on the owner
+machine. English and Albanian voices are **not installed**; the Voice tab shows them as
+missing and the runtime never substitutes eSpeak. Albanian (`sq_AL-*`) voices exist in the
+Piper voices repository and can be added as `.onnx` + `.onnx.json` files without code
+changes, but they have **not** been listening-tested here.

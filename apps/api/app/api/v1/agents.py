@@ -883,7 +883,7 @@ async def test_agent(
                 db, principal.tenant_id, actor_user_id=principal.user_id
             ),
         )
-        session.start()
+        session.start(language=payload.language)
         if len(_console_sessions) >= _MAX_CONSOLE_SESSIONS:
             _console_sessions.pop(next(iter(_console_sessions)))
         _console_sessions[session_id] = session

@@ -271,3 +271,69 @@ answers in German. So: not a prompt bug — 1.7B capacity under the full product
   `78413556-cf19-4f84-8db1-eaf1bcaf6c43` (`piper`, kind tts). espeak-ng stays as fallback only.
 - Not installed: `pipecat-ai`, `torch`, `livekit-api`. Disk after speech models: C: 8.0 GB free
   (target 10 GB — LucidLink cache holds 1.8 GB of the models on C:).
+
+---
+
+## 8. Phase 3 voice runtime + round 3 local evidence (2026-12-22, late)
+
+**Voice runtime (implemented, real-model verified with a synthetic microphone).**
+- `apps/api/app/voice/`: `VoicePipeline` (transport-agnostic: VAD → STT → `AgentSession`
+  with `on_delta` streaming → sentence chunking → streaming TTS, barge-in, stale-audio
+  rejection by utterance id, turn metrics), `EnergyVad` (adaptive noise floor, pre-roll,
+  busy sensitivity), `SentenceChunker`, single-use tickets (60 s TTL, 200 max), in-memory
+  `VoiceSessionRecorder` (no audio stored, `recording=false`).
+- `apps/api/app/api/v1/voice_stream.py`: `POST /api/v1/voice/stream-ticket`,
+  `WS /api/v1/voice/stream?ticket=…` (PCM16 16 kHz in, JSON events + PCM 22050 Hz out),
+  `GET /api/v1/voice/sessions/{id}/transcript`, `GET /api/v1/voice/readiness`.
+  Only non-stand-in STT/TTS providers are accepted; eSpeak/tone are never used.
+- Dashboard: Agent Studio → **Voice** tab (`studio-voice.tsx`): Start/End conversation,
+  mic device, language, voice, mute, stop assistant speech, speaker test, state pill,
+  mic level, live transcript, metrics, readiness panel, error banner. Client-side VAD
+  during playback sends `barge_in`; server stops audio and invalidates the old utterance.
+- Pipecat is **not installed** (torch ≥ 2.5 / onnxruntime / transformers do not fit the
+  SSD/RAM budget); decision + research table in `OPEN_SOURCE_DECISIONS.md` §7.
+
+**Real-model voice evidence (`docs/PHASE_3_LOCAL_VERIFICATION.md` §3).** German 3-turn
+conversation over the WebSocket with faster-whisper base + llama.cpp Qwen3-1.7B + Piper
+`de_DE-thorsten-medium`: STT 1.1–2.7 s, speech-end → first audio 9.6–24.0 s (CPU-only
+1.7B, ~1,400-token prompt), audio 262–367 KB per turn, `simulated=false` throughout.
+Barge-in while the model was generating: `audio_stop` 0.54 s after the interrupting
+utterance began, zero stale audio chunks, next utterance answered. EN/SQ sessions use
+English/Albanian greetings and replies; STT input for EN/SQ was synthetic German-voice
+audio (no EN/SQ voice installed) so its transcripts are degraded — real owner mic test
+still NOT RUN. Readiness shows `verified=true` after a session.
+
+**Bugs fixed while verifying:** silent Piper failure (empty stdout now raises with exit
+code + stderr), slow barge-in cancellation (kill child + bounded wait 0.35 s),
+`run_local.py` stdin handle breaking Piper (`stdin=DEVNULL`), `auto_language` ignored,
+German greeting anchoring EN/SQ sessions (`start(language=...)` localized greeting),
+all-language rule blocks in every prompt (only active language rules now),
+`start.ps1 -NoOllama` ignoring the switch.
+
+**Model quality and prompt experiment.** `prompt_experiments.py`: A minimal 5/13,
+B production-no-tools 3/13, C production+relevant-tool 5/13, D full production 5/13 on
+13 DE/EN/SQ cases (medians 5.0 / 5.4 / 7.0 / 7.2 s; 313 / 1449 / 1621 / 1886 prompt
+tokens). Price mapping, objections and Albanian fail in every variant → 1.7B capacity.
+Compact English prompt yields English answers; compact prompt does not fix accuracy.
+Acceptance suite after app fixes: **23/30** (DE 9/12, SQ 4/6, KS 1/2, EN 9/10);
+genuine failures: perm price, DE objection, invented opening on 24 Dec, missing SQ
+Saturday hours, echoed SQ Sunday question, invented “open tomorrow” (Gheg), EN booking
+answered without callback. No tool calls; no confirmed appointments invented.
+
+**Storage / cache.** C: 10.3 GiB free. LucidLink local cache limit set to 3 GiB
+(`lucid config --set --local --DataCache.Size 3GiB`), current 2.34 GiB, remaining upload
+0 B. Qwen3-4B-Q4_K_M (2.33 GiB, Apache-2.0, sha256 7485fe6f…4fdf5) **not downloaded**:
+would breach the 10 GiB threshold on C: and needs ~3.5–4 GB RAM while only ~1 GB is free
+with Docker/Chrome/WorkBuddy running. Docker/Chrome findings and cleanup proposals are in
+`PHASE_3_LOCAL_VERIFICATION.md` §9 (nothing deleted without approval).
+
+**Security.** Exposed local admin password rotated (new value only in workspace
+`data/.admin_pass`, outside git; old password login now 401; refresh sessions revoked;
+stateless access tokens expire after 60 min). Seven workspace helper scripts now read
+`ACA_ADMIN_PASSWORD` / `data/.admin_pass`; stale token dump removed; no credentials in
+the repository or its history.
+
+**Phase 3 coordination.** `origin/master` (Arena main app, `abc5b51`) has no voice
+runtime — only `docs/VOICE_BENCHMARK.md` and empty provider stubs. All voice work is on
+`arena/f5ba8a97-ai-call-agent-source` as additive modules plus the small shared hooks
+listed above; no concurrent changes were overwritten.

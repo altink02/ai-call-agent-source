@@ -110,3 +110,39 @@ Docker engine 29.10.2 reachable, C: ~6 GB free. Supersedes row 16 for the dev-li
 | L20 | Dashboard pages after Phase 2 rebase | **PASS** | headless Chrome check: all pages incl. `/providers`, `/tools`, `/system`, `/settings`, `/agents/new`, `/calls` — 0 console errors, 0 failed requests; HTTP 500 / React #441 not reproduced |
 | L21 | Dependencies in the real environment | **PASS with gap** | `aiortc 1.18.0`, fastapi, uvicorn, httpx, pydantic, sqlalchemy, alembic, av, faster-whisper, ctranslate2, onnxruntime, numpy, soundfile, piper-tts present in `.venv`; **`pipecat-ai` / torch / livekit-api NOT installed** (voice worker not used) |
 | L22 | Speech manifests on LucidLink | **PASS** | `AI-Models/Model-Manifests/{qwen3-1.7b-q4_k_m,faster-whisper-base-int8,piper-de_DE-thorsten-medium}.json`; SHA256 of all weight files recorded |
+
+---
+
+## Phase 3 — real-time voice (2026-12-22, owner machine dev-lite path)
+
+Environment: Windows 11, Intel i3-9100 4 threads, 15.7 GB RAM, no GPU, C: 10.3 GiB free.
+"Genuine-model" tests use Piper-synthesised PCM streamed over the authenticated WebSocket
+into the real faster-whisper / llama.cpp Qwen3-1.7B / Piper providers. Real microphone:
+NOT RUN. Details: `docs/PHASE_3_LOCAL_VERIFICATION.md`.
+
+| # | Check | Result | Evidence |
+|---|---|---|---|
+| V1 | Voice WebSocket authenticated by single-use ticket; invalid/reused ticket rejected | **PASS** | `tests/voice/test_voice_api.py`; ticket endpoint returns `ws_path`; TTL 60 s, max 200 |
+| V2 | Session ownership / tenant isolation of transcript endpoint | **PASS** | other-tenant transcript → 404 (`test_voice_api.py`) |
+| V3 | Mocked-transport pipeline: streaming turn, sentence chunking, audio events, metrics | **PASS** | `tests/voice/test_pipeline.py` |
+| V4 | Barge-in (server VAD during busy state) stops audio, cancels turn, no stale chunks, next utterance processed | **PASS (genuine models)** | `voice_ws_de_interrupt.json`: `audio_stop` reason `barge_in` 0.54 s after interrupt start, 0 stale chunks, next turn answered |
+| V5 | Owner "Stop assistant speech" (`stop_playback`) and client `barge_in` control | **PASS (mocked)** | `tests/voice/test_pipeline.py` |
+| V6 | Simulated/stand-in LLM is never spoken; `model_not_connected` → actionable error | **PASS (mocked)** | `tests/voice/test_pipeline.py`; `streaming_allowed` gate |
+| V7 | STT/TTS failure produces an actionable `error` event and returns to listening | **PASS (mocked) + real TTS failure observed** | `test_pipeline.py`; Piper failure surfaced as `error {stage:"tts"}` after fix |
+| V8 | Ticket/session cleanup; in-memory recorder stores no audio (`recording=false`) | **PASS** | `GET /voice/sessions/{id}/transcript` → `recording: false`, `audio_stored: false` |
+| V9 | Genuine German 3-turn conversation over WS (STT → LLM → TTS) | **PASS (synthetic mic)** | `voice_ws_de_3turns.json`: 3 turns, audio 366/284/262 KB, `simulated=false` |
+| V10 | Latency measured (median / worst) | **PASS (measured, poor)** | STT 1.16 s / 2.67 s; speech-end → first audio 22.76 s / 23.97 s; TTFT 13.3 s / 15.2 s |
+| V11 | Language routing EN and SQ sessions | **PARTIAL** | `voice_ws_en.json`, `voice_ws_sq.json`: English/Albanian greetings + replies, `voice_id` falls back to German voice; STT input synthetic German-voice audio → degraded transcripts; no EN/SQ voice installed |
+| V12 | Readiness endpoint (8 items, voices, verified flag) | **PASS** | all ready after session, `verified: true`; `voices` lists only `de_DE-thorsten-medium` |
+| V13 | Voice Playground UI in Agent Studio | **BUILT / NOT HUMAN-TESTED** | `tsc --noEmit` clean, `next build` ok, `/api/voice/ticket` + `/api/voice/readiness` routes present; browser interaction NOT RUN |
+| V14 | Real browser microphone (permission, device, meter, playback, local barge-in, echo cancellation) | **NOT RUN** | owner procedure `PHASE_3_LOCAL_VERIFICATION.md` §5 |
+| V15 | Prompt/tool experiment A–D (same 1.7B model, 13 cases) | **DONE** | `prompt_experiments_results.json`: A 5/13, B 3/13, C 5/13, D 5/13; median latency 5.0/5.4/7.0/7.2 s; prompt tokens 313/1449/1621/1886 |
+| V16 | Multilingual acceptance DE / SQ / KS-Gheg / EN (30 turns) | **23/30** | `multilingual_acceptance_results.json`: DE 9/12, SQ 4/6, KS 1/2, EN 9/10; no tool calls; no invented confirmations |
+| V17 | Greeting language + active-language prompt rules fixes | **PASS** | `tests/unit/test_prompt_language.py` (6 tests); EN/SQ sessions now greet and reply in their language |
+| V18 | Qwen3-4B-Q4_K_M fit assessment | **NOT DOWNLOADED (does not fit)** | 2.33 GiB, sha256 7485fe6f…; C: 10.3 GiB free, cache limit 3 GiB, ~1 GB RAM free |
+| V19 | LucidLink cache limited to 3 GiB via CLI | **PASS** | `lucid config --set --local --DataCache.Size 3GiB`; `lucid cache --info`: limit 3 GiB, current 2.34 GiB, upload 0 B |
+| V20 | Storage monitor utility (read-only, thresholds) | **PASS** | `scripts/storage_monitor.py`; `tests/unit/test_storage_monitor.py` |
+| V21 | `-NoOllama` startup switch | **FIXED** | `scripts/docker/start.ps1` drops `local` profile with `-NoOllama` |
+| V22 | Exposed local admin password rotated; no secrets in repo | **PASS** | change-password 204; old password login 401; new login 200; `git grep` for secrets clean; helper scripts read `data/.admin_pass` |
+| V23 | Full backend verify after Phase 3 | **PASS** | licence gate PASS, ruff PASS, mypy PASS, pytest 285 passed / 1 skipped |
+| V24 | Dashboard typecheck + production build | **PASS** | `npx tsc --noEmit` clean; `next build` ok (20 routes incl. voice API routes) |

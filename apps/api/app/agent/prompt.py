@@ -276,12 +276,17 @@ def build_system_prompt(inputs: PromptInputs) -> str:
             "another supported language you may answer in it when they clearly cannot "
             "continue otherwise; never announce the switch."
         )
+    # Only the rules of the language actually spoken in this conversation are included.
+    # Including German + Albanian + English rule blocks at once cost ~350 tokens and made
+    # a 1.7B local model follow the wrong language rules; the multilingual note above still
+    # tells the model that other supported languages exist.
+    active_language = inputs.output_language or inputs.default_language
     lang_block_parts = lang_lines or []
-    if "de" in langs:
+    if active_language == "de":
         lang_block_parts.append(GERMAN_RULES.format(address_form=inputs.address_form))
-    if "sq" in langs:
+    if active_language == "sq":
         lang_block_parts.append(ALBANIAN_RULES.format(albanian_variant=inputs.albanian_variant))
-    if "en" in langs:
+    if active_language == "en":
         lang_block_parts.append(ENGLISH_RULES)
     if lang_block_parts:
         parts.append(_labelled(SECTION_LABELS["language"], "\n\n".join(lang_block_parts)))

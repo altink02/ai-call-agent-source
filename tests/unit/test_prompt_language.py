@@ -50,3 +50,29 @@ def test_custom_disclosure_text_still_wins() -> None:
     )
     assert "Custom English notice." in prompt
     assert "I am an automated voice assistant." not in prompt
+
+
+def test_only_active_language_rules_are_included() -> None:
+    """A German session must not carry Albanian/English rule blocks (~350 wasted tokens)."""
+    de_prompt = build_system_prompt(_inputs(output_language="de"))
+    assert "Deutsch-Regeln (verbindlich)" in de_prompt
+    assert "Rregulla për shqipen" not in de_prompt
+    assert "English rules (binding)" not in de_prompt
+
+    en_prompt = build_system_prompt(_inputs(output_language="en"))
+    assert "English rules (binding)" in en_prompt
+    assert "Deutsch-Regeln (verbindlich)" not in en_prompt
+
+    sq_prompt = build_system_prompt(_inputs(output_language="sq"))
+    assert "Rregulla për shqipen" in sq_prompt
+    assert "Deutsch-Regeln (verbindlich)" not in sq_prompt
+    # platform safety is never dropped
+    assert "Safety and policy:" in sq_prompt
+
+
+def test_localized_default_greetings() -> None:
+    from app.agent.conversation import _default_greeting
+
+    assert _default_greeting("Salon", "en").startswith("Hello")
+    assert "Përshëndetje" in _default_greeting("Salon", "sq")
+    assert _default_greeting("Salon", "de").startswith("Guten Tag")

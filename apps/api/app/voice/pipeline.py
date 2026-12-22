@@ -1,0 +1,486 @@
+"""Transport-agnostic real-time voice pipeline: VAD → STT → Phase-2 agent → streamed TTS.
+
+One shared conversation runtime: the browser WebSocket transport, and later WhatsApp /
+Twilio connectors, feed PCM16 audio into :class:`VoicePipeline` and receive events.
+The pipeline never talks to a model directly — it calls the same
+``AgentSession.respond`` the text console uses (Phase 2), so voice cannot drift from the
+configured agent (draft or published), the provider router, the licence gate, or the
+no-simulated-fallback rule.
+
+Streaming + interruption model:
+
+* LLM text deltas are split into sentences (:class:`SentenceChunker`) and each sentence
+  is synthesised as soon as it is complete, while the model keeps writing.
+* Every assistant utterance carries a monotonically increasing ``utt`` id. Barge-in
+  (VAD ``speech_start`` while busy, or the client's ``barge_in`` message) cancels the
+  in-flight generation and synthesis tasks, bumps ``utt`` and sends ``audio_stop``.
+  Any audio chunk produced afterwards is dropped server-side before it reaches the
+  transport, and the client drops chunks whose ``utt`` is stale — stale buffered audio
+  can never play after an interruption.
+* A simulated reply is never spoken: if the router ever returned ``simulated=True`` the
+  pipeline emits an error instead of audio (no silent scripted fallback).
+"""
+
+from __future__ import annotations
+
+import asyncio
+import contextlib
+import time
+from collections.abc import AsyncIterator, Awaitable, Callable
+from dataclasses import dataclass
+from typing import Any
+
+from app.voice.recorder import VoiceSessionRecorder
+from app.voice.sentences import SentenceChunker
+from app.voice.vad import EnergyVad, VadConfig, VadEvent
+
+
+@dataclass(slots=True)
+class VoiceHooks:
+    """Injected engine calls so the pipeline is testable without models or a socket."""
+
+    transcribe: Callable[[bytes, str | None], Awaitable[Any]]
+    respond: Callable[[str, str, Callable[[str], None]], Awaitable[Any]]
+    synthesize: Callable[[str, str, str, float], AsyncIterator[Any]]
+
+
+SendJson = Callable[[dict[str, Any]], Awaitable[None]]
+SendAudio = Callable[[bytes], Awaitable[None]]
+
+#: While the assistant is thinking/speaking the VAD needs louder speech to trigger, so
+#: residual speaker echo (after browser AEC) does not interrupt the assistant.
+BUSY_SENSITIVITY = 0.55
+IDLE_SENSITIVITY = 1.0
+
+BUSY_STATES = {"understanding", "thinking", "speaking"}
+
+
+class VoicePipeline:
+    def __init__(
+        self,
+        *,
+        recorder: VoiceSessionRecorder,
+        hooks: VoiceHooks,
+        send_json: SendJson,
+        send_audio: SendAudio,
+        language: str = "",
+        voice_id: str = "",
+        speed: float = 1.0,
+        stt_language: str | None = None,
+        auto_language: bool = False,
+        vad: EnergyVad | None = None,
+        chunker_factory: Callable[[], SentenceChunker] = SentenceChunker,
+        sample_rate: int = 16000,
+        streaming_allowed: bool = True,
+    ) -> None:
+        self.recorder = recorder
+        self.hooks = hooks
+        self._send_json = send_json
+        self._send_audio = send_audio
+        self.language = (language or "").strip().lower()
+        self.voice_id = voice_id
+        self.speed = speed
+        self.stt_language = stt_language
+        self.auto_language = auto_language
+        self.vad = vad or EnergyVad(VadConfig(sample_rate=sample_rate))
+        self.chunker_factory = chunker_factory
+        #: When False (no verified real LLM provider), deltas are buffered and speech only
+        #: starts after the turn is confirmed non-simulated — a scripted stand-in can never
+        #: be heard even for a moment.
+        self.streaming_allowed = streaming_allowed
+        self.state = "connecting"
+        self._utt = 0
+        self._turn_task: asyncio.Task[Any] | None = None
+        self._tts_task: asyncio.Task[Any] | None = None
+        self._closed = False
+        self._timing: dict[str, float | int | None] = {}
+        self._first_audio_sent = False
+        self.metrics: list[dict[str, Any]] = []
+
+    # -- lifecycle ---------------------------------------------------------------------
+
+    async def start(self) -> None:
+        await self._send_json(
+            {
+                "type": "session",
+                "session_id": self.recorder.session_id,
+                "language": self.language,
+                "voice_id": self.voice_id,
+                "config_source": self.recorder.config_source,
+                "config_version": self.recorder.config_version,
+                "sample_rate": self.vad.config.sample_rate,
+            }
+        )
+        await self._set_state("listening")
+
+    async def close(self) -> None:
+        self._closed = True
+        await self._cancel_tasks(include_turn=True)
+        self.recorder.add("closed")
+        await self._set_state("disconnected")
+
+    # -- inbound audio / control -------------------------------------------------------
+
+    async def feed_audio(self, pcm: bytes) -> None:
+        if self._closed or not pcm:
+            return
+        sensitivity = BUSY_SENSITIVITY if self.state in BUSY_STATES else IDLE_SENSITIVITY
+        events = self.vad.feed(pcm, sensitivity=sensitivity)
+        await self._handle_vad_events(events)
+
+    async def flush_utterance(self) -> None:
+        if self._closed:
+            return
+        await self._handle_vad_events(self.vad.flush())
+
+    async def on_client_barge_in(self) -> None:
+        """The browser detected speech locally while assistant audio was playing."""
+        if self._closed:
+            return
+        if self.state in BUSY_STATES:
+            await self.interrupt(reason="client_barge_in")
+
+    async def stop_playback(self) -> None:
+        """Owner pressed "Stop assistant speech" — stop talking, keep listening."""
+        if self._closed:
+            return
+        await self.interrupt(reason="owner_stop")
+        self.recorder.add("playback_stopped")
+
+    # -- interruption ------------------------------------------------------------------
+
+    async def interrupt(self, *, reason: str) -> None:
+        self._utt += 1
+        await self._cancel_tasks(include_turn=True)
+        self.vad.set_sensitivity(IDLE_SENSITIVITY)
+        self._first_audio_sent = False
+        await self._send_json({"type": "audio_stop", "utt": self._utt, "reason": reason})
+        self.recorder.add("interrupted", reason=reason, utt=self._utt)
+        await self._set_state("interrupted")
+        if not self._closed:
+            await self._set_state("listening")
+
+    async def _cancel_tasks(self, *, include_turn: bool) -> None:
+        current = asyncio.current_task()
+        tasks: list[asyncio.Task[Any]] = []
+        if self._tts_task is not None and not self._tts_task.done():
+            tasks.append(self._tts_task)
+        if include_turn and self._turn_task is not None and not self._turn_task.done():
+            tasks.append(self._turn_task)
+        self._tts_task = None
+        if include_turn:
+            self._turn_task = None
+        for task in tasks:
+            if task is not current:
+                task.cancel()
+        for task in tasks:
+            if task is current:
+                continue
+            # Never let one slow-cancelling provider block the barge-in control path:
+            # audio_stop must reach the browser immediately even if a task winds down late.
+            # asyncio.wait reports the task as done without re-raising its CancelledError.
+            try:
+                await asyncio.wait({task}, timeout=0.35)
+            except asyncio.CancelledError:
+                raise
+
+    async def _handle_vad_events(self, events: list[VadEvent]) -> None:
+        for event in events:
+            if event.kind == "speech_start":
+                if self.state in BUSY_STATES:
+                    await self.interrupt(reason="barge_in")
+                self.recorder.add("speech_start")
+                await self._send_json({"type": "speech_start"})
+            elif event.kind == "speech_end":
+                if self._turn_task is not None and not self._turn_task.done():
+                    await self.interrupt(reason="new_utterance")
+                self._turn_task = asyncio.create_task(
+                    self._handle_utterance(event.audio, event.duration_ms)
+                )
+            elif event.kind == "discarded":
+                await self._send_json({"type": "speech_discarded", "duration_ms": event.duration_ms})
+
+    # -- one conversational turn -------------------------------------------------------
+
+    async def _handle_utterance(self, audio: bytes, duration_ms: int) -> None:
+        speech_end_at = time.perf_counter()
+        self._utt += 1
+        utt = self._utt
+        self._first_audio_sent = False
+        self._timing = {"speech_end_at": speech_end_at, "utt": utt}
+        self.recorder.add("speech_end", duration_ms=duration_ms, utt=utt)
+        try:
+            await self._set_state("understanding")
+            stt_started = time.perf_counter()
+            try:
+                result = await self.hooks.transcribe(audio, self.stt_language)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                await self._error("stt", f"Speech recognition failed: {exc}", utt)
+                await self._set_state("listening")
+                return
+            self._timing["stt_ms"] = round((time.perf_counter() - stt_started) * 1000, 1)
+            text = (getattr(result, "text", "") or "").strip()
+            if not text:
+                self.recorder.add("transcript_empty", utt=utt)
+                await self._send_json({"type": "transcript_empty", "utt": utt})
+                await self._set_state("listening")
+                return
+            detected = getattr(result, "language", None)
+            language = self.language or (detected if self.auto_language and detected else "") or "de"
+            confidence = getattr(result, "confidence", None)
+            self.recorder.add(
+                "user_transcript",
+                utt=utt,
+                text=text,
+                confidence=confidence,
+                stt_ms=self._timing["stt_ms"],
+                language=language,
+            )
+            await self._send_json(
+                {
+                    "type": "transcript",
+                    "role": "user",
+                    "utt": utt,
+                    "text": text,
+                    "language": language,
+                    "confidence": confidence,
+                    "stt_ms": self._timing["stt_ms"],
+                }
+            )
+            if utt != self._utt:
+                return
+
+            await self._set_state("thinking")
+            queue: asyncio.Queue[str | None] = asyncio.Queue()
+            chunker = self.chunker_factory()
+            respond_started = time.perf_counter()
+            self._timing["respond_started_at"] = respond_started
+
+            def on_delta(delta: str) -> None:
+                if utt != self._utt or not delta:
+                    return
+                if self._timing.get("first_token_ms") is None:
+                    self._timing["first_token_ms"] = round(
+                        (time.perf_counter() - respond_started) * 1000, 1
+                    )
+                if not self.streaming_allowed:
+                    return
+                for phrase in chunker.feed(delta):
+                    queue.put_nowait(phrase)
+
+            self._tts_task = asyncio.create_task(self._speak(utt, queue, language))
+            try:
+                turn = await self.hooks.respond(text, language, on_delta)
+            except asyncio.CancelledError:
+                raise
+            except Exception as exc:
+                self._abort_tts(queue)
+                await self._error("llm", f"The language model failed: {exc}", utt)
+                await self._set_state("listening")
+                return
+            if utt != self._utt:
+                return
+
+            if getattr(turn, "simulated", False):
+                # Honesty rule: voice never speaks a scripted stand-in.
+                self._abort_tts(queue)
+                await self._error(
+                    "llm",
+                    "The configured provider returned a simulated reply. Voice playback "
+                    "requires a real model — connect a local model in AI Models.",
+                    utt,
+                )
+                await self._set_state("listening")
+                return
+            blocked = getattr(turn, "blocked_reason", None)
+            if blocked:
+                self._abort_tts(queue)
+                message = (
+                    "Your AI model is not connected. Open AI Models and test the model."
+                    if blocked == "model_not_connected"
+                    else f"The model did not answer ({blocked})."
+                )
+                await self._error("llm", message, utt, code=blocked)
+                await self._set_state("listening")
+                return
+
+            reply = (getattr(turn, "reply", "") or "").strip()
+            self.recorder.provider = getattr(turn, "provider", None) or self.recorder.provider
+            self.recorder.model = getattr(turn, "model", None) or self.recorder.model
+            self.recorder.add(
+                "assistant_transcript",
+                utt=utt,
+                text=reply,
+                provider=getattr(turn, "provider", None),
+                model=getattr(turn, "model", None),
+                simulated=False,
+            )
+            await self._send_json(
+                {
+                    "type": "transcript",
+                    "role": "assistant",
+                    "utt": utt,
+                    "text": reply,
+                    "language": getattr(turn, "language", language) or language,
+                    "provider": getattr(turn, "provider", None),
+                    "model": getattr(turn, "model", None),
+                    "simulated": False,
+                    "config_source": self.recorder.config_source,
+                    "config_version": self.recorder.config_version,
+                }
+            )
+            if not reply:
+                self._abort_tts(queue)
+                await self._set_state("listening")
+                return
+            if not self.streaming_allowed:
+                # Buffered mode: only now that the turn is confirmed real may speech start.
+                for phrase in chunker.feed(reply):
+                    queue.put_nowait(phrase)
+            remainder = chunker.flush()
+            if remainder:
+                queue.put_nowait(remainder)
+            queue.put_nowait(None)
+            await self._tts_task
+        except asyncio.CancelledError:
+            self._abort_tts(None)
+            raise
+        except Exception as exc:
+            self.recorder.add("pipeline_error", error=str(exc))
+            await self._error("pipeline", f"Voice pipeline error: {exc}", utt)
+            if not self._closed:
+                await self._set_state("listening")
+
+    def _abort_tts(self, queue: asyncio.Queue[str | None] | None) -> None:
+        if queue is not None:
+            try:
+                while True:
+                    queue.get_nowait()
+            except asyncio.QueueEmpty:
+                pass
+            queue.put_nowait(None)
+        task = self._tts_task
+        if task is not None and not task.done() and task is not asyncio.current_task():
+            task.cancel()
+        self._tts_task = None
+
+    async def _speak(self, utt: int, queue: asyncio.Queue[str | None], language: str) -> None:
+        seq = 0
+        spoke_any = False
+        try:
+            while True:
+                phrase = await queue.get()
+                if phrase is None:
+                    break
+                if utt != self._utt:
+                    return
+                try:
+                    async for chunk in self.hooks.synthesize(phrase, self.voice_id, language, self.speed):
+                        if utt != self._utt:
+                            return
+                        data = getattr(chunk, "data", b"") or b""
+                        if not data:
+                            continue
+                        if not spoke_any:
+                            spoke_any = True
+                            await self._set_state("speaking")
+                            await self._on_first_audio(utt)
+                        seq += 1
+                        await self._send_json(
+                            {
+                                "type": "audio",
+                                "utt": utt,
+                                "seq": seq,
+                                "sample_rate": getattr(chunk, "sample_rate", 22050),
+                                "bytes": len(data),
+                            }
+                        )
+                        if utt != self._utt:
+                            return
+                        await self._send_audio(data)
+                except asyncio.CancelledError:
+                    raise
+                except Exception as exc:
+                    self.recorder.add("tts_error", error=str(exc), utt=utt)
+                    await self._send_json(
+                        {
+                            "type": "error",
+                            "stage": "tts",
+                            "utt": utt,
+                            "message": f"Speech synthesis failed: {exc}",
+                            "actionable": "Check the voice in Settings → Providers (Piper executable and voice file).",
+                        }
+                    )
+                    continue
+        except asyncio.CancelledError:
+            raise
+        finally:
+            if utt == self._utt and not self._closed:
+                await self._send_json({"type": "audio_end", "utt": utt, "seq": seq})
+                self.recorder.add("assistant_audio_done", utt=utt, chunks=seq, spoke=spoke_any)
+                if spoke_any:
+                    total_ms = self._total_ms()
+                    if total_ms is not None:
+                        await self._send_json(
+                            {"type": "turn_metrics", "utt": utt, "total_ms": total_ms, **self._metrics_payload()}
+                        )
+                if self.state in ("speaking", "thinking"):
+                    await self._set_state("listening")
+
+    async def _on_first_audio(self, utt: int) -> None:
+        if self._first_audio_sent:
+            return
+        self._first_audio_sent = True
+        self._timing["first_audio_at"] = time.perf_counter()
+        payload = self._metrics_payload()
+        total_ms = self._total_ms()
+        metrics = {"utt": utt, **payload, "total_ms": total_ms}
+        self.metrics.append(metrics)
+        self.recorder.add("first_audio", **metrics)
+        await self._send_json({"type": "turn_metrics", "utt": utt, **payload, "total_ms": total_ms})
+
+    def _metrics_payload(self) -> dict[str, Any]:
+        speech_end = self._timing.get("speech_end_at")
+        first_audio = self._timing.get("first_audio_at")
+        return {
+            "stt_ms": self._timing.get("stt_ms"),
+            "ttft_ms": self._timing.get("first_token_ms"),
+            "first_audio_ms": (
+                round((first_audio - speech_end) * 1000, 1)
+                if first_audio is not None and speech_end is not None
+                else None
+            ),
+        }
+
+    def _total_ms(self) -> float | None:
+        speech_end = self._timing.get("speech_end_at")
+        if speech_end is None:
+            return None
+        return round((time.perf_counter() - speech_end) * 1000, 1)
+
+    # -- helpers -----------------------------------------------------------------------
+
+    async def _set_state(self, state: str) -> None:
+        if self.state == state and state != "listening":
+            return
+        self.state = state
+        self.recorder.add("state", state=state)
+        with contextlib.suppress(Exception):
+            await self._send_json({"type": "state", "state": state})
+
+    async def _error(
+        self, stage: str, message: str, utt: int, *, code: str | None = None, actionable: str | None = None
+    ) -> None:
+        self.recorder.add("error", stage=stage, message=message, code=code, utt=utt)
+        await self._send_json(
+            {
+                "type": "error",
+                "stage": stage,
+                "utt": utt,
+                "message": message,
+                "code": code,
+                "actionable": actionable,
+            }
+        )

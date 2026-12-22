@@ -1,0 +1,217 @@
+"""Wires the Phase 2 conversation engine and provider router into a voice session.
+
+Nothing here re-implements conversation logic: the voice pipeline drives the same
+``AgentSession`` (same prompt builder, same tool loop, same provider router with
+``include_scripted=False``) the text console uses. This module only resolves the
+configured STT/TTS providers and validates that the requested voice and language exist,
+returning actionable messages when they do not.
+"""
+
+from __future__ import annotations
+
+import uuid
+from dataclasses import dataclass
+from typing import Any, cast
+
+from provider_sdk import ProviderKind
+from sqlalchemy import select
+from sqlalchemy.ext.asyncio import AsyncSession
+
+from app.agent.conversation import AgentSession, InMemoryRetriever
+from app.api.v1.agents import (
+    _load_agent,
+    _load_approved_examples,
+    _session_config,
+)
+from app.models.agent import AgentToolBinding
+from app.services.provider_manager import build_router_for_tenant
+from app.services.tool_catalogue import get_tool_registry
+from app.services.tool_services import build_tool_services
+from app.voice.tickets import VoiceTicket
+
+#: Stand-ins that must never be used as the voice path's ears or mouth.
+_STANDIN_STT = {"scripted-stt"}
+_STANDIN_TTS = {"tone-tts"}
+
+
+class VoiceNotReady(Exception):
+    """A required voice component is missing; ``actionable`` says what to do about it."""
+
+    def __init__(self, code: str, message: str, actionable: str = "") -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+        self.actionable = actionable
+
+
+@dataclass(slots=True)
+class VoicePrincipal:
+    """Minimal principal snapshot carried by a voice ticket (no cookie, no long-lived token)."""
+
+    tenant_id: uuid.UUID
+    user_id: uuid.UUID
+    permissions: frozenset[str]
+
+    def can(self, permission: str) -> bool:
+        return "*" in self.permissions or permission in self.permissions
+
+
+@dataclass(slots=True)
+class PreparedVoiceSession:
+    session: AgentSession
+    config_source: str
+    config_version: int | None
+    stt: Any
+    tts: Any
+    voice_id: str
+    language: str
+    stt_language: str | None
+    auto_language: bool
+    streaming_allowed: bool = True
+
+
+def _base_language(value: str | None) -> str:
+    return (value or "").strip().lower().replace("_", "-").split("-")[0]
+
+
+async def _select_stt(router: Any) -> Any:
+    for provider in router.chain(ProviderKind.STT):
+        info = provider.info()
+        if info.name in _STANDIN_STT:
+            continue
+        return provider
+    raise VoiceNotReady(
+        "stt_not_configured",
+        "No local speech-recognition provider is configured.",
+        "Settings → Providers: add a faster-whisper provider and run its test.",
+    )
+
+
+async def _select_tts(router: Any) -> Any:
+    for provider in router.chain(ProviderKind.TTS):
+        info = provider.info()
+        if info.name in _STANDIN_TTS:
+            continue
+        return provider
+    raise VoiceNotReady(
+        "tts_not_configured",
+        "No local neural speech provider is configured.",
+        "Settings → Providers: add a Piper provider with a voice folder and run its test.",
+    )
+
+
+async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
+    try:
+        voices = await tts.list_voices()
+    except Exception:
+        voices = []
+    ids = [v.id for v in voices]
+    if requested:
+        if requested in ids:
+            return requested
+        raise VoiceNotReady(
+            "voice_not_installed",
+            f"The selected voice '{requested}' is not installed.",
+            f"Installed voices: {', '.join(ids) or 'none'}. Choose one in the Voice tab or install the .onnx file.",
+        )
+    for voice in voices:
+        if getattr(voice, "language", "") == language:
+            return voice.id
+    if voices:
+        return ids[0]
+    raise VoiceNotReady(
+        "voice_not_installed",
+        "No neural voice file is installed.",
+        "Put a Piper voice (.onnx + .onnx.json) into the configured voices folder.",
+    )
+
+
+async def prepare_voice_session(db: AsyncSession, ticket: VoiceTicket) -> PreparedVoiceSession:
+    """Load the agent (draft or published), the router and the STT/TTS providers."""
+    principal = VoicePrincipal(
+        tenant_id=ticket.tenant_id, user_id=ticket.user_id, permissions=ticket.permissions
+    )
+    agent = await _load_agent(db, principal.tenant_id, ticket.agent_id)
+
+    overlay: dict | None = None
+    config_source = "draft"
+    config_version: int | None = None
+    if ticket.use_published:
+        from app.core.errors import Conflict
+        from app.models.agent import AgentVersion
+
+        if agent.current_version_id is None:
+            raise Conflict("this agent has no published version yet")
+        version = (
+            await db.execute(select(AgentVersion).where(AgentVersion.id == agent.current_version_id))
+        ).scalar_one()
+        overlay = dict(version.config or {})
+        config_source = "published"
+        config_version = version.version_number
+
+    bindings = (
+        (
+            await db.execute(
+                select(AgentToolBinding).where(
+                    AgentToolBinding.agent_id == ticket.agent_id,
+                    AgentToolBinding.enabled.is_(True),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    examples = await _load_approved_examples(db, principal.tenant_id, ticket.agent_id)
+    config = _session_config(
+        agent, cast("Any", principal), bindings, model_override=ticket.model, overlay=overlay
+    )
+    config.approved_examples = examples
+
+    supported = [_base_language(x) for x in (config.supported_languages or [])]
+    default_language = _base_language(config.default_language) or "de"
+    requested_language = _base_language(ticket.language)
+    if requested_language:
+        if supported and requested_language not in supported:
+            raise VoiceNotReady(
+                "language_not_supported",
+                f"Language '{requested_language}' is not enabled for this agent.",
+                f"Enable it in Agent Studio → Overview (currently: {', '.join(supported)}).",
+            )
+        language = requested_language
+    else:
+        language = default_language
+
+    built = await build_router_for_tenant(db, principal.tenant_id, include_scripted=False)
+    stt = await _select_stt(built.router)
+    tts = await _select_tts(built.router)
+    # Only stream speech while the model writes when the router can serve a real LLM;
+    # a stand-in (if one ever slipped through) is detected after the turn and never spoken.
+    streaming_allowed = any(
+        p.info().name not in {"scripted", "scripted-stt", "tone-tts"}
+        for p in built.router.chain(ProviderKind.LLM)
+    )
+    voice_id = await _resolve_voice(tts, ticket.voice_id, language)
+
+    registry = get_tool_registry()
+    session = AgentSession(
+        config,
+        router=built.router,
+        tools=registry,
+        retriever=InMemoryRetriever([]),
+        commercial_mode=principal.tenant_id is not None,
+        tool_services=build_tool_services(db, principal.tenant_id, actor_user_id=principal.user_id),
+    )
+    session.start(language=language)
+
+    return PreparedVoiceSession(
+        session=session,
+        config_source=config_source,
+        config_version=config_version,
+        stt=stt,
+        tts=tts,
+        voice_id=voice_id,
+        language=language,
+        stt_language=language if not ticket.auto_language else None,
+        auto_language=bool(ticket.auto_language),
+        streaming_allowed=streaming_allowed,
+    )
