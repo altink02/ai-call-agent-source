@@ -489,6 +489,8 @@ class ToolServices:
             "appointment_loader": self.load_appointment,
             "callback_scheduler": self.queue_callback,
             "timezone": self.timezone,
+            # For the V2 §5 tool-invocation recorder only; no tool reads it.
+            "db_session": self.db,
         }
 
 

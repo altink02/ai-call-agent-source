@@ -56,6 +56,7 @@ from app.agent.prompt import (
 )
 from app.agent.state import CallStateMachine, LayeredTurnDetector, pick_backchannel
 from app.core.logging import get_logger
+from app.models.call import ToolInvocation
 
 logger = get_logger(__name__)
 
@@ -1386,6 +1387,8 @@ class AgentSession:
             logger.exception("tool execution raised", extra={"tool": call.name})
             result = ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
 
+        await self._record_tool_invocation(context, call.name, call.arguments, result)
+
         self.machine.to(CallState.THINKING, reason="tool finished", force=True)
         return ToolExecution(
             name=call.name,
@@ -1397,6 +1400,39 @@ class AgentSession:
             spoken=result.spoken,
             simulated=result.simulated,
         )
+
+    async def _record_tool_invocation(
+        self, context: Any, name: str, arguments: dict[str, Any], result: ToolResult
+    ) -> None:
+        """Persist one executed tool call (V2 §5 — tool success/failure and latency.
+
+        The ``tool_invocations`` table existed but had no writer, so every latency
+        figure derived from it was silently NULL. Recording here (after execution,
+        including failures) is what makes those metrics real. Never raises: a
+        metrics problem must not break the turn.
+        """
+        db = self.tool_services.get("db_session")
+        if db is None:
+            return
+        try:
+            db.add(
+                ToolInvocation(
+                    tenant_id=uuid.UUID(str(context.tenant_id)),
+                    agent_id=(
+                        uuid.UUID(str(context.agent_id)) if getattr(context, "agent_id", None) else None
+                    ),
+                    call_id=uuid.UUID(str(context.call_id)) if getattr(context, "call_id", None) else None,
+                    tool_name=name,
+                    arguments=dict(arguments),
+                    result=result.data or None,
+                    status="success" if result.ok else "error",
+                    error=(result.error or None) if not result.ok else None,
+                    duration_ms=float(result.duration_ms or 0.0),
+                )
+            )
+            await db.commit()
+        except Exception:
+            logger.debug("tool invocation not recorded", extra={"tool": name}, exc_info=True)
 
     # -- housekeeping -------------------------------------------------------------------
 

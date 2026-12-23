@@ -14,6 +14,7 @@ from app.api.v1 import (
     evals,
     knowledge,
     providers,
+    reports,
     settings_api,
     system,
     telephony,
@@ -43,5 +44,6 @@ api_router.include_router(evals.router)
 api_router.include_router(voice.router)
 api_router.include_router(voice_stream.router)
 api_router.include_router(whatsapp.router)
+api_router.include_router(reports.router)
 
 __all__ = ["api_router"]

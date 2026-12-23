@@ -68,6 +68,12 @@ export default async function OverviewPage() {
         {health.ok ? <Pill tone="neutral">v{health.data.version}</Pill> : null}
         {health.ok ? <Pill tone="neutral">{health.data.environment}</Pill> : null}
         {hardware.ok ? <Pill tone="accent">{hardware.data.profile}</Pill> : null}
+        <Link
+          href="/reports"
+          className="ml-auto rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink-primary hover:bg-surface-raised"
+        >
+          {t("reports.title")} →
+        </Link>
       </div>
 
       {/* Degradation is reported before any metric, because it changes how every metric reads. */}

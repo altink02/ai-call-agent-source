@@ -159,6 +159,50 @@ export interface CapabilitiesResponse {
   channels: Record<string, ChannelReadiness>;
 }
 
+export interface ReportsOverview {
+  range: { from: string; to: string; agent_id: string | null; is_default: boolean };
+  conversations: {
+    total: number;
+    inbound: number;
+    outbound: number;
+    answered: number;
+    answer_rate: number | null;
+    average_duration_seconds: number | null;
+    successful: number;
+    failures: number;
+    transfers: number;
+  };
+  outcomes: Record<string, number>;
+  languages: Record<string, number>;
+  appointments: { total: number; by_status: Record<string, number> };
+  tickets: { total: number; by_status: Record<string, number> };
+  callbacks: { total: number; by_status: Record<string, number> };
+  tools: {
+    total: number;
+    success: number;
+    failure: number;
+    success_rate: number | null;
+    average_duration_ms: number | null;
+    by_name: Record<string, { count: number; success: number; failure: number }>;
+  };
+  business_actions: { total: number; by_resource: Record<string, number> };
+  agents: Array<{
+    agent_id: string;
+    name: string;
+    calls: number;
+    successful: number;
+    success_rate: number | null;
+    average_duration_seconds: number | null;
+  }>;
+  simulations: {
+    total: number;
+    passed: number;
+    failed: number;
+    by_status: Record<string, number>;
+    note: string;
+  };
+}
+
 export interface DashboardSummary {
   calls_today: number;
   calls_yesterday: number;
