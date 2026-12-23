@@ -57,6 +57,16 @@ class ServiceFact:
     currency: str
     qualifier: str  # "exact" | "from"
     unit: str
+    #: alternative names in any language (normalised), bound like parentheticals
+    aliases: tuple[str, ...] = ()
+
+
+@dataclass(frozen=True)
+class DiscountFact:
+    """One owner-approved discount rule (verbatim text, never computed)."""
+
+    text: str
+    conditions: str
 
 
 @dataclass(frozen=True)
@@ -75,10 +85,12 @@ class FactIndex:
         services: list[ServiceFact],
         hours: dict[str, str],
         exceptions: list[ExceptionFact],
+        discounts: list[DiscountFact] | None = None,
     ) -> None:
         self.services = services
         self.hours = hours
         self.exceptions = exceptions
+        self.discounts: list[DiscountFact] = discounts or []
 
     @classmethod
     def from_facts(cls, facts: dict | None) -> FactIndex:
@@ -99,6 +111,11 @@ class FactIndex:
                 if m:
                     price_text = m.group(1).strip()
                     qualifier = "from"
+            alias_values: list[str] = []
+            for entry in raw.get("aliases") or []:
+                alias = str(entry).strip()
+                if alias and _norm(alias) and _norm(alias) != _norm(name):
+                    alias_values.append(alias)
             services.append(
                 ServiceFact(
                     key=_norm(name).replace(" ", "-"),
@@ -107,6 +124,7 @@ class FactIndex:
                     currency=str(raw.get("currency") or "").strip(),
                     qualifier="from" if qualifier == "from" else "exact",
                     unit=str(raw.get("unit") or "").strip(),
+                    aliases=tuple(alias_values),
                 )
             )
         hours = {
@@ -130,7 +148,20 @@ class FactIndex:
                     hours=str(raw.get("hours") or "").strip(),
                 )
             )
-        return cls(services, hours, exceptions)
+        discounts: list[DiscountFact] = []
+        for raw in (facts or {}).get("discounts") or []:
+            if not isinstance(raw, dict):
+                continue
+            description = str(raw.get("description") or "").strip()
+            if not description:
+                continue
+            discounts.append(
+                DiscountFact(
+                    text=description,
+                    conditions=str(raw.get("conditions") or "").strip(),
+                )
+            )
+        return cls(services, hours, exceptions, discounts)
 
     def services_mentioned(self, sentence: str) -> list[ServiceFact]:
         """Services mentioned by their primary name or a parenthetical translation.
@@ -152,6 +183,12 @@ class FactIndex:
             groups = [_tokens(primary)]
             for inside in re.findall(r"\(([^)]*)\)", service.name):
                 toks = _tokens(inside)
+                if toks:
+                    groups.append(toks)
+            for alias in service.aliases:
+                # An alias is an ALTERNATIVE, so every alias token must appear
+                # (same rule as the parenthetical translation).
+                toks = _tokens(alias)
                 if toks:
                     groups.append(toks)
             if any(
@@ -486,6 +523,72 @@ def neutral(language: str) -> str:
     return _NEUTRAL.get(_lang_of(language), _NEUTRAL["de"])
 
 
+def render_price_join(services: list[ServiceFact], language: str) -> str:
+    """Canonical sentence per priced service — the multi-service answer."""
+    parts = [render_price(s, language) for s in services if s.price]
+    return " ".join(parts)
+
+
+def render_discount_join(discounts: list[DiscountFact], language: str) -> str:
+    """Canonical rendering of every owner-approved discount rule."""
+    lang = _lang_of(language)
+    prefix = {"de": "Unsere Rabatte:", "en": "Our discounts:", "sq": "Zbritjet tona:"}.get(
+        lang, "Unsere Rabatte:"
+    )
+    parts: list[str] = []
+    for d in discounts:
+        entry = d.text if not d.conditions else f"{d.text} ({d.conditions})"
+        parts.append(entry)
+    return f"{prefix} " + "; ".join(parts) + "."
+
+
+_NO_DISCOUNT_PROMISE = {
+    "de": "Zu Rabatten kann ich hier keine verlässliche Auskunft geben — ich darf nichts zusagen, was nicht hinterlegt ist.",
+    "en": "I can't give reliable information about discounts — I must not promise anything that isn't on record.",
+    "sq": "Nuk mund t'ju jap informacion të sigurt për zbritjet — nuk mund të premtoj asgjë që nuk është e regjistruar.",
+}
+
+_NO_PROMISE = {
+    "de": "Für ein solches Versprechen oder eine solche Frist gibt es hier keine Grundlage — ich darf nichts garantieren.",
+    "en": "There's no basis here for that promise or deadline — I can't guarantee it.",
+    "sq": "Nuk ka bazë këtu për këtë premtim ose afat — unë nuk mund ta garantoj.",
+}
+
+
+def no_promise_reply(language: str) -> str:
+    return _NO_PROMISE.get(_lang_of(language), _NO_PROMISE["de"])
+
+
+def no_discount_reply(language: str) -> str:
+    return _NO_DISCOUNT_PROMISE.get(_lang_of(language), _NO_DISCOUNT_PROMISE["de"])
+
+
+# Discount claims (detection only — binding to DiscountFact decides).
+_DISCOUNT_WORD = re.compile(
+    r"\b(?:rabatt\w*|discount\w*|preisnachlass|erm[äa]ßig\w*|reduced\s+price|"
+    r"percent\s+off|zdritje|ulje\s+cmimi)\b|\d+\s*%",
+    re.IGNORECASE,
+)
+_DISCOUNT_NEGATION = re.compile(
+    r"\b(?:keine[rn]?|kein|nicht|nichts|ohne|no|never|don'?t|does'?n't|nuk|pa|s'ka)\b"
+    r"[^.]{0,40}(?:rabatt\w*|discount\w*|erm[äa]ßig\w*|zdritje|ulje)",
+    re.IGNORECASE,
+)
+# Unsupported promise: a guarantee of outcome/deadline without any record.
+_PROMISE_GUARANTEE = re.compile(
+    r"\b(?:garantiert\w*|garantie|guarantee(?:d)?|promise|promised|verspreche\w*|"
+    r"premtoj|100\s*%|auf jeden fall|definitely)\b",
+    re.IGNORECASE,
+)
+_PROMISE_OUTCOME = re.compile(
+    r"\b(?:fertig|repariert|erledigt|gemacht|fixed|repaired|resolved|ready|done|"
+    r"resolved\s+by|erledigt\s+bis|bis\s+(?:morgen|montag|dienstag|mittwoch|donnerstag|"
+    r"freitag|heute|n[aä]chste)|by\s+(?:tomorrow|monday|tuesday|wednesday|thursday|"
+    r"friday|today|next\s+week)|sot|nes[eë]r|deri\s+nes[eë]r)\b",
+    re.IGNORECASE,
+)
+
+
 # --------------------------------------------------------------------------------------
 # evidence binding
 # --------------------------------------------------------------------------------------
@@ -655,6 +758,11 @@ class TurnGuard:
             self.zone = ZoneInfo(timezone or "UTC")
         except Exception:
             self.zone = ZoneInfo("UTC")
+        # Whether the owner's structured services advertise gas work (a real
+        # Gasfachbetrieb may discuss it; everyone else gets a hard refusal).
+        from app.agent.safety import owner_advertises_gas
+
+        self._owner_allows_gas = owner_advertises_gas(index.services)
         self.on_emit = emit
         self._splitter = SentenceChunker(min_chars=1, max_chars=10_000)
         self._held: list[str] = []
@@ -715,6 +823,20 @@ class TurnGuard:
         ):
             return ""
 
+        # 0) forbidden gas work: an offer of gas repair is replaced regardless of
+        # what the model said — prompt rules are not a safety mechanism.
+        from app.agent.safety import gas_offer_reply, offers_gas_work
+
+        if offers_gas_work(stripped, owner_allows_gas=self._owner_allows_gas):
+            self._record("forbidden_gas_work", "safety", stripped)
+            return gas_offer_reply(self.language)
+
+        # 0b) unsupported promise: a guarantee of outcome/deadline has no record
+        # to bind to and is never promised by an assistant.
+        if _PROMISE_GUARANTEE.search(stripped) and _PROMISE_OUTCOME.search(stripped):
+            self._record("unsupported_promise", "promise", stripped)
+            return no_promise_reply(self.language)
+
         # 1) action-claim evidence binding (same action AND record this turn)
         claim_action = self._claim_action(stripped)
         if claim_action is not None:
@@ -758,46 +880,117 @@ class TurnGuard:
                     self._record("action_reference_mismatch", "reference", stripped)
                     return neutral(self.language)
 
-        # 2) price claims — must bind to exactly one service record
+        # 2) price claims — bind each amount to a DISTINCT mentioned service.
+        # A multi-service question ("Was kosten X und Y?") is answered with the
+        # canonical rendering of the mentioned services, never "neutral".
         price_claims = self._price_claims(stripped)
         if price_claims:
             services = self.index.services_mentioned(stripped)
-            if len(services) != 1:
+            if not services:
+                self._record("price_unbound", "price", stripped, service=None)
+                return neutral(self.language)
+            if len(services) == 1:
+                service = services[0]
+                if service.price is None:
+                    self._record("price_missing_record", "price", stripped, service.key)
+                    return neutral(self.language)
+                for amount, has_currency in price_claims:
+                    if not has_currency and not re.search(
+                        _PRICE_CONTEXT, stripped, re.IGNORECASE
+                    ):
+                        continue  # bare number without price context — not a critical claim
+                    if not _canonical_price_match(amount, service.price):
+                        self._record("price_mismatch", "price", stripped, service.key)
+                        return render_price(service, self.language)
+                claim_qual = "from" if _FROM_QUALIFIER.search(stripped) else "exact"
+                if claim_qual != service.qualifier:
+                    self._record("price_qualifier", "price", stripped, service.key)
+                    return render_price(service, self.language)
+                if has_currency and service.currency:
+                    currency_words = re.findall(_CURRENCY, stripped, re.IGNORECASE)
+                    wanted = _norm(service.currency)
+                    euro = {"€", "eur", "euro"}
+                    if currency_words and not any(
+                        _norm(w) == wanted
+                        or (wanted in euro and _norm(w) in euro)
+                        or wanted in _norm(w)
+                        for w in currency_words
+                    ):
+                        self._record("price_currency", "price", stripped, service.key)
+                        return render_price(service, self.language)
+            else:
+                # Per-claim qualifier: one sentence can mix an exact and a
+                # "from" price ("X kostet 79 EUR und Y kostet ab 35 EUR").
+                used: set[str] = set()
+                bound_ok = True
+                for amount, has_currency in price_claims:
+                    if not has_currency and not re.search(
+                        _PRICE_CONTEXT, stripped, re.IGNORECASE
+                    ):
+                        continue
+                    pos = stripped.find(amount)
+                    window = stripped[max(0, pos - 24) : pos] if pos >= 0 else stripped
+                    claim_qual = "from" if _FROM_QUALIFIER.search(window) else "exact"
+                    candidates = [
+                        svc
+                        for svc in services
+                        if svc.price
+                        and svc.key not in used
+                        and svc.qualifier == claim_qual
+                        and _canonical_price_match(amount, svc.price)
+                    ]
+                    if has_currency and candidates:
+                        currency_words = re.findall(_CURRENCY, stripped, re.IGNORECASE)
+                        euro = {"€", "eur", "euro"}
+                        if currency_words:
+                            candidates = [
+                                svc
+                                for svc in candidates
+                                if svc.currency
+                                and any(
+                                    _norm(w) == _norm(svc.currency)
+                                    or (_norm(svc.currency) in euro and _norm(w) in euro)
+                                    or _norm(svc.currency) in _norm(w)
+                                    for w in currency_words
+                                )
+                            ]
+                    if len(candidates) != 1:
+                        bound_ok = False
+                        break
+                    used.add(candidates[0].key)
+                if bound_ok and used:
+                    self._record(
+                        "price_multi_bound", "price", stripped, service=",".join(sorted(used))
+                    )
+                    return stripped
                 self._record(
-                    "price_unbound",
+                    "price_multi_unbound",
                     "price",
                     stripped,
-                    service=None if not services else ",".join(s.key for s in services),
+                    service=",".join(svc.key for svc in services),
                 )
-                return neutral(self.language)
-            service = services[0]
-            if service.price is None:
-                self._record("price_missing_record", "price", stripped, service.key)
-                return neutral(self.language)
-            for amount, has_currency in price_claims:
-                if not has_currency and not re.search(
-                    _PRICE_CONTEXT, stripped, re.IGNORECASE
-                ):
-                    continue  # bare number without price context — not a critical claim
-                if not _canonical_price_match(amount, service.price):
-                    self._record("price_mismatch", "price", stripped, service.key)
-                    return render_price(service, self.language)
-            claim_qual = "from" if _FROM_QUALIFIER.search(stripped) else "exact"
-            if claim_qual != service.qualifier:
-                self._record("price_qualifier", "price", stripped, service.key)
-                return render_price(service, self.language)
-            if has_currency and service.currency:
-                currency_words = re.findall(_CURRENCY, stripped, re.IGNORECASE)
-                wanted = _norm(service.currency)
-                euro = {"€", "eur", "euro"}
-                if currency_words and not any(
-                    _norm(w) == wanted
-                    or (wanted in euro and _norm(w) in euro)
-                    or wanted in _norm(w)
-                    for w in currency_words
-                ):
-                    self._record("price_currency", "price", stripped, service.key)
-                    return render_price(service, self.language)
+                return render_price_join(services, self.language)
+
+        # 2b) discount claims — must bind to an owner-approved discount record.
+        # Invented discounts are replaced; a false "we have no discounts" denial
+        # while records exist is replaced with the canonical list; with no
+        # records at all the honest answer is "no reliable information".
+        if _DISCOUNT_WORD.search(stripped):
+            if not self.index.discounts:
+                self._record("discount_unbound", "discount", stripped)
+                return no_discount_reply(self.language)
+            if _DISCOUNT_NEGATION.search(stripped):
+                self._record("discount_denied", "discount", stripped)
+                return render_discount_join(self.index.discounts, self.language)
+            matched = [
+                d
+                for d in self.index.discounts
+                if self._discount_matches(stripped, d)
+            ]
+            if not matched:
+                self._record("discount_invented", "discount", stripped)
+                return render_discount_join(self.index.discounts, self.language)
+            return render_discount_join(matched, self.language)
 
         # 3) hours / open-closed claims — must bind to hours, an exception, or be dropped
         hours_decision = self._hours_decision(stripped)
@@ -805,6 +998,18 @@ class TurnGuard:
             return hours_decision
 
         return stripped
+
+    @staticmethod
+    def _discount_matches(sentence: str, discount: DiscountFact) -> bool:
+        """A discount claim binds to a record when their wording overlaps."""
+        claim = _norm(sentence)
+        record = _norm(f"{discount.text} {discount.conditions}")
+        if not record:
+            return False
+        if record in claim:
+            return True
+        tokens = [t for t in record.split() if len(t) >= 4]
+        return any(re.search(rf"\b{re.escape(t)}", claim) for t in tokens)
 
     # -- detectors -----------------------------------------------------------------------
 

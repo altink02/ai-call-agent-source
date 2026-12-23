@@ -512,6 +512,13 @@ class TestFactGuardActionEvidence:
 class TestBlockedNeverStreamed:
     @pytest.mark.asyncio
     async def test_on_delta_only_receives_approved_text(self) -> None:
+        """A wrong price in the MODEL's text never reaches a consumer.
+
+        Note: a strict "Was kostet …?" question is now answered deterministically
+        from the structured facts (V2 §2), so this regression drives the model
+        path with a non-question prompt that makes the model volunteer a price —
+        the guard must still correct it mid-stream.
+        """
         streamed = "Die Dauerwelle kostet 85 EUR. Alles klar!"
         emitted: list[str] = []
 
@@ -528,7 +535,9 @@ class TestBlockedNeverStreamed:
             tools=None,
             retriever=InMemoryRetriever([]),
         )
-        result = await session.respond("Was kostet die Dauerwelle?", on_delta=emitted.append)
+        result = await session.respond(
+            "Erzählen Sie mir mehr über die Dauerwelle.", on_delta=emitted.append
+        )
         joined = "".join(emitted)
         # the wrong price never reaches any consumer; the approved one does
         assert "85" not in joined

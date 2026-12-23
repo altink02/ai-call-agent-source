@@ -267,6 +267,9 @@ def business_facts_block(facts: dict | None) -> str:
             notes = str(service.get("notes") or "").strip()
             if notes:
                 entry += f" ({notes})"
+            aliases = [str(a).strip() for a in (service.get("aliases") or []) if str(a).strip()]
+            if aliases:
+                entry += f" — also called: {', '.join(aliases[:8])}"
             lines.append(entry)
     if hours:
         labels = {
@@ -295,6 +298,17 @@ def business_facts_block(facts: dict | None) -> str:
             else:
                 open_hours = str(exc.get("hours") or "").strip() or "special hours — ask for details"
                 lines.append(f"- {date}{f' ({label})' if label else ''}: {open_hours}")
+    discounts = facts.get("discounts") or []
+    if discounts:
+        lines.append("Approved discounts (never invent or deny these):")
+        for disc in discounts:
+            if not isinstance(disc, dict):
+                continue
+            description = str(disc.get("description") or "").strip()
+            if not description:
+                continue
+            conditions = str(disc.get("conditions") or "").strip()
+            lines.append(f"- {description}{f' ({conditions})' if conditions else ''}")
     if not lines:
         return ""
     lines.append(

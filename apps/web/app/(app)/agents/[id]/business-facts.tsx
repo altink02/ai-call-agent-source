@@ -26,8 +26,10 @@ type Service = {
   price_qualifier: "exact" | "from";
   unit: string;
   notes: string;
+  aliases: string;
 };
 type Exception = { date: string; label: string; closed: boolean; hours: string };
+type Discount = { description: string; conditions: string };
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
@@ -35,6 +37,7 @@ function toState(facts: BusinessFacts | null | undefined): {
   services: Service[];
   hours: Record<string, string>;
   exceptions: Exception[];
+  discounts: Discount[];
 } {
   return {
     services: (facts?.services ?? []).map((s) => ({
@@ -44,6 +47,7 @@ function toState(facts: BusinessFacts | null | undefined): {
       price_qualifier: s.price_qualifier === "from" ? "from" : "exact",
       unit: s.unit ?? "",
       notes: s.notes ?? "",
+      aliases: (s.aliases ?? []).join(", "),
     })),
     hours: { ...(facts?.opening_hours ?? {}) },
     exceptions: (facts?.exceptions ?? []).map((e) => ({
@@ -51,6 +55,10 @@ function toState(facts: BusinessFacts | null | undefined): {
       label: e.label ?? "",
       closed: e.closed ?? true,
       hours: e.hours ?? "",
+    })),
+    discounts: (facts?.discounts ?? []).map((d) => ({
+      description: d.description ?? "",
+      conditions: d.conditions ?? "",
     })),
   };
 }
@@ -64,6 +72,7 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
   const [services, setServices] = useState<Service[]>(initial.services);
   const [hours, setHours] = useState<Record<string, string>>(initial.hours);
   const [exceptions, setExceptions] = useState<Exception[]>(initial.exceptions);
+  const [discounts, setDiscounts] = useState<Discount[]>(initial.discounts);
 
   const save = () => {
     setNote(null);
@@ -78,6 +87,16 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             price_qualifier: s.price_qualifier === "from" ? "from" : "exact",
             unit: s.unit.trim(),
             notes: s.notes.trim(),
+            aliases: s.aliases
+              .split(",")
+              .map((a) => a.trim())
+              .filter(Boolean),
+          })),
+        discounts: discounts
+          .filter((d) => d.description.trim())
+          .map((d) => ({
+            description: d.description.trim(),
+            conditions: d.conditions.trim(),
           })),
         opening_hours: Object.fromEntries(
           Object.entries(hours).filter(([, v]) => String(v).trim()),
@@ -117,7 +136,8 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             <p className="text-xs text-ink-muted">{t("studio.bfNoServices")}</p>
           ) : null}
           {services.map((service, idx) => (
-            <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_0.8fr_0.7fr_1fr_1.6fr_auto]">
+            <div key={idx} className="space-y-1">
+            <div className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_0.8fr_0.7fr_1fr_1.6fr_auto]">
               <input
                 className={inputClass}
                 placeholder={t("studio.bfName")}
@@ -196,6 +216,18 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
                 ✕
               </button>
             </div>
+            <input
+              className={inputClass}
+              placeholder={t("studio.bfAliases")}
+              aria-label={t("studio.bfAliases")}
+              value={service.aliases}
+              onChange={(e) =>
+                setServices((list) =>
+                  list.map((s, i) => (i === idx ? { ...s, aliases: e.target.value } : s)),
+                )
+              }
+            />
+            </div>
           ))}
           <button
             type="button"
@@ -203,7 +235,7 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             onClick={() =>
               setServices((list) => [
                 ...list,
-                { name: "", price: "", currency: "EUR", price_qualifier: "exact", unit: "", notes: "" },
+                { name: "", price: "", currency: "EUR", price_qualifier: "exact", unit: "", notes: "", aliases: "" },
               ])
             }
           >
@@ -296,6 +328,52 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             }
           >
             {t("studio.bfAddException")}
+          </button>
+        </div>
+
+        {/* Approved discounts — structured so the guard can bind claims */}
+        <div className="space-y-2">
+          <div className="text-xs font-medium text-ink-secondary">{t("studio.bfDiscounts")}</div>
+          {discounts.length === 0 ? (
+            <p className="text-xs text-ink-muted">{t("studio.bfNoDiscounts")}</p>
+          ) : null}
+          {discounts.map((disc, idx) => (
+            <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_2fr_auto]">
+              <input
+                className={inputClass}
+                placeholder={t("studio.bfDiscountDesc")}
+                value={disc.description}
+                onChange={(e) =>
+                  setDiscounts((list) =>
+                    list.map((d, i) => (i === idx ? { ...d, description: e.target.value } : d)),
+                  )
+                }
+              />
+              <input
+                className={inputClass}
+                placeholder={t("studio.bfDiscountConditions")}
+                value={disc.conditions}
+                onChange={(e) =>
+                  setDiscounts((list) =>
+                    list.map((d, i) => (i === idx ? { ...d, conditions: e.target.value } : d)),
+                  )
+                }
+              />
+              <button
+                type="button"
+                className={row}
+                onClick={() => setDiscounts((list) => list.filter((_, i) => i !== idx))}
+              >
+                ✕
+              </button>
+            </div>
+          ))}
+          <button
+            type="button"
+            className="rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
+            onClick={() => setDiscounts((list) => [...list, { description: "", conditions: "" }])}
+          >
+            {t("studio.bfAddDiscount")}
           </button>
         </div>
 

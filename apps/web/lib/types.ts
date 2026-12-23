@@ -254,6 +254,14 @@ export interface BusinessService {
   /** Optional unit exactly as the owner phrases it ("pro Person"). */
   unit?: string;
   notes?: string;
+  /** Alternative names in any language — bound by FactGuard to this service. */
+  aliases?: string[];
+}
+
+/** One owner-approved discount rule (verbatim, never computed). */
+export interface BusinessDiscount {
+  description: string;
+  conditions?: string;
 }
 
 export interface BusinessException {
@@ -268,6 +276,7 @@ export interface BusinessFacts {
   services?: BusinessService[];
   opening_hours?: Record<string, string>;
   exceptions?: BusinessException[];
+  discounts?: BusinessDiscount[];
 }
 
 /** A support ticket exactly as stored (Phase 3.1 correctness — the row the assistant announced). */

@@ -1,0 +1,207 @@
+"""Deterministic structured-fact answers for price and opening-hours questions.
+
+Round-2 acceptance failures this module exists to fix (V2 §2):
+
+* multi-service price questions were answered "neutral" by the guard;
+* cross-language service names could not be bound;
+* a 24.12 holiday question went off-topic because the 1.7B model ignored it.
+
+Instead of hoping the model addresses these, a STRICT question detector fires
+before retrieval/generation and answers directly from the owner's structured
+``business_facts`` — the same records FactGuard binds to. The reply is the
+canonical localized rendering of those records; nothing is invented, rounded,
+or taken from retrieved documents. When the question is not strictly a
+price/hours question, or the facts do not contain the answer, this returns
+``None`` and the normal model path runs (with FactGuard still approving).
+
+The detector is data-driven and business-agnostic: it keys on question form +
+price/hours vocabulary + services/records the owner actually maintains, so it
+works for unseen businesses and languages without hardcoded answers.
+"""
+
+from __future__ import annotations
+
+import re
+
+from app.agent.fact_guard import (
+    FactIndex,
+    _exception_matches_date,
+    _exception_matches_label,
+    _lang_of,
+    _sentence_date,
+    _sentence_days,
+    render_exception,
+    render_hours,
+    render_price,
+)
+
+# --------------------------------------------------------------------------------------
+# intent detection
+# --------------------------------------------------------------------------------------
+
+_QUESTION_MARK = re.compile(r"\?")
+
+_PRICE_VOCAB = re.compile(
+    r"\b(?:kostet|kosten|preis(?:e)?|teuer|cheap|expensive|costs?|price|how\s+much|"
+    r"sa\s+kushton|sa\s+jan[eë]|çmim(?:i)?|s[aä]\s*preis)\b",
+    re.IGNORECASE,
+)
+_HOURS_VOCAB = re.compile(
+    r"\b(?:öffnungszeiten|geöffnet|geschlossen|uhrzeiten|zeiten|open(?:ing)?|closed|"
+    r"hours|when\s+(?:are|is|do|did)|ut[eë]|hapur|mbyllur|orari|orare|sa\s+or[eë])\b",
+    re.IGNORECASE,
+)
+_WEEKDAY_OR_DATE = re.compile(
+    r"\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|"
+    r"wednesday|thursday|friday|saturday|sunday|h[eä]ute|heute|today|morgen|tomorrow|"
+    r"sot[eë]|nes[eë]r|wochenende|weekend|feiertag|holiday)\b"
+    r"|\d{1,2}[./]\d{1,2}",
+    re.IGNORECASE,
+)
+
+# Side-effect intents must reach the model and its tools — never a canned fact reply.
+_SIDE_EFFECT_INTENT = re.compile(
+    r"\b(?:termin|appointment|reservier|booking|buchen|gebucht|reschedule|verschieb|umbuch|"
+    r"cancel(?:ling)?|stornier|absage|callback|r[üu]ckruf|anrufen|thirrje|tiket|ticket|"
+    r"anliegen|k[eë]rkes[eë]|bestell|order|kauf|buy)\b",
+    re.IGNORECASE,
+)
+_GREETING_ONLY = re.compile(
+    r"^(?:hallo|hi|hey|hello|guten\s+tag|gr[uü]ezi|moin|salut|përsh[eë]ndetje|tungjatjeta|"
+    r"good\s+morning|guten\s+morgen|servus|guten\s+abend)[.!]?\s*$",
+    re.IGNORECASE,
+)
+
+
+def _is_question(text: str) -> bool:
+    if _QUESTION_MARK.search(text):
+        return True
+    return bool(
+        re.match(
+            r"^\s*(?:was|wie\s+viel|wie\s+teuer|wann|wo|wer|welche[rn]?|warum|wie|"
+            r"what|how\s+much|how\s+many|when|where|who|which|why|how|"
+            r"sa|çfarë|kur|pse|si)\b",
+            text.strip(),
+            re.IGNORECASE,
+        )
+    )
+
+
+def _strip_greeting(text: str) -> str:
+    return _GREETING_ONLY.sub("", text.strip()).strip() or text.strip()
+
+
+# --------------------------------------------------------------------------------------
+# answers
+# --------------------------------------------------------------------------------------
+
+
+def _price_answer(text: str, index: FactIndex, language: str) -> str | None:
+    services = index.services_mentioned(text)
+    if not services:
+        return None
+    priced = [s for s in services if s.price]
+    if not priced:
+        return None
+    # One canonical sentence per priced service, in the order mentioned.
+    parts: list[str] = []
+    for service in priced:
+        sentence = render_price(service, language)
+        if sentence and sentence not in parts:
+            parts.append(sentence)
+    if not parts:
+        return None
+    return " ".join(parts)
+
+
+def _week_summary(index: FactIndex, language: str) -> str | None:
+    order = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"]
+    parts: list[str] = []
+    for day in order:
+        raw = index.hours.get(day)
+        if not raw:
+            continue
+        rendered = render_hours(day, raw, language)
+        if rendered:
+            parts.append(rendered.rstrip("."))
+    if not parts:
+        return None
+    lang = _lang_of(language)
+    prefix = {
+        "de": "Unsere Zeiten:",
+        "en": "Our hours:",
+        "sq": "Orarit tonë:",
+    }.get(lang, "Unsere Zeiten:")
+    return f"{prefix} " + "; ".join(parts) + "."
+
+
+def _hours_answer(text: str, index: FactIndex, language: str, now) -> str | None:
+    # (a) a specific date → the owner's exception record, or honest unknown
+    # (a week summary would silently answer a different question).
+    date = _sentence_date(text)
+    if date is not None:
+        for exc in index.exceptions:
+            if _exception_matches_date(exc, date):
+                return render_exception(exc, language)
+        return None
+    # (b) a holiday/exception label ("an Weihnachten", "for Christmas")
+    for exc in index.exceptions:
+        if exc.label and _exception_matches_label(exc, text):
+            return render_exception(exc, language)
+    # (c) named weekday(s) or relative day
+    days = _sentence_days(text, now)
+    if days:
+        parts: list[str] = []
+        for day in days:
+            raw = index.hours.get(day)
+            if raw:
+                rendered = render_hours(day, raw, language)
+                if rendered:
+                    parts.append(rendered.rstrip("."))
+            else:
+                # weekday explicitly asked about but not configured → honest unknown
+                return None
+        if parts:
+            return " ".join(parts) + "."
+        return None
+    # (d) general "when are you open" → the configured week
+    return _week_summary(index, language)
+
+
+def answer_from_facts(text: str, index: FactIndex, language: str, now) -> str | None:
+    """Canonical reply for a strict price/hours question, or None to use the model.
+
+    Never fires for side-effect intents (booking/callback/ticket), for
+    statements, or when the structured records cannot answer the question.
+    """
+    raw = (text or "").strip()
+    if not raw or not _is_question(raw):
+        return None
+    body = _strip_greeting(raw)
+    if not body or _SIDE_EFFECT_INTENT.search(body):
+        return None
+
+    has_price = bool(_PRICE_VOCAB.search(body))
+    has_hours = bool(_HOURS_VOCAB.search(body)) or bool(_WEEKDAY_OR_DATE.search(body))
+    if not has_price and not has_hours:
+        return None
+    if not index.services and not index.hours and not index.exceptions:
+        return None  # no structured records — the model must answer (or not)
+
+    answers: list[str] = []
+    if has_price:
+        price = _price_answer(body, index, language)
+        if price:
+            answers.append(price)
+    if has_hours:
+        hours = _hours_answer(body, index, language, now)
+        if hours:
+            answers.append(hours)
+
+    if not answers:
+        return None
+    # A message that asks BOTH a price and an hours question must be answerable
+    # on both counts; a half answer would drop the other half silently.
+    if has_price and has_hours and len(answers) < 2:
+        return None
+    return " ".join(answers)

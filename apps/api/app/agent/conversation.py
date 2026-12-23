@@ -27,7 +27,9 @@ import time
 import uuid
 from collections.abc import Callable
 from dataclasses import dataclass, field
+from datetime import datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from provider_sdk import (
     ChatMessage,
@@ -218,6 +220,35 @@ _TOOL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "oeffnen": ("hours", "calling"),
     "zeiten": ("hours", "calling"),
     "uhrzeit": ("hours", "calling"),
+    # indirect phrasings the round-2 acceptance showed the model missing
+    "appointment": ("book_appointment", "list_available_slots", "request_callback"),
+    "book": ("book_appointment", "list_available_slots"),
+    "schedule": ("book_appointment", "list_available_slots"),
+    "reschedule": ("reschedule_appointment", "list_available_slots"),
+    "umbuchen": ("reschedule_appointment",),
+    "verschieben": ("reschedule_appointment",),
+    "stornieren": ("cancel_appointment",),
+    "absagen": ("cancel_appointment",),
+    "cancel": ("cancel_appointment",),
+    "ruf": ("request_callback",),
+    "zurückrufen": ("request_callback",),
+    "callback": ("request_callback",),
+    "melden": ("request_callback",),
+    "problem": ("create_support_ticket",),
+    "beschwerde": ("create_support_ticket",),
+    "complaint": ("create_support_ticket",),
+    "ticket": ("create_support_ticket",),
+    "anliegen": ("create_support_ticket",),
+    "wunsch": ("request_callback", "create_support_ticket"),
+    "wish": ("request_callback",),
+    "frage": ("search_knowledge",),
+    "question": ("search_knowledge",),
+    "informacion": ("search_knowledge",),
+    "sa": ("search_knowledge",),
+    "öffnungszeiten": ("check_calling_hours", "list_available_slots"),
+    "opening": ("check_calling_hours",),
+    "hours": ("check_calling_hours",),
+    "when": ("check_calling_hours", "list_available_slots"),
 }
 
 
@@ -407,6 +438,30 @@ def _approval_decision(text: str) -> str | None:
     return "approve" if any(t in _APPROVE_WORDS for t in tokens) else None
 
 
+_ACTION_SUBJECTS: dict[str, dict[str, str]] = {
+    "book_appointment": {
+        "de": "Soll ich den Termin {detail} buchen? Bitte antworten Sie mit Ja oder Nein.",
+        "en": "Shall I book the appointment {detail}? Please answer yes or no.",
+        "sq": "A duhet ta rezervoj terminin {detail}? Ju lutemi përgjigjuni po ose jo.",
+    },
+    "reschedule_appointment": {
+        "de": "Soll ich den Termin {detail} verschieben? Bitte antworten Sie mit Ja oder Nein.",
+        "en": "Shall I reschedule the appointment {detail}? Please answer yes or no.",
+        "sq": "A duhet ta ndryshoj terminin {detail}? Ju lutemi përgjigjuni po ose jo.",
+    },
+    "cancel_appointment": {
+        "de": "Soll ich den Termin {detail} absagen? Bitte antworten Sie mit Ja oder Nein.",
+        "en": "Shall I cancel the appointment {detail}? Please answer yes or no.",
+        "sq": "A duhet ta anuloj terminin {detail}? Ju lutemi përgjigjuni po ose jo.",
+    },
+    "request_callback": {
+        "de": "Soll ich einen Rückruf für Sie vormerken? Bitte antworten Sie mit Ja oder Nein.",
+        "en": "Shall I note a callback for you? Please answer yes or no.",
+        "sq": "A duhet të regjistroj një thirrje kthyese për ju? Ju lutemi përgjigjuni po ose jo.",
+    },
+}
+
+
 def _confirmation_question(action: str, arguments: dict[str, Any], language: str) -> str:
     """Localized confirmation question for a proposed action (server-owned wording)."""
     lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
@@ -423,6 +478,39 @@ def _confirmation_question(action: str, arguments: dict[str, Any], language: str
         if lang == "sq":
             return "A duhet t'ju shtoj në listën tonë të mos-thirrjes? Ju lutemi përgjigjuni po ose jo."
         return "Soll ich Sie auf unsere Anrufsperrliste setzen? Bitte antworten Sie mit Ja oder Nein."
+    if action in _ACTION_SUBJECTS:
+        # Natural, human wording — never the raw tool name ("book_appointment").
+        start = str(arguments.get("start_at") or "").strip()
+        service = str(arguments.get("service") or "").strip()
+        detail = ""
+        if start:
+            detail = f"“{start[:16]}”" if not service else f"“{service}” {start[:16]}"
+        elif service:
+            detail = f"“{service}”"
+        detail = detail or ""
+        template = _ACTION_SUBJECTS[action][lang if lang in ("de", "en", "sq") else "de"]
+        if detail:
+            return template.format(detail=detail)
+        if lang == "en":
+            return {
+                "book_appointment": "Shall I book that appointment? Please answer yes or no.",
+                "reschedule_appointment": "Shall I reschedule that appointment? Please answer yes or no.",
+                "cancel_appointment": "Shall I cancel that appointment? Please answer yes or no.",
+                "request_callback": "Shall I note a callback for you? Please answer yes or no.",
+            }[action]
+        if lang == "sq":
+            return {
+                "book_appointment": "A duhet ta rezervoj atë termin? Ju lutemi përgjigjuni po ose jo.",
+                "reschedule_appointment": "A duhet ta ndryshoj atë termin? Ju lutemi përgjigjuni po ose jo.",
+                "cancel_appointment": "A duhet ta anuloj atë termin? Ju lutemi përgjigjuni po ose jo.",
+                "request_callback": "A duhet të regjistroj një thirrje kthyese? Ju lutemi përgjigjuni po ose jo.",
+            }[action]
+        return {
+            "book_appointment": "Soll ich den Termin buchen? Bitte antworten Sie mit Ja oder Nein.",
+            "reschedule_appointment": "Soll ich den Termin verschieben? Bitte antworten Sie mit Ja oder Nein.",
+            "cancel_appointment": "Soll ich den Termin absagen? Bitte antworten Sie mit Ja oder Nein.",
+            "request_callback": "Soll ich einen Rückruf vormerken? Bitte antworten Sie mit Ja oder Nein.",
+        }[action]
     if action == "send_confirmation_message":
         if lang == "en":
             return "Shall I send this confirmation message? Please answer yes or no."
@@ -782,6 +870,66 @@ class AgentSession:
             )
             if handled is not None:
                 return handled
+
+        # 1c. Deterministic SAFETY gate (V2 §2): immediate danger and requests
+        # for forbidden gas work are answered from code. Prompt instructions
+        # and approved examples are configuration a small model may ignore —
+        # this is not. Never an improvised repair instruction, always escalation.
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.safety import classify, owner_advertises_gas, safety_reply
+
+        fact_index = FactIndex.from_facts(self.config.business_facts)
+        classification = classify(
+            user_text,
+            owner_allows_gas=owner_advertises_gas(
+                fact_index.services, self.config.company_facts or ""
+            ),
+        )
+        if classification.kind != "none":
+            safety_text = safety_reply(classification.kind, self.language)
+            logger.info(
+                "safety gate",
+                extra={
+                    "kind": classification.kind,
+                    "signal": classification.signal,
+                    "turn": self.turn_index,
+                },
+            )
+            if on_delta is not None:
+                on_delta(safety_text)
+            result.reply = safety_text
+            result.provider = "safety_rule"
+            result.model = None
+            result.latency["generation_ms"] = _ms(time.perf_counter())
+            result.latency["total_ms"] = _ms(started)
+            self.history.append(ChatMessage.assistant(safety_text))
+            self._trim_history()
+            self.latency_samples.append(result.latency)
+            self.machine.to(CallState.LISTENING, reason="safety reply", force=True)
+            return result
+
+        # 1d. Structured-fact answers (prices incl. multi-service, opening
+        # hours, holiday exceptions) — canonical rendering of the owner's own
+        # records, before the model can go off-topic. None → normal model path.
+        fact_reply = answer_from_facts(
+            user_text,
+            fact_index,
+            self.language,
+            datetime.now(ZoneInfo(self.config.timezone or "UTC")),
+        )
+        if fact_reply:
+            if on_delta is not None:
+                on_delta(fact_reply)
+            result.reply = fact_reply
+            result.provider = "deterministic_facts"
+            result.model = None
+            result.latency["generation_ms"] = _ms(time.perf_counter())
+            result.latency["total_ms"] = _ms(started)
+            self.history.append(ChatMessage.assistant(fact_reply))
+            self._trim_history()
+            self.latency_samples.append(result.latency)
+            self.machine.to(CallState.LISTENING, reason="structured fact answer", force=True)
+            return result
 
         # 2. Retrieval, wrapped as untrusted data.
         retrieve_started = time.perf_counter()

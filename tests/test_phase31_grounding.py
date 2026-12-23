@@ -8,6 +8,7 @@ hard-coded). Model behaviour on real inference is WorkBuddy's benchmark run.
 
 from __future__ import annotations
 
+import uuid
 from types import SimpleNamespace
 from typing import Any
 
@@ -133,6 +134,41 @@ class TestBusinessFactsApi:
         )
         assert cleared.status_code == 200, cleared.text
         assert cleared.json()["business_facts"]["services"] == []
+
+    def test_create_accepts_business_facts(self, client: Any, admin_session: dict[str, str]) -> None:
+        """Round-2 defect D13: AgentCreate used to silently drop business_facts."""
+        payload = {
+            "name": f"Facts Create {uuid.uuid4().hex[:6]}",
+            "template": "customer_support",
+            "default_language": "de",
+            "supported_languages": ["de", "en"],
+            "business_facts": {
+                "services": [
+                    {
+                        "name": "Damenhaarschnitt",
+                        "price": "39",
+                        "currency": "EUR",
+                        "aliases": ["women's haircut"],
+                    }
+                ],
+                "opening_hours": {"mon": "09:00-17:00"},
+                "exceptions": [],
+                "discounts": [{"description": "10% student discount", "conditions": "Mon-Thu"}],
+            },
+        }
+        created = client.post("/api/v1/agents", headers=admin_session, json=payload)
+        assert created.status_code == 201, created.text
+        facts = created.json()["business_facts"]
+        assert facts["services"][0]["aliases"] == ["women's haircut"]
+        assert facts["discounts"][0]["description"] == "10% student discount"
+
+        preview = client.get(
+            f"/api/v1/agents/{created.json()['id']}/prompt-preview", headers=admin_session
+        )
+        assert preview.status_code == 200, preview.text
+        prompt = preview.json()["system_prompt"]
+        assert "also called: women's haircut" in prompt
+        assert "10% student discount" in prompt
 
     def test_rejects_malformed_facts(
         self, client: Any, admin_session: dict[str, str], agent_id: str

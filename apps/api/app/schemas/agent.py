@@ -85,7 +85,10 @@ class AgentBase(BaseModel):
 
 
 class AgentCreate(AgentBase):
-    pass
+    # Round-2 defect D13: AgentCreate silently DROPPED business_facts because
+    # the field only existed on AgentUpdate — a create-with-facts call lost the
+    # owner's accuracy foundation. It now round-trips like every other field.
+    business_facts: BusinessFacts | None = None
 
 
 class AgentUpdate(BaseModel):
@@ -348,6 +351,20 @@ class BusinessService(BaseModel):
     #: verbatim next to the price when set — never derived or recomputed.
     unit: str = Field(default="", max_length=64)
     notes: str = Field(default="", max_length=500)
+    #: Alternative names in any language ("women's haircut", "Prisja e grave").
+    #: FactGuard binds questions in ANY of these to this service, and the
+    #: prompt shows them so a small model can identify the service across
+    #: languages instead of answering "neutral".
+    aliases: list[str] = Field(default_factory=list, max_length=20)
+
+
+class BusinessDiscount(BaseModel):
+    """One owner-approved discount rule, quoted verbatim (never computed)."""
+
+    #: What the discount is, as the owner phrases it ("10% for students").
+    description: str = Field(min_length=1, max_length=200)
+    #: When it applies ("Mon-Thu", "with student ID") — spoken next to it.
+    conditions: str = Field(default="", max_length=200)
 
 
 class BusinessException(BaseModel):
@@ -371,3 +388,6 @@ class BusinessFacts(BaseModel):
     #: weekday key (mon..sun) -> "09:00-18:00" | "closed" | free text
     opening_hours: dict[str, str] = Field(default_factory=dict)
     exceptions: list[BusinessException] = Field(default_factory=list, max_length=200)
+    #: Owner-approved discount rules. FactGuard refuses invented discounts AND
+    #: false "we have no discounts" denials while records exist.
+    discounts: list[BusinessDiscount] = Field(default_factory=list, max_length=50)
