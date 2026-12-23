@@ -458,7 +458,10 @@ async def voice_readiness(
         recent_error = str(snap.get("last_error") or "").strip()
         if mode == "legacy":
             worker_status = "ready"
-            detail = "mode=legacy — one piper process per phrase (verified default)"
+            detail = (
+                "mode=legacy — one piper process per phrase "
+                "(explicit rollback; default is persistent since the acceptance run)"
+            )
             action = ""
         elif snap["state"] == "failed":
             worker_status = "failed"
@@ -709,12 +712,47 @@ async def voice_stream(websocket: WebSocket) -> None:
                 elif kind == "commit":
                     await pipeline.flush_utterance()
                 elif kind == "playback_metrics":
-                    # Client-reported audible playback timing (Phase 3.1 §2) —
-                    # stored on the in-memory recorder only, never audio.
+                    # Client-reported playback timing (Phase 3.1 §2 / V2 §8) —
+                    # stored on the in-memory recorder only, never audio, and
+                    # echoed back so the metrics panel shows the browser's own
+                    # measurement (arrival_ms = first chunk received → scheduled).
+                    playback_utt = int(control.get("utt") or 0)
+                    playback_queue = float(control.get("queue_ms") or 0.0)
+                    arrival_raw = control.get("arrival_ms")
+                    playback_arrival = (
+                        float(arrival_raw) if arrival_raw is not None else None
+                    )
                     pipeline.recorder.add(
                         "playback_metrics",
-                        utt=int(control.get("utt") or 0),
-                        queue_ms=float(control.get("queue_ms") or 0.0),
+                        utt=playback_utt,
+                        queue_ms=playback_queue,
+                        arrival_ms=playback_arrival,
+                    )
+                    await send_json(
+                        {
+                            "type": "playback_metrics",
+                            "utt": playback_utt,
+                            "queue_ms": playback_queue,
+                            "arrival_ms": playback_arrival,
+                        }
+                    )
+                elif kind == "playback_started":
+                    # Browser timer fired at the scheduled AudioContext start —
+                    # the real "first audible playback" stamp for the profile.
+                    started_utt = int(control.get("utt") or 0)
+                    audible_raw = control.get("audible_ms")
+                    audible_ms = float(audible_raw) if audible_raw is not None else None
+                    pipeline.recorder.add(
+                        "playback_started",
+                        utt=started_utt,
+                        audible_ms=audible_ms,
+                    )
+                    await send_json(
+                        {
+                            "type": "playback_started",
+                            "utt": started_utt,
+                            "audible_ms": audible_ms,
+                        }
                     )
                 elif kind == "ping":
                     await send_json({"type": "pong", "at": time.time()})

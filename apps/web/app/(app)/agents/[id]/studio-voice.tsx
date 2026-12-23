@@ -66,11 +66,15 @@ type ServerEvent =
       prompt_ms?: number | null;
       generation_ms?: number | null;
       tool_ms?: number | null;
+      validation_ms?: number | null;
+      vad_onset_to_end_ms?: number | null;
+      first_audio_send_ms?: number | null;
       usage_prompt_tokens?: number | null;
       usage_completion_tokens?: number | null;
     }
   | { type: "interrupt_metrics"; utt: number; reason: string; audio_stop_ms: number }
-  | { type: "playback_metrics"; utt: number; queue_ms: number }
+  | { type: "playback_metrics"; utt: number; queue_ms: number; arrival_ms?: number | null }
+  | { type: "playback_started"; utt: number; audible_ms: number | null }
   | { type: "speech_start" }
   | { type: "speech_discarded"; duration_ms: number }
   | { type: "error"; stage: string; message: string; code?: string | null; actionable?: string | null };
@@ -209,9 +213,14 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
     interrupt_ms?: number | null;
     retrieval_ms?: number | null;
     prompt_ms?: number | null;
+    validation_ms?: number | null;
+    vad_onset_to_end_ms?: number | null;
+    first_audio_send_ms?: number | null;
     usage_prompt_tokens?: number | null;
     usage_completion_tokens?: number | null;
     playback_queue_ms?: number | null;
+    playback_arrival_ms?: number | null;
+    playback_audible_ms?: number | null;
   } | null>(null);
   const [micReady, setMicReady] = useState<boolean>(false);
   const [transportReady, setTransportReady] = useState<boolean>(false);
@@ -230,6 +239,8 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
   const pendingMetaRef = useRef<{ utt: number; sampleRate: number } | null>(null);
   const nextStartRef = useRef<number>(0);
   const lastPlaybackMetricUttRef = useRef<number>(0);
+  const audioArrivalRef = useRef<{ utt: number; at: number } | null>(null);
+  const playbackStartTimerRef = useRef<number | null>(null);
   const localBargeRef = useRef<boolean>(false);
   const transcriptEndRef = useRef<HTMLDivElement | null>(null);
   const pollRef = useRef<number | null>(null);
@@ -299,6 +310,10 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
     sourcesRef.current.clear();
     nextStartRef.current = 0;
     pendingMetaRef.current = null;
+    if (playbackStartTimerRef.current !== null) {
+      window.clearTimeout(playbackStartTimerRef.current);
+      playbackStartTimerRef.current = null;
+    }
   }, []);
 
   const playChunk = useCallback(
@@ -324,10 +339,38 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
         // server-side transcript records genuine client playback timing.
         lastPlaybackMetricUttRef.current = meta.utt;
         const queueMs = Math.round(Math.max(0, (startAt - now) * 1000));
+        const arrivalAt =
+          audioArrivalRef.current?.utt === meta.utt ? audioArrivalRef.current.at : null;
+        const arrivalMs =
+          arrivalAt !== null ? Math.round(performance.now() - arrivalAt) : null;
         const socket = wsRef.current;
         if (socket && socket.readyState === WebSocket.OPEN) {
-          socket.send(JSON.stringify({ type: "playback_metrics", utt: meta.utt, queue_ms: queueMs }));
+          socket.send(
+            JSON.stringify({
+              type: "playback_metrics",
+              utt: meta.utt,
+              queue_ms: queueMs,
+              arrival_ms: arrivalMs,
+            }),
+          );
         }
+        // Audible start: fire a timer at the scheduled AudioContext start so
+        // "first audible playback" is measured, not estimated.
+        if (playbackStartTimerRef.current !== null) {
+          window.clearTimeout(playbackStartTimerRef.current);
+        }
+        const audibleDelayMs = Math.max(0, (startAt - now) * 1000);
+        playbackStartTimerRef.current = window.setTimeout(() => {
+          playbackStartTimerRef.current = null;
+          const audibleMs =
+            arrivalAt !== null ? Math.round(performance.now() - arrivalAt) : null;
+          const live = wsRef.current;
+          if (audibleMs !== null && live && live.readyState === WebSocket.OPEN) {
+            live.send(
+              JSON.stringify({ type: "playback_started", utt: meta.utt, audible_ms: audibleMs }),
+            );
+          }
+        }, audibleDelayMs);
       }
       source.onended = () => {
         sourcesRef.current.delete(source);
@@ -441,6 +484,11 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
           break;
         case "audio":
           if (msg.utt > activeUttRef.current) activeUttRef.current = msg.utt;
+          if (audioArrivalRef.current?.utt !== msg.utt) {
+            // First chunk of this utterance hit the browser — the origin for
+            // arrival→scheduled→audible playback spans (V2 §8).
+            audioArrivalRef.current = { utt: msg.utt, at: performance.now() };
+          }
           pendingMetaRef.current = { utt: msg.utt, sampleRate: msg.sample_rate };
           break;
         case "audio_stop":
@@ -460,6 +508,9 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
             interrupt_ms: msg.interrupt_ms,
             retrieval_ms: msg.retrieval_ms,
             prompt_ms: msg.prompt_ms,
+            validation_ms: msg.validation_ms,
+            vad_onset_to_end_ms: msg.vad_onset_to_end_ms,
+            first_audio_send_ms: msg.first_audio_send_ms,
             usage_prompt_tokens: msg.usage_prompt_tokens,
             usage_completion_tokens: msg.usage_completion_tokens,
           });
@@ -468,8 +519,19 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
           break;
         case "playback_metrics":
           // Client-side truth: how long the first chunk of this utterance waited
-          // in the AudioContext queue before audible playback started.
-          setMetrics((prev) => ({ ...(prev ?? {}), playback_queue_ms: msg.queue_ms }));
+          // in the AudioContext queue before audible playback started, plus the
+          // arrival→schedule span measured on the same performance.now() clock.
+          setMetrics((prev) => ({
+            ...(prev ?? {}),
+            playback_queue_ms: msg.queue_ms,
+            playback_arrival_ms: msg.arrival_ms ?? null,
+          }));
+          break;
+        case "playback_started":
+          setMetrics((prev) => ({
+            ...(prev ?? {}),
+            playback_audible_ms: msg.audible_ms,
+          }));
           break;
         case "interrupt_metrics":
           setMetrics((prev) => ({ ...(prev ?? {}), interrupt_ms: msg.audio_stop_ms }));
@@ -878,8 +940,13 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
               <div><dt className="inline text-ink-muted">End-of-turn detect: </dt><dd className="inline">{metrics?.end_of_turn_ms != null ? `${metrics.end_of_turn_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Knowledge retrieval: </dt><dd className="inline">{metrics?.retrieval_ms != null ? `${metrics.retrieval_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Prompt build: </dt><dd className="inline">{metrics?.prompt_ms != null ? `${metrics.prompt_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">Fact/safety validation: </dt><dd className="inline">{metrics?.validation_ms != null ? `${metrics.validation_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">VAD detection (onset → end): </dt><dd className="inline">{metrics?.vad_onset_to_end_ms != null ? `${metrics.vad_onset_to_end_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">First frame transport (server): </dt><dd className="inline">{metrics?.first_audio_send_ms != null ? `${metrics.first_audio_send_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">TTS startup (first phrase): </dt><dd className="inline">{metrics?.tts_startup_ms != null ? `${metrics.tts_startup_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Client playback queue: </dt><dd className="inline">{metrics?.playback_queue_ms != null ? `${metrics.playback_queue_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">First chunk received → scheduled: </dt><dd className="inline">{metrics?.playback_arrival_ms != null ? `${metrics.playback_arrival_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">First audible playback: </dt><dd className="inline">{metrics?.playback_audible_ms != null ? `${metrics.playback_audible_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Interrupt → audio_stop: </dt><dd className="inline">{metrics?.interrupt_ms != null ? `${metrics.interrupt_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Prompt / reply tokens: </dt><dd className="inline">{metrics?.usage_prompt_tokens != null ? `${metrics.usage_prompt_tokens} / ${metrics.usage_completion_tokens ?? "—"}` : "—"}</dd></div>
             </dl>

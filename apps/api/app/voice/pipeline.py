@@ -205,6 +205,7 @@ class VoicePipeline:
                 if self._turn_task is not None and not self._turn_task.done():
                     await self.interrupt(reason="new_utterance")
                 self._timing["end_of_turn_ms"] = event.end_of_turn_ms
+                self._timing["vad_onset_to_end_ms"] = event.onset_to_end_ms
                 self._turn_task = asyncio.create_task(
                     self._handle_utterance(event.audio, event.duration_ms)
                 )
@@ -223,6 +224,7 @@ class VoicePipeline:
             "utt": utt,
             # carried over from the VAD event that triggered this turn
             "end_of_turn_ms": self._timing.get("end_of_turn_ms"),
+            "vad_onset_to_end_ms": self._timing.get("vad_onset_to_end_ms"),
         }
         self.recorder.add("speech_end", duration_ms=duration_ms, utt=utt)
         try:
@@ -431,7 +433,15 @@ class VoicePipeline:
                         )
                         if utt != self._utt:
                             return
+                        send_started = time.perf_counter()
                         await self._send_audio(data)
+                        if self._timing.get("first_audio_send_ms") is None:
+                            # Server-side transport write for the first frame —
+                            # distinct from synthesis (tts_startup_ms) and from
+                            # what the browser reports as received/audible.
+                            self._timing["first_audio_send_ms"] = round(
+                                (time.perf_counter() - send_started) * 1000, 2
+                            )
                 except asyncio.CancelledError:
                     raise
                 except Exception as exc:

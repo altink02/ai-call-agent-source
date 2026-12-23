@@ -446,10 +446,11 @@ class PiperTTS(TTSProvider):
 
     Two modes (see :mod:`provider_sdk.builtin.piper_worker` for the verified protocol):
 
-    * ``legacy`` (default, the locally verified behavior) — one fresh process per phrase;
-      kept as the rollback path until the persistent-mode acceptance check passes.
-    * ``persistent`` (opt-in via ``PIPER_TTS_MODE=persistent``) — one long-lived process
-      per (voice, speed) reused across phrases through the process-wide worker manager.
+    * ``persistent`` (default since the owner-machine acceptance run) — one long-lived
+      process per (voice, speed) reused across phrases through the process-wide worker
+      manager; warm synthesis measured at 161–210 ms vs 2167–3739 ms for legacy.
+    * ``legacy`` (rollback via ``PIPER_TTS_MODE=legacy``) — one fresh process per phrase;
+      the path that never depends on worker state.
       Output granularity is **completed-phrase audio** chunked for transport — not
       token-level streaming.
 

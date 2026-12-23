@@ -704,18 +704,24 @@ class TestSpeechRecoveryDoesNotReExecuteTools:
 
 
 # --------------------------------------------------------------------------------------
-# 11 — rollback: legacy stays the default and keeps working
+# 11 — rollback: persistent is the default; legacy stays available and works
 # --------------------------------------------------------------------------------------
 
 
 class TestLegacyRollback:
-    def test_default_mode_is_legacy(self, monkeypatch: pytest.MonkeyPatch) -> None:
+    def test_default_mode_is_persistent_with_legacy_override(
+        self, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
         monkeypatch.delenv("PIPER_TTS_MODE", raising=False)
-        assert PiperTTS().mode == "legacy"
-        assert resolve_mode(None) == "legacy"
-        monkeypatch.setenv("PIPER_TTS_MODE", "persistent")
-        assert resolve_mode(None) == "persistent"
         assert PiperTTS().mode == "persistent"
+        assert resolve_mode(None) == "persistent"
+        monkeypatch.setenv("PIPER_TTS_MODE", "legacy")
+        assert resolve_mode(None) == "legacy"
+        assert PiperTTS().mode == "legacy"
+        # Unknown values fall back to the spawn-per-phrase path that never
+        # depends on worker state.
+        monkeypatch.setenv("PIPER_TTS_MODE", "bogus")
+        assert resolve_mode(None) == "legacy"
 
     async def test_legacy_spawns_a_process_per_phrase(
         self, fake_piper: dict[str, Any]
@@ -771,8 +777,9 @@ class TestReadinessDiagnostics:
             assert response.status_code == 200, response.text
             items = {item["key"]: item for item in response.json()["items"]}
             assert "tts_worker" in items, sorted(items)
-            # default mode is legacy — the verified behavior, reported as ready
-            assert "mode=legacy" in items["tts_worker"]["detail"]
+            # default mode is persistent (acceptance run); before any synthesis
+            # the worker honestly reports not_tested from a stopped state
+            assert "mode=persistent" in items["tts_worker"]["detail"]
             assert items["tts_worker"]["status"] in {"ready", "not_tested", "failed"}
         finally:
             # remove the row again: a stray TTS row would change ticket voice

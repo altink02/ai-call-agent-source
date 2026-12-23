@@ -286,3 +286,24 @@ async def test_empty_transcript_does_not_call_the_model() -> None:
     assert h.kinds("transcript_empty")
     assert "llm" not in h.calls
     assert h.audio == []
+
+
+async def test_latency_payload_includes_vad_and_transport_spans() -> None:
+    """V2 §8: detection + first-frame transport spans reach turn_metrics."""
+    h = Harness()
+    await h.start()
+    await h.speak()
+    await h.wait_idle()
+
+    metrics = h.kinds("turn_metrics")
+    assert metrics, "turn_metrics must be emitted"
+    # the final metrics message (after audio_end) carries every span
+    payload = metrics[-1]
+    # VAD detection: first loud frame → utterance end (measured, not configured)
+    assert payload.get("vad_onset_to_end_ms") is not None
+    # server-side transport write for the first audio frame
+    assert payload.get("first_audio_send_ms") is not None
+    # pre-existing spans still present
+    assert payload.get("stt_ms") is not None
+    assert payload.get("first_audio_ms") is not None
+    assert payload.get("tts_startup_ms") is not None

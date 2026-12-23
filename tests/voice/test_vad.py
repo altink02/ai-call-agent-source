@@ -78,3 +78,19 @@ def test_max_utterance_forces_end() -> None:
     kinds = [e.kind for e in events]
     assert "speech_start" in kinds
     assert "speech_end" in kinds
+
+
+def test_onset_instrumentation_spans() -> None:
+    """V2 §8: detection spans are measured from the first loud frame."""
+    vad = make_vad()
+    start = vad.feed(tone(300))[0]
+    assert start.kind == "speech_start"
+    assert start.onset_to_start_ms is not None
+    assert start.onset_to_start_ms >= 0
+
+    end = vad.feed(silence(800))[0]
+    assert end.kind == "speech_end"
+    assert end.onset_to_end_ms is not None
+    assert end.onset_to_end_ms >= 0
+    # both spans share the same onset instant, so the end span is the larger one
+    assert end.onset_to_end_ms >= start.onset_to_start_ms

@@ -20,6 +20,7 @@ from __future__ import annotations
 
 import array
 import math
+import time
 from dataclasses import dataclass, field
 
 
@@ -39,6 +40,10 @@ class VadConfig:
 @dataclass(slots=True)
 class VadEvent:
     kind: str  # "speech_start" | "speech_end"
+    #: Latency instrumentation (V2 §8): perf_counter span from the FIRST loud
+    #: frame of this utterance to the event — detection delay, not audio length.
+    onset_to_start_ms: float | None = None
+    onset_to_end_ms: float | None = None
     audio: bytes = b""
     duration_ms: int = 0
     #: Phase 3.1 — how long the detector waited after the last voiced frame
@@ -82,6 +87,7 @@ class EnergyVad:
         self._voiced_frames = 0
         self._utterance = bytearray()
         self._sensitivity = 1.0
+        self._onset_at: float | None = None
 
     @property
     def in_speech(self) -> bool:
@@ -116,6 +122,7 @@ class EnergyVad:
         self._speech_run = 0
         self._silence_run = 0
         self._speech_frames = 0
+        self._onset_at = None
 
     # -- internals ---------------------------------------------------------------------
 
@@ -136,6 +143,8 @@ class EnergyVad:
             self._preroll.append(frame)
             if len(self._preroll) > self._preroll_frames:
                 self._preroll.pop(0)
+            if loud and self._speech_run == 0:
+                self._onset_at = time.perf_counter()
             self._speech_run = self._speech_run + 1 if loud else 0
             if self._speech_run >= self._start_frames_needed:
                 self._in_speech = True
@@ -143,7 +152,14 @@ class EnergyVad:
                 self._speech_frames = len(self._preroll)
                 self._voiced_frames = self._speech_run
                 self._silence_run = 0
-                events.append(VadEvent(kind="speech_start"))
+                onset_to_start = (
+                    round((time.perf_counter() - self._onset_at) * 1000, 1)
+                    if self._onset_at is not None
+                    else None
+                )
+                events.append(
+                    VadEvent(kind="speech_start", onset_to_start_ms=onset_to_start)
+                )
             return events
 
         self._utterance.extend(frame)
@@ -166,6 +182,12 @@ class EnergyVad:
         voiced = self._voiced_frames
         duration_ms = frames * self.config.frame_ms
         end_of_turn_ms = self._silence_run * self.config.frame_ms
+        onset_to_end = (
+            round((time.perf_counter() - self._onset_at) * 1000, 1)
+            if self._onset_at is not None
+            else None
+        )
+        self._onset_at = None
         self._in_speech = False
         self._utterance = bytearray()
         self._speech_frames = 0
@@ -175,10 +197,16 @@ class EnergyVad:
         self._preroll.clear()
         if voiced < self._min_speech_frames:
             # Too short to be speech (a click, a cough): treat as noise, not an utterance.
-            return VadEvent(kind="discarded", audio=b"", duration_ms=duration_ms)
+            return VadEvent(
+                kind="discarded",
+                audio=b"",
+                duration_ms=duration_ms,
+                onset_to_end_ms=onset_to_end,
+            )
         return VadEvent(
             kind="speech_end",
             audio=audio,
             duration_ms=duration_ms,
             end_of_turn_ms=end_of_turn_ms,
+            onset_to_end_ms=onset_to_end,
         )

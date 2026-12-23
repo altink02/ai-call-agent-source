@@ -635,8 +635,12 @@ def reset_piper_worker_manager_for_tests() -> None:
 
 
 def resolve_mode(explicit: str | None = None) -> str:
-    """Resolve the configured mode: constructor/DB override → env → legacy (default)."""
-    value = (explicit or os.environ.get("PIPER_TTS_MODE") or "legacy").strip().lower()
+    """Resolve the mode: constructor/DB override → env → persistent (default).
+
+    ``PIPER_TTS_MODE=legacy`` keeps the verified spawn-per-phrase rollback path;
+    unknown values also fall back to legacy, which never depends on worker state.
+    """
+    value = (explicit or os.environ.get("PIPER_TTS_MODE") or "persistent").strip().lower()
     return "persistent" if value == "persistent" else "legacy"
 
 

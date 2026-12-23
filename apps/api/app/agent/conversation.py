@@ -1111,6 +1111,9 @@ class AgentSession:
             timezone=self.config.timezone or "UTC",
             emit=_emit_approved,
         )
+        #: Cumulative fact/safety validation cost (V2 §8) — guard.feed runs per
+        #: streamed chunk, guard.flush once at the end; both are measured.
+        guard_ms = 0.0
         prompt_started = time.perf_counter()
         system_prompt = build_system_prompt(self._prompt_inputs(knowledge=""))
         # The last history entry is the caller's message for this turn (appended by respond()).
@@ -1156,6 +1159,7 @@ class AgentSession:
                 # default argument here rather than closed over. Closing over it happens to work
                 # only while this coroutine is awaited immediately; the moment the router retries
                 # or defers a call, the closure would silently send a later turn's prompt.
+                nonlocal guard_ms
                 collected: list[str] = []
                 calls: list[ToolCall] = []
                 is_simulated = False
@@ -1172,7 +1176,9 @@ class AgentSession:
                     if chunk.text:
                         collected.append(chunk.text)
                         # Guard approves/replaces/blocks before ANY consumer sees it.
+                        guard_started_at = time.perf_counter()
                         guard.feed(chunk.text)
+                        guard_ms += (time.perf_counter() - guard_started_at) * 1000
                     if chunk.tool_call_delta:
                         calls.append(chunk.tool_call_delta)
                     if chunk.usage is not None:
@@ -1262,6 +1268,7 @@ class AgentSession:
         # called tools gets its curated spoken line through the same gate (and, in
         # streaming mode, actually reaches the voice queue).
         evidence = evidence_from_executions(executions)
+        guard_flush_started_at = time.perf_counter()
         if pending_question:
             # Deterministic confirmation question in the conversation language. Model
             # text that claimed success before confirmation was held by the guard and
@@ -1275,6 +1282,9 @@ class AgentSession:
                 final_text = guard.emit_fallback(
                     executions[-1].spoken or _tool_only_reply(self.language), evidence
                 )
+
+        guard_ms += (time.perf_counter() - guard_flush_started_at) * 1000
+        result.latency["validation_ms"] = round(guard_ms, 1)
 
         # Redacted, bounded guard diagnostics on the call timeline — never the
         # customer's words, never secrets (sha256 prefix + length only).

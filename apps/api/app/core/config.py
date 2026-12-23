@@ -101,11 +101,11 @@ class Settings(BaseSettings):
     stt_compute_type: str = "int8"
     tts_engine: str = "sherpa-onnx"
     piper_voices_dir: Path = REPO_ROOT / "models" / "piper"
-    #: "legacy" = one piper process per phrase (the locally verified default and the
-    #: rollback path); "persistent" = one long-lived worker reused across phrases
-    #: (opt-in, pending WorkBuddy's owner-machine acceptance). Single switch:
-    #: PIPER_TTS_MODE in the environment or .env.
-    piper_tts_mode: Literal["legacy", "persistent"] = "legacy"
+    #: "persistent" = one long-lived worker reused across phrases — the default
+    #: since WorkBuddy's owner-machine acceptance (warm synthesis 161–210 ms vs
+    #: 2167–3739 ms legacy). "legacy" = one piper process per phrase and stays
+    #: the rollback path: PIPER_TTS_MODE=legacy in the environment or .env.
+    piper_tts_mode: Literal["legacy", "persistent"] = "persistent"
     #: Seconds an unused persistent worker stays alive before it is stopped.
     piper_worker_idle_s: int = 300
     #: Private temp root for persistent-mode WAV files (empty = system temp — never

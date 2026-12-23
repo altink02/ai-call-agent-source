@@ -530,3 +530,21 @@ async def _by_id(db: Any, tenant_id: uuid.UUID, appointment_id: str) -> Appointm
     row = (await db.execute(stmt)).scalars().first()
     assert row is not None, "expected appointment row to exist"
     return row
+
+
+class TestValidationLatencySpan:
+    async def test_reply_carries_validation_and_prompt_spans(
+        self, tenant_id, db_session
+    ) -> None:
+        """V2 §8: fact/safety validation time is measured per turn."""
+        tid = uuid.UUID(str(tenant_id))
+        session, _router = _session(tid, db_session, [])
+        # A question the deterministic fact path cannot answer, so the turn
+        # reaches retrieval + generation + guard — the spans under test.
+        turn = await session.respond("Erzählen Sie mir bitte etwas über Ihr Haus.")
+        validation = turn.latency.get("validation_ms")
+        assert validation is not None, sorted(turn.latency)
+        assert float(validation) >= 0
+        # prompt build + retrieval were already measured; keep them honest too
+        assert turn.latency.get("prompt_ms") is not None
+        assert turn.latency.get("retrieval_ms") is not None
