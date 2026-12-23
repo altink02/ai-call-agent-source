@@ -208,3 +208,21 @@ HANDOVER §12).
   remain NOT RUN (no PostgreSQL here).
 - **Open blockers unchanged:** P3.1-L1 PARTIAL, P3.1-Q1 FAIL, P3.1-V1 PASS with
   limits; persistent-Piper runtime not implemented; PR #1 unmerged.
+
+
+## Update 2026-12-23 — V2 candidate `055ff3b` local check
+
+- **V2 redesign NOT DELIVERED:** `055ff3b` contains only persistent Piper; sidebar,
+  Home shortcut, Voice & Test tabs, Client Simulations, Calendar,
+  Settings → Channels → WhatsApp and light/dark theming are absent (routes
+  `/calendar`, `/settings/channels` return 404; dark screenshot identical to light).
+- **Persistent Piper increment:** real engine warm 0.31–0.55 s/phrase vs legacy
+  ~2.2 s/phrase; default remains `legacy`; simulated tests 29/29 pass on Windows
+  after bounded fix `c2f9b6b`.
+- **Fixed `c2f9b6b`:** bilingual owner service names + embedded `ab` prices now
+  bind (DE/EN single-service price answers canonical instead of neutral).
+- **Still failing/partial:** multi-service price question neutral; SQ price
+  neutral; 24.12 holiday off-topic; Gheg probe generic; ticket tool not bound on
+  owner agent; synthetic browser voice recognized STT but reply/TTS not completed;
+  human microphone/listening NOT RUN.
+- Full report `docs/FINAL_LOCAL_ACCEPTANCE_V2.md`, evidence `docs/evidence/v2/`.

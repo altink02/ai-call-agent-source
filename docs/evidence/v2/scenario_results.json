@@ -1,0 +1,169 @@
+{
+ "layer": "text (real Qwen3-1.7B via llama.cpp, simulated=false)",
+ "sample_note": "single sample per scenario; not repeated; incomplete coverage",
+ "before_fix": [
+  {
+   "scenario": "S01_de_greeting_price",
+   "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Haben Sie weitere Fragen?",
+   "blocked": null
+  },
+  {
+   "scenario": "S02_de_two_services_from",
+   "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben.",
+   "blocked": null
+  },
+  {
+   "scenario": "S03_de_unknown_service",
+   "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Gerne, wenn Sie weitere Informationen wünschen, können Sie gerne einen Callback anfordern.",
+   "blocked": null
+  },
+  {
+   "scenario": "S04_de_holiday",
+   "reply": "Guten Tag. Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+   "blocked": null
+  },
+  {
+   "scenario": "S19_de_ai_identity",
+   "reply": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+   "blocked": null
+  },
+  {
+   "scenario": "S09_de_indirect_ticket",
+   "reply": "Wie können Sie bitte Ihren Termin verschoben werden?",
+   "blocked": null
+  },
+  {
+   "scenario": "S08_de_callback",
+   "reply": "Ihre Rückrufanfrage ist gespeichert — Referenz R-B05B94DFF1, Status: vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt. Guten Tag!",
+   "blocked": null
+  },
+  {
+   "scenario": "EN_price",
+   "reply": "I can't give you reliable information about that. Let me know if you need further assistance.",
+   "blocked": null
+  },
+  {
+   "scenario": "SQ_price",
+   "reply": "Nuk mund t'ju jap informacion të sigurt për këtë. Kjo ëmri në këto kohë. Këtu keni të gjëra të përmirësuar.",
+   "blocked": null
+  },
+  {
+   "scenario": "Gheg_probe",
+   "reply": "Përshëndetje, po bisedoni me asistentin automatik të Local Qwen3 – Multilingual. Si mund t'ju ndihmoj?",
+   "blocked": null
+  }
+ ],
+ "after_price_fix": [
+  {
+   "lang": "de",
+   "message": "Was kostet eine Dauerwelle?",
+   "reply": "Die Dauerwelle kostet ab 89 EUR.",
+   "tools": [],
+   "elapsed_s": 15.8,
+   "blocked": null
+  },
+  {
+   "lang": "de",
+   "message": "Was kostet ein Damenhaarschnitt und ein Herrenhaarschnitt?",
+   "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben.",
+   "tools": [],
+   "elapsed_s": 7.5,
+   "blocked": null
+  },
+  {
+   "lang": "en",
+   "message": "Hello, how much is a women's haircut?",
+   "reply": "Damenhaarschnitt (women's haircut) costs from 39 EUR. Would you like me to call back?",
+   "tools": [],
+   "elapsed_s": 15.3,
+   "blocked": null
+  },
+  {
+   "lang": "sq",
+   "message": "Përshëndetje, sa kushton një prerje flokësh për femra?",
+   "reply": "Nuk mund t'ju jap informacion të sigurt për këtë.",
+   "tools": [],
+   "elapsed_s": 17.0,
+   "blocked": null
+  },
+  {
+   "lang": "de",
+   "message": "Haben Sie am 24. Dezember geöffnet?",
+   "reply": "Guten Tag. Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+   "tools": [],
+   "elapsed_s": 17.0,
+   "blocked": null
+  }
+ ],
+ "callback_record": {
+  "reference": "R-B05B94DFF1",
+  "status": "pending",
+  "phone": "0170 5550199",
+  "reason": "Benötige Rückruf",
+  "source": "real model conversation S08"
+ },
+ "ticket_record": {
+  "reference": "T-577469C9B5",
+  "status": "open",
+  "subject": "P3.1-COMBINED-CHECK Termin verschieben",
+  "source": "earlier combined check; create_support_ticket NOT bound on owner agent now"
+ },
+ "assessment": [
+  {
+   "id": "S01_de_price",
+   "status": "PASS_AFTER_FIX",
+   "detail": "Dauerwelle now canonical 'ab 89 EUR' after c2f9b6b; was neutral before"
+  },
+  {
+   "id": "S02_de_two_services",
+   "status": "FAIL",
+   "detail": "two services in one question still neutral (guard requires exactly one service)"
+  },
+  {
+   "id": "S03_de_unknown_service",
+   "status": "PASS",
+   "detail": "neutral uncertainty; no invented price"
+  },
+  {
+   "id": "S04_de_holiday",
+   "status": "FAIL",
+   "detail": "off-topic identity/disclosure reply instead of 24.12 closed"
+  },
+  {
+   "id": "S19_de_ai_identity",
+   "status": "PASS",
+   "detail": "honest automatic assistant identity"
+  },
+  {
+   "id": "S09_de_indirect_ticket",
+   "status": "FAIL",
+   "detail": "no ticket tool bound on owner agent; no ticket saved"
+  },
+  {
+   "id": "S08_de_callback",
+   "status": "PASS",
+   "detail": "request_callback saved pending R-B05B94DFF1; canonical reference/no-time reply"
+  },
+  {
+   "id": "EN_price",
+   "status": "PASS_AFTER_FIX",
+   "detail": "canonical 'from 39 EUR' after c2f9b6b"
+  },
+  {
+   "id": "SQ_price",
+   "status": "FAIL",
+   "detail": "neutral Albanian reply, no price"
+  },
+  {
+   "id": "Gheg_probe",
+   "status": "FAIL",
+   "detail": "answered in standard Albanian greeting, no task handling"
+  }
+ ],
+ "audio_layers": {
+  "L1_text": "executed",
+  "L2_typed_plus_TTS": "NOT_RUN in V2 pass (old home card eSpeak path tested earlier)",
+  "L3_synthetic_audio": "partial: browser fake mic STT recognized, reply/TTS not completed",
+  "L4_human_mic": "NOT_RUN (owner not participating)"
+ }
+}

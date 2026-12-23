@@ -1,0 +1,110 @@
+{
+ "source": "055ff3b + local c2f9b6b",
+ "items": [
+  {
+   "id": "M-HOME",
+   "task": "Home readiness + single Open agent test shortcut",
+   "route": "/",
+   "status": "FAIL",
+   "evidence": "old 'Talk to your agent' eSpeak card still present; no single shortcut; dark-only"
+  },
+  {
+   "id": "M-NAV",
+   "task": "Six V2 sidebar groups Home/Agents/Conversations/Customers/Calendar/Settings",
+   "route": "sidebar",
+   "status": "FAIL",
+   "evidence": "sidebar is Overview/Agents/Conversations/Contacts/Campaigns/Settings; /calendar 404"
+  },
+  {
+   "id": "M-AGENTS",
+   "task": "Agent list/create",
+   "route": "/agents, /agents/new",
+   "status": "PARTIAL",
+   "evidence": "renders; create flow not executed end-to-end; old template model"
+  },
+  {
+   "id": "M-AGENT-STUDIO",
+   "task": "Agent tabs incl Voice & Test (Chat & Listen/Live Voice/Client Simulations)",
+   "route": "/agents/[id]",
+   "status": "FAIL",
+   "evidence": "tabs are Overview/Instructions/Script & playbook/Rules/Effective prompt/Examples/Playground/Voice/Versions; no Voice & Test, no Client Simulations"
+  },
+  {
+   "id": "M-VOICE-TAB",
+   "task": "Live Voice WebSocket (legacy Piper)",
+   "route": "/agents/[id] Voice tab",
+   "status": "PARTIAL",
+   "evidence": "synthetic browser run: STT recognized 'Hallo, wie geht es Ihnen?'; reply/TTS not completed before looped barge-in; readiness tts_worker ready mode=legacy"
+  },
+  {
+   "id": "M-CONVERSATIONS",
+   "task": "Conversations list/transcripts",
+   "route": "/calls",
+   "status": "PARTIAL",
+   "evidence": "renders; no dedicated test/live/simulation labels verified"
+  },
+  {
+   "id": "M-CUSTOMERS",
+   "task": "Contacts/Tickets/Callbacks/Campaigns",
+   "route": "/contacts, /campaigns",
+   "status": "PARTIAL",
+   "evidence": "records view present; tickets/callbacks lists match DB; campaigns dry-run not executed"
+  },
+  {
+   "id": "M-KNOWLEDGE",
+   "task": "Knowledge ingestion/retrieval",
+   "route": "/knowledge",
+   "status": "NOT_RUN",
+   "evidence": "page renders; no document ingestion/deletion executed in this pass"
+  },
+  {
+   "id": "M-CALENDAR",
+   "task": "Availability/appointments",
+   "route": "/calendar",
+   "status": "FAIL",
+   "evidence": "route 404 (not implemented in candidate)"
+  },
+  {
+   "id": "M-SETTINGS",
+   "task": "Settings groups incl Channels/WhatsApp",
+   "route": "/settings",
+   "status": "FAIL",
+   "evidence": "old flat settings; /settings/channels 404; WhatsApp only as status card"
+  },
+  {
+   "id": "M-PROVIDERS",
+   "task": "Providers/models",
+   "route": "/providers, /settings/models",
+   "status": "PARTIAL",
+   "evidence": "renders; local llama.cpp healthy; no paid fallback"
+  },
+  {
+   "id": "M-TOOLS",
+   "task": "Tool catalogue/bindings",
+   "route": "/tools",
+   "status": "PARTIAL",
+   "evidence": "owner agent bindings: search_knowledge, request_callback, transfer_call, end_call; no create_support_ticket bound"
+  },
+  {
+   "id": "M-SYSTEM",
+   "task": "System/evidence",
+   "route": "/system, /system/evidence",
+   "status": "PARTIAL",
+   "evidence": "renders; version/readiness checked"
+  },
+  {
+   "id": "M-WHATSAPP",
+   "task": "WhatsApp channel setup",
+   "route": "Settings->Channels->WhatsApp",
+   "status": "FAIL",
+   "evidence": "route missing; external credentials absent => real external verification BLOCKED regardless"
+  },
+  {
+   "id": "M-TRAINING",
+   "task": "Examples & Training workflow",
+   "route": "/agents/[id] Examples",
+   "status": "NOT_RUN",
+   "evidence": "no training edits made in this pass"
+  }
+ ]
+}

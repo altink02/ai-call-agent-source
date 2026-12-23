@@ -1,0 +1,45 @@
+{
+ "generated_at": "2026-12-23T00:35:52.634974+00:00",
+ "candidate_remote_sha": "055ff3bfc6e0717982ad4ea82c2bd4a7a968cf69",
+ "candidate_scope": "persistent Piper worker only (no V2 redesign in commit)",
+ "tested_code_sha": "c2f9b6b05f64bab7aa445ea8251118508bb19e4a",
+ "local_repairs": [
+  "c2f9b6b owner-fact bilingual price binding + embedded 'ab' price normalisation + Windows persistent-Piper tests",
+  "scripts/release_check_v2.py runner"
+ ],
+ "running_api": {
+  "build_revision": "c2f9b6b05f64bab7aa445ea8251118508bb19e4a",
+  "health": "ok",
+  "ready": "ready"
+ },
+ "gates": {
+  "ruff": "clean",
+  "mypy": "Success 114 files",
+  "pytest_non_hardware": "481 passed",
+  "piper_persistent_tests": "29 passed after Windows fix (was 5 passed/24 failed)"
+ },
+ "database": {
+  "backup": "workspace data/backups/dev.db.pre-v2-20261223-011358.bak",
+  "integrity": "ok",
+  "callbacks_reference": true,
+  "indexes": [
+   "ix_callbacks_reference",
+   "uq_callbacks_tenant_reference"
+  ]
+ },
+ "v2_redesign": {
+  "release_scope_md": false,
+  "module_manifest": false,
+  "sidebar_six_groups": false,
+  "home_shortcut_only": false,
+  "home_old_talk_card": true,
+  "agent_voice_test_tabs": false,
+  "chat_listen_live_voice_simulations": false,
+  "settings_channels_whatsapp": false,
+  "calendar_route": false,
+  "light_dark_system": false,
+  "dark_screenshot_identical_to_light": true,
+  "old_home_espeak_path_retired": false
+ },
+ "overall": "FAIL for V2 complete-product handover; PARTIAL for delivered persistent-Piper increment"
+}

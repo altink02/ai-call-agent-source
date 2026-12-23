@@ -618,3 +618,20 @@ owner-assisted voice check NOT RUN; P3.1-L1/Q1/V1 blockers unchanged).
 - **Voice check:** NOT RUN (owner did not participate); no microphone/latency
   claims added. Full detail: `docs/PHASE_3_1_CORRECTNESS.md` §7; matrix
   P31C-32..34; BLOCKERS final update.
+
+
+---
+
+## 14. V2 acceptance check of Arena push `055ff3b` (2026-12-23)
+
+Arena pushed `055ff3b` (persistent Piper worker) on top of `ba48a5b`. Local
+acceptance deployed it, backed up the DB, and found that the V2 complete-product
+redesign (six-group nav, Home shortcut, Voice & Test / Chat & Listen / Live
+Voice / Client Simulations, Settings → Channels → WhatsApp, Calendar, light/dark)
+is **not present** in that commit. Bounded local repair `c2f9b6b` fixed owner-fact
+bilingual price binding (all single-service DE/EN price answers were neutral) and
+Windows persistent-Piper tests (29/29 pass). Running/tested code: `c2f9b6b`;
+remote candidate: `055ff3b`. Full report: `docs/FINAL_LOCAL_ACCEPTANCE_V2.md`;
+machine-readable results: `docs/evidence/v2/`. Voice: persistent Piper real
+engine measured (warm 0.3–0.5 s vs legacy ~2.2 s/phrase; default legacy); human
+microphone/listening NOT RUN; P3.1-L1/Q1/V1 remain open. Handed back to Arena.
