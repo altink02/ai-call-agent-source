@@ -47,6 +47,18 @@ from .piper_worker import piper_command, piper_executable_ok
 # --------------------------------------------------------------------------------------
 
 
+#: One loaded Whisper model per (model, device, compute type, download root).
+#: Every request builds a fresh provider router, so without this cache each
+#: voice session / readiness call loaded another copy of the weights — on the
+#: owner's 4-thread machine that exhausted the commit limit and failed with
+#: "bad allocation" while an earlier copy was still alive.
+_WHISPER_MODEL_CACHE: dict[tuple[str, str, str, str | None], Any] = {}
+
+
+def reset_whisper_cache_for_tests() -> None:
+    _WHISPER_MODEL_CACHE.clear()
+
+
 class FasterWhisperSTT(STTProvider):
     """Whisper inference via CTranslate2.
 
@@ -110,6 +122,11 @@ class FasterWhisperSTT(STTProvider):
     def _ensure_model(self) -> Any:
         if self._model is not None:
             return self._model
+        key = (str(self.model_size), self.device, self.compute_type, self.download_root)
+        cached = _WHISPER_MODEL_CACHE.get(key)
+        if cached is not None:
+            self._model = cached
+            return cached
         if self._load_error:
             raise ProviderUnavailable(self._load_error, provider=self.name)
         try:
@@ -122,16 +139,20 @@ class FasterWhisperSTT(STTProvider):
             raise ProviderUnavailable(self._load_error, provider=self.name) from exc
 
         try:
-            self._model = WhisperModel(
+            model = WhisperModel(
                 self.model_size,
                 device=self.device,
                 compute_type=self.compute_type,
                 download_root=self.download_root,
             )
         except Exception as exc:
+            # Never cache a load failure: it can be transient (e.g. temporary
+            # memory pressure) and the next session should be able to retry.
             self._load_error = f"could not load whisper model '{self.model_size}': {exc}"
             raise ProviderUnavailable(self._load_error, provider=self.name) from exc
-        return self._model
+        _WHISPER_MODEL_CACHE[key] = model
+        self._model = model
+        return model
 
     async def transcribe_segment(
         self,
