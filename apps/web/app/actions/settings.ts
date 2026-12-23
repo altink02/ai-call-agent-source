@@ -36,7 +36,7 @@ export async function getWhatsAppAction(): Promise<
 > {
   const ctx = await getActionContext();
   if (!ctx) return { ok: false, error: "Sign in to continue." };
-  const result = await apiGet<WhatsAppChannelView>("/api/v1/settings/channels/whatsapp", ctx);
+  const result = await apiGet<WhatsAppChannelView>("/settings/channels/whatsapp", ctx);
   if (!result.ok || !result.data) return { ok: false, error: messageOf(result) ?? "Load failed." };
   return { ok: true, channel: result.data };
 }
@@ -67,7 +67,7 @@ export async function saveWhatsAppAction(
     if (value !== undefined && value !== null && value !== "") body[key] = value;
   }
   const result = await apiPatch<WhatsAppChannelView>(
-    "/api/v1/settings/channels/whatsapp",
+    "/settings/channels/whatsapp",
     ctx,
     body,
   );
@@ -82,7 +82,7 @@ export async function testWhatsAppAction(): Promise<
   const ctx = await getActionContext();
   if (!ctx) return { ok: false, error: "Sign in to continue." };
   const result = await apiPost<WhatsAppTestResult>(
-    "/api/v1/settings/channels/whatsapp/test",
+    "/settings/channels/whatsapp/test",
     ctx,
   );
   if (!result.ok || !result.data) return { ok: false, error: messageOf(result) ?? "Test failed." };
@@ -96,7 +96,7 @@ export async function registerWhatsAppWebhookAction(): Promise<
   const ctx = await getActionContext();
   if (!ctx) return { ok: false, error: "Sign in to continue." };
   const result = await apiPost<WhatsAppWebhookResult>(
-    "/api/v1/settings/channels/whatsapp/webhook",
+    "/settings/channels/whatsapp/webhook",
     ctx,
   );
   if (!result.ok || !result.data) return { ok: false, error: messageOf(result) ?? "Request failed." };
@@ -109,7 +109,7 @@ export async function getBusinessAction(): Promise<
 > {
   const ctx = await getActionContext();
   if (!ctx) return { ok: false, error: "Sign in to continue." };
-  const result = await apiGet<BusinessSettings>("/api/v1/settings/business", ctx);
+  const result = await apiGet<BusinessSettings>("/settings/business", ctx);
   if (!result.ok || !result.data) return { ok: false, error: messageOf(result) ?? "Load failed." };
   return { ok: true, business: result.data };
 }
@@ -138,7 +138,7 @@ export async function patchBusinessAction(
   for (const [key, value] of Object.entries(payload)) {
     if (value !== undefined && value !== null && value !== "") body[key] = value;
   }
-  const result = await apiPatch<BusinessSettings>("/api/v1/settings/business", ctx, body);
+  const result = await apiPatch<BusinessSettings>("/settings/business", ctx, body);
   if (!result.ok) return { error: messageOf(result) ?? "Save failed.", ok: false };
   revalidatePath("/settings/business");
   revalidatePath("/settings/privacy");
