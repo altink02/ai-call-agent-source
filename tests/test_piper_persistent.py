@@ -786,3 +786,96 @@ class TestReadinessDiagnostics:
             # resolution for every later voice test in this session.
             await db_session.delete(row)
             await db_session.commit()
+
+
+# --------------------------------------------------------------------------------------
+# 11 — review round 2: concurrency, repeated conversations, bounded growth
+# --------------------------------------------------------------------------------------
+
+
+class TestConcurrency:
+    async def test_concurrent_requests_each_get_their_own_audio(
+        self, fake_piper: dict[str, Any]
+    ) -> None:
+        """Parallel callers must be serialised by the queue, not merged or dropped."""
+        provider = _provider(fake_piper)
+        texts = ["alpha request", "beta request", "gamma request"]
+        results = await asyncio.gather(
+            *(_collect(provider, _req(text)) for text in texts)
+        )
+        for result, text in zip(results, texts, strict=True):
+            assert result == _pcm_for(text), "each caller gets ITS OWN audio back"
+        served = {row[3] for row in _read_log(fake_piper["log"])}
+        assert served == set(texts), "every request reached the engine exactly once"
+        assert _spawn_count(fake_piper["log"]) == 1, "one worker serialises all three"
+
+
+class TestRepeatedConversations:
+    async def test_repeated_conversation_cycles_reuse_one_worker(
+        self, fake_piper: dict[str, Any]
+    ) -> None:
+        provider = _provider(fake_piper)
+        for cycle in range(5):
+            for phrase in (f"cycle {cycle} first", f"cycle {cycle} second"):
+                out = await _collect(provider, _req(phrase))
+                assert out == _pcm_for(phrase)
+        assert _spawn_count(fake_piper["log"]) == 1, "five conversations, one process"
+        pids = {row[0] for row in _read_log(fake_piper["log"])}
+        assert len(pids) == 1, "no duplicate workers across conversations"
+
+    async def test_voice_switching_spawns_predictably_and_leaves_no_stray_process(
+        self, fake_piper: dict[str, Any]
+    ) -> None:
+        provider = _provider(fake_piper)
+        await _collect(provider, _req("hallo", voice="de_TEST-low"))
+        await _collect(provider, _req("hello", voice="en_TEST-low"))
+        await _collect(provider, _req("noch mal", voice="de_TEST-low"))
+        # one process per voice change, never two at once
+        assert _spawn_count(fake_piper["log"]) == 3
+        rows = _read_log(fake_piper["log"])
+        assert rows[-1][3] == "noch mal"
+        last_pid = rows[-1][0]
+        await shutdown_piper_workers()
+        # no abandoned worker: the last process is really gone
+        proc_gone = (
+            not Path(f"/proc/{last_pid}").exists() if Path("/proc").exists() else True
+        )
+        assert proc_gone, "shutdown must not leave an abandoned piper process"
+
+
+class TestBoundedGrowth:
+    async def test_diagnostics_history_stays_bounded_across_many_requests(
+        self, fake_piper: dict[str, Any]
+    ) -> None:
+        """Memory-facing histories are fixed-size deques — long runs cannot grow them."""
+        from provider_sdk.builtin.piper_worker import LOG_HISTORY, METRIC_HISTORY
+
+        provider = _provider(fake_piper)
+        for i in range(40):
+            out = await _collect(provider, _req(f"growth {i}"))
+            assert out == _pcm_for(f"growth {i}")
+        snap = get_piper_worker_manager().snapshot()
+        assert len(snap["recent"]) <= METRIC_HISTORY, "metrics deque is capped"
+        assert len(snap["engine_log_tail"]) <= LOG_HISTORY, "log tail deque is capped"
+        assert snap["queue_depth"] == 0, "queue drains — no work leaks between runs"
+        assert snap["restarts"] == 0, "a healthy worker never restarts"
+        worker = get_piper_worker_manager()._worker
+        assert worker is not None
+        assert (
+            list(Path(worker.temp_dir).glob("*.wav")) == []
+        ), "no audio files accumulate"
+
+    async def test_repeated_shutdown_and_restart_does_not_accumulate_workers(
+        self, fake_piper: dict[str, Any]
+    ) -> None:
+        """Start → use → stop, three times: each cycle has exactly one process."""
+        for cycle in range(3):
+            provider = _provider(fake_piper)
+            out = await _collect(provider, _req(f"restart cycle {cycle}"))
+            assert out == _pcm_for(f"restart cycle {cycle}")
+            await shutdown_piper_workers()
+        # three cycles → three processes total (one per cycle, none duplicated)
+        assert _spawn_count(fake_piper["log"]) == 3
+        if Path("/proc").exists():
+            for row in _read_log(fake_piper["log"]):
+                assert not Path(f"/proc/{row[0]}").exists(), "cycle processes all exited"
