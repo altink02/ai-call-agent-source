@@ -23,7 +23,7 @@ from typing import Any
 from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.conversation import AgentSession, AgentSessionConfig
+from app.agent.conversation import AgentSession
 from app.compliance.engine import (
     BlockReason,
     ComplianceDecision,
@@ -624,43 +624,44 @@ async def run_text_simulation(
         .all()
     )
 
+    from typing import cast as _cast
+
+    from app.api.v1.agents import (
+        _build_retriever,
+        _load_active_agent,
+        _load_approved_examples,
+        _session_config,
+    )
     from app.services.tool_catalogue import get_tool_registry
+
+    # Disabled (archived) agents must not produce conversations anywhere.
+    await _load_active_agent(db, tenant.id, agent.id)
 
     registry = get_tool_registry()
     built = await build_router_for_tenant(db, tenant.id)
 
-    config = AgentSessionConfig(
-        agent_id=str(agent.id),
-        agent_name=agent.name,
-        tenant_id=str(tenant.id),
-        system_prompt=agent.system_prompt,
-        company_facts=agent.company_facts,
-        greeting=agent.greeting,
-        ending=agent.ending,
-        default_language=language or agent.default_language,
-        supported_languages=list(agent.supported_languages),
-        address_form=agent.address_form,
-        albanian_variant=agent.albanian_variant,
-        response_style=agent.response_style,
-        temperature=agent.temperature,
-        max_tokens=agent.max_tokens,
-        max_call_seconds=agent.max_call_seconds,
-        silence_timeout_seconds=agent.silence_timeout_seconds,
-        disclosure_required=agent.disclosure_required,
-        disclosure_text=agent.disclosure_text,
-        recording_notice_text=agent.recording_notice_text,
-        is_recording=False,  # a simulation records nothing
-        custom_vocabulary=list(agent.custom_vocabulary),
-        pronunciation_lexicon=dict(agent.pronunciation_lexicon),
-        timezone=agent.timezone,
-        enabled_tools=[b.tool_name for b in bindings],
-        permissions=frozenset({f"tool:{b.tool_name}" for b in bindings}),
+    # THE SAME builder the playground and the voice runtime use: business facts,
+    # instructions, playbook, model selection, tool bindings and permissions all
+    # reach the session — a simulation that ignored them would test nothing real.
+    principal = _cast(
+        "Any",
+        type(
+            "SimPrincipal",
+            (),
+            {"tenant_id": tenant.id, "permissions": frozenset()},
+        )(),
     )
+    config = _session_config(agent, principal, bindings)
+    if language:
+        config.default_language = language
+    config.is_recording = False  # a simulation records nothing
+    config.approved_examples = await _load_approved_examples(db, tenant.id, agent.id)
 
     session = AgentSession(
         config,
         router=built.router,
         tools=registry,
+        retriever=await _build_retriever(db, tenant.id, agent.id),
         commercial_mode=settings.commercial_mode,
         tool_services=build_tool_services(db, tenant.id, timezone=agent.timezone),
     )

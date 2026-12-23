@@ -33,7 +33,7 @@ import {
   Pill,
 } from "@/components/ui";
 import { Field, inputClass } from "@/components/form-controls";
-import { patchAgentAction, rollbackAgentAction } from "@/app/actions/agents";
+import { getAgentVersionAction, patchAgentAction, rollbackAgentAction } from "@/app/actions/agents";
 import { type Locale, translator } from "@/lib/dictionaries";
 import { formatDateTime, formatDuration, humanise } from "@/lib/format";
 import type {
@@ -1044,6 +1044,48 @@ function PromptDiagnosticsPanel({
 // Versions: list, compare (hash), restore, publish
 // --------------------------------------------------------------------------------------
 
+/** Fields an owner actually edits — compared between the live draft and a
+ * stored version. Bookkeeping columns (ids, timestamps) are noise, not diffs. */
+const COMPARE_KEYS = [
+  "greeting",
+  "ending",
+  "system_prompt",
+  "company_facts",
+  "business_facts",
+  "instructions",
+  "playbook",
+  "agent_rules",
+  "default_language",
+  "supported_languages",
+  "address_form",
+  "albanian_variant",
+  "response_style",
+  "temperature",
+  "max_tokens",
+  "llm_model_key",
+  "custom_vocabulary",
+  "disclosure_required",
+  "disclosure_text",
+] as const;
+
+function displayValue(value: unknown): string {
+  if (value === null || value === undefined || value === "") return "—";
+  if (typeof value === "string") return value;
+  return JSON.stringify(value);
+}
+
+function diffDraftAgainst(
+  agent: AgentDetail,
+  config: Record<string, unknown>,
+): Array<{ key: string; draft: string; saved: string }> {
+  const draft = agent as unknown as Record<string, unknown>;
+  return COMPARE_KEYS.map((key) => ({
+    key,
+    draft: displayValue(draft[key]),
+    saved: displayValue(config[key]),
+  })).filter((row) => row.draft !== row.saved);
+}
+
 function VersionsTab({
   agent,
   versions,
@@ -1055,6 +1097,27 @@ function VersionsTab({
   const router = useRouter();
   const [pending, startTransition] = useTransition();
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
+  const [compare, setCompare] = useState<{
+    versionNumber: number;
+    rows: Array<{ key: string; draft: string; saved: string }>;
+  } | null>(null);
+  const [compareNote, setCompareNote] = useState<string | null>(null);
+
+  const loadCompare = (versionId: string, versionNumber: number) => {
+    setCompareNote(null);
+    startTransition(async () => {
+      const result = await getAgentVersionAction(agent.id, versionId);
+      if (!result.ok || !result.config) {
+        setCompare(null);
+        setCompareNote(result.error ?? "Error");
+        return;
+      }
+      setCompare({
+        versionNumber,
+        rows: diffDraftAgainst(agent, result.config),
+      });
+    });
+  };
 
   const restore = (versionId: string) => {
     startTransition(async () => {
@@ -1121,6 +1184,53 @@ function VersionsTab({
           {note.text}
         </p>
       ) : null}
+      {compareNote ? (
+        <p className="text-xs text-danger" role="status">
+          {compareNote}
+        </p>
+      ) : null}
+
+      {compare ? (
+        <Card>
+          <CardHeader
+            title={`${t("studio.compare")} · v${compare.versionNumber}`}
+            subtitle={
+              compare.rows.length === 0 ? t("studio.compareNoChanges") : undefined
+            }
+            action={
+              <button
+                type="button"
+                onClick={() => setCompare(null)}
+                className="rounded-md border border-line-strong px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover"
+              >
+                {t("studio.compareClose")}
+              </button>
+            }
+          />
+          <CardBody>
+            {compare.rows.length === 0 ? null : (
+              <table className="w-full text-sm">
+                <thead>
+                  <tr className="text-left text-xs uppercase text-ink-muted">
+                    <th className="py-1">{t("studio.compareField")}</th>
+                    <th className="py-1">{t("studio.compareDraft")}</th>
+                    <th className="py-1">v{compare.versionNumber}</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {compare.rows.map((row) => (
+                    <tr key={row.key} className="border-t border-line align-top">
+                      <td className="py-1.5 font-mono text-xs text-ink-primary">{row.key}</td>
+                      <td className="py-1.5 whitespace-pre-wrap text-ink-primary">{row.draft}</td>
+                      <td className="py-1.5 whitespace-pre-wrap text-ink-secondary">{row.saved}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </CardBody>
+        </Card>
+      ) : null}
 
       <Card>
         <CardBody className="px-0 py-0">
@@ -1173,17 +1283,28 @@ function VersionsTab({
                 key: "actions",
                 header: "",
                 align: "right",
-                cell: (row) =>
-                  row.is_published ? null : (
+                cell: (row) => (
+                  <div className="flex justify-end gap-2">
                     <button
                       type="button"
                       disabled={pending}
-                      onClick={() => restore(row.id)}
+                      onClick={() => loadCompare(row.id, row.version_number)}
                       className="rounded-md border border-line-strong bg-surface-overlay px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary disabled:opacity-50"
                     >
-                      Restore
+                      {t("studio.compare")}
                     </button>
-                  ),
+                    {row.is_published ? null : (
+                      <button
+                        type="button"
+                        disabled={pending}
+                        onClick={() => restore(row.id)}
+                        className="rounded-md border border-line-strong bg-surface-overlay px-2.5 py-1 text-[11px] font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary disabled:opacity-50"
+                      >
+                        Restore
+                      </button>
+                    )}
+                  </div>
+                ),
               },
             ]}
           />

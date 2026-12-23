@@ -27,10 +27,10 @@ from sqlalchemy import select
 
 from app.api.deps import DbSession, TenantPrincipal
 from app.core.config import settings
-from app.core.errors import Forbidden, NotFound
+from app.core.errors import Conflict, Forbidden, NotFound
 from app.core.logging import get_logger
 from app.db.session import get_sessionmaker
-from app.models.agent import Agent
+from app.models.agent import Agent, AgentStatus
 from app.models.provider import ProviderConfig
 from app.voice.pipeline import VoiceHooks, VoicePipeline
 from app.voice.recorder import sessions
@@ -99,6 +99,8 @@ async def create_stream_ticket(
     ).scalar_one_or_none()
     if agent is None:
         raise NotFound("agent not found")
+    if agent.status == AgentStatus.ARCHIVED:
+        raise Conflict("agent is disabled (archived) — restore it before a voice session")
     ticket = tickets.issue(
         user_id=principal.user_id,  # type: ignore[arg-type]
         tenant_id=principal.tenant_id,  # type: ignore[arg-type]

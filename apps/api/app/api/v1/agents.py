@@ -43,6 +43,7 @@ from app.schemas.agent import (
     AgentKnowledgeBasesUpdate,
     AgentPublic,
     AgentUpdate,
+    AgentVersionDetail,
     AgentVersionPublic,
     ExampleCreate,
     ExamplePublic,
@@ -106,6 +107,19 @@ async def _load_agent(db: DbSession, tenant_id: uuid.UUID, agent_id: uuid.UUID) 
     ).scalar_one_or_none()
     if agent is None:
         raise NotFound("agent not found")
+    return agent
+
+
+async def _load_active_agent(db: DbSession, tenant_id: uuid.UUID, agent_id: uuid.UUID) -> Agent:
+    """Runtime entry point: deleted AND archived (disabled) agents never serve.
+
+    CRUD keeps using ``_load_agent`` so an owner can still view, edit or restore
+    an archived agent — but the playground, voice and simulations refuse it, so
+    disabling genuinely changes what the runtime will do.
+    """
+    agent = await _load_agent(db, tenant_id, agent_id)
+    if agent.status == AgentStatus.ARCHIVED:
+        raise Conflict("agent is disabled (archived) — restore it before testing or calling")
     return agent
 
 
@@ -454,6 +468,35 @@ async def list_versions(
         .all()
     )
     return [AgentVersionPublic.model_validate(row) for row in rows]
+
+
+@router.get(
+    "/{agent_id}/versions/{version_id}", response_model=AgentVersionDetail
+)
+async def get_version(
+    agent_id: uuid.UUID, version_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> AgentVersionDetail:
+    """One version WITH its configuration snapshot — what the draft-vs-published
+    comparison UI reads. Scoped to the tenant's own agent."""
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+    await _load_agent(db, principal.tenant_id, agent_id)
+    row = (
+        (
+            await db.execute(
+                select(AgentVersion).where(
+                    AgentVersion.id == version_id, AgentVersion.agent_id == agent_id
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if row is None:
+        raise NotFound("version not found")
+    detail = AgentVersionDetail.model_validate(row)
+    detail.config = dict(row.config or {})
+    return detail
 
 
 @router.post("/{agent_id}/publish", response_model=AgentVersionPublic)
@@ -980,7 +1023,7 @@ async def test_agent(
     if not principal.can("agent:read"):
         raise Forbidden("missing permission agent:read")
 
-    agent = await _load_agent(db, principal.tenant_id, agent_id)
+    agent = await _load_active_agent(db, principal.tenant_id, agent_id)
 
     bindings = (
         (

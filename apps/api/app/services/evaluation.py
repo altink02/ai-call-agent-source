@@ -21,7 +21,7 @@ from typing import Any
 from sqlalchemy import select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.conversation import AgentSession, AgentSessionConfig
+from app.agent.conversation import AgentSession
 from app.core.config import settings
 from app.core.hardware import detect_hardware
 from app.core.logging import get_logger
@@ -690,42 +690,38 @@ async def run_suite(
             )
             continue
 
+        from typing import cast as _cast
+
+        from app.api.v1.agents import (
+            _build_retriever,
+            _load_approved_examples,
+            _session_config,
+        )
+
         built = await build_router_for_tenant(db, tenant_id)
-        config = AgentSessionConfig(
-            agent_id=str(agent.id),
-            agent_name=agent.name,
-            tenant_id=str(tenant_id),
-            system_prompt=agent.system_prompt,
-            company_facts=agent.company_facts,
-            greeting=agent.greeting,
-            ending=agent.ending,
-            default_language=agent.default_language,
-            supported_languages=list(agent.supported_languages),
-            address_form=agent.address_form,
-            albanian_variant=agent.albanian_variant,
-            response_style=agent.response_style,
-            temperature=agent.temperature,
-            max_tokens=agent.max_tokens,
-            disclosure_required=agent.disclosure_required,
-            disclosure_text=agent.disclosure_text,
-            recording_notice_text=agent.recording_notice_text,
-            is_recording=False,
-            custom_vocabulary=list(agent.custom_vocabulary),
-            timezone=agent.timezone,
-            enabled_tools=(
-                [b.tool_name for b in bindings] if tool_mode == "real" else []
-            ),
-            permissions=(
-                frozenset({f"tool:{b.tool_name}" for b in bindings})
-                if tool_mode == "real"
-                else frozenset()
-            ),
+        # Evaluation must exercise the SAME configuration the customer hears:
+        # business facts, instructions, playbook, model and (when tool_mode is
+        # real) the same bindings. A config that skipped these would score a
+        # different agent than the one that is deployed.
+        principal = _cast(
+            "Any",
+            type(
+                "EvalPrincipal",
+                (),
+                {"tenant_id": agent.tenant_id, "permissions": frozenset()},
+            )(),
+        )
+        config = _session_config(agent, principal, bindings if tool_mode == "real" else [])
+        config.is_recording = False
+        config.approved_examples = await _load_approved_examples(
+            db, agent.tenant_id, agent.id
         )
 
         session = AgentSession(
             config,
             router=built.router,
             tools=registry,
+            retriever=await _build_retriever(db, agent.tenant_id, agent.id),
             commercial_mode=settings.commercial_mode,
             # An evaluation has no call, so `event_recorder` raises rather than inventing a
             # timeline. `dnc_checker` and the other readers still work, which is what the scoring

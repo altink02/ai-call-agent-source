@@ -19,7 +19,7 @@ from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.agent.conversation import AgentSession
 from app.api.v1.agents import (
-    _load_agent,
+    _load_active_agent,
     _load_approved_examples,
     _session_config,
 )
@@ -203,7 +203,7 @@ async def prepare_voice_session(db: AsyncSession, ticket: VoiceTicket) -> Prepar
     principal = VoicePrincipal(
         tenant_id=ticket.tenant_id, user_id=ticket.user_id, permissions=ticket.permissions
     )
-    agent = await _load_agent(db, principal.tenant_id, ticket.agent_id)
+    agent = await _load_active_agent(db, principal.tenant_id, ticket.agent_id)
 
     overlay: dict | None = None
     config_source = "draft"

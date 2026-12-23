@@ -221,6 +221,13 @@ class AgentVersionPublic(ORMModel):
     created_at: datetime
 
 
+class AgentVersionDetail(AgentVersionPublic):
+    """One version INCLUDING its stored configuration snapshot — the data the
+    UI needs to show what actually differs between draft and published."""
+
+    config: dict = Field(default_factory=dict)
+
+
 class PublishRequest(BaseModel):
     label: str = Field(default="", max_length=80)
     changelog: str = Field(default="", max_length=4000)

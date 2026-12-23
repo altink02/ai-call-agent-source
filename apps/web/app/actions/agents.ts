@@ -19,9 +19,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { apiDelete, apiPatch, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { getActionContext } from "@/lib/context";
-import type { AgentDetail, AgentVersionPublic } from "@/lib/types";
+import type { AgentDetail, AgentVersionDetail, AgentVersionPublic } from "@/lib/types";
 
 export interface AgentFormState {
   error: string | null;
@@ -259,6 +259,34 @@ export async function deleteExampleAction(
 
 
 /** POST /agents/{id}/rollback — restore a prior version into the draft. */
+export interface VersionConfigResult {
+  ok: boolean;
+  error?: string;
+  config?: Record<string, unknown>;
+  version_number?: number;
+}
+
+/** Read one version's stored configuration — used by the draft-vs-published
+ * comparison. A read path: no revalidate, no redirect, errors as state. */
+export async function getAgentVersionAction(
+  agentId: string,
+  versionId: string,
+): Promise<VersionConfigResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Sign in again." };
+
+  const result = await apiGet<AgentVersionDetail>(
+    `/agents/${agentId}/versions/${versionId}`,
+    ctx,
+  );
+  if (!result.ok) return { ok: false, error: result.message };
+  return {
+    ok: true,
+    config: result.data.config ?? {},
+    version_number: result.data.version_number,
+  };
+}
+
 export async function rollbackAgentAction(
   agentId: string,
   versionId: string,

@@ -434,6 +434,11 @@ export interface TemplateInfo {
  * `is_published` distinguishes the version calls currently run from the ones it superseded. The
  * `prompt_hash` is what makes it possible to prove that what is live is what was reviewed.
  */
+/** One version INCLUDING its stored configuration — the draft-vs-published diff data. */
+export interface AgentVersionDetail extends AgentVersionPublic {
+  config: Record<string, unknown>;
+}
+
 export interface AgentVersionPublic {
   id: string;
   agent_id: string;
