@@ -106,6 +106,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("seeding failed", extra={"error": str(exc)})
 
     try:
+        from app.services.channel_config import overlay_whatsapp_settings
+
+        async with session_scope() as db:
+            loaded = await overlay_whatsapp_settings(db)
+        if loaded:
+            logger.info("whatsapp channel settings overlaid from saved configuration")
+    except Exception as exc:
+        logger.warning("whatsapp channel overlay failed", extra={"error": str(exc)})
+
+    try:
         from app.services.tool_catalogue import get_tool_registry
 
         stats = get_tool_registry().stats()

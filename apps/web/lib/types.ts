@@ -715,6 +715,69 @@ export interface ToolCatalogue {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Settings: business/privacy + Channels -> WhatsApp (V2 §11)
+// ---------------------------------------------------------------------------------------------
+
+/** GET/PATCH /api/v1/settings/business — tenant business, timezone and privacy switches. */
+export interface BusinessSettings {
+  tenant_id: string;
+  name: string;
+  timezone: string;
+  default_locale: string;
+  recording_enabled: boolean;
+  recording_retention_days: number;
+  transcript_retention_days: number;
+  disclosure_required: boolean;
+  pii_redaction_enabled: boolean;
+}
+
+/** Secret fields are write-only projections — never the value itself. */
+export interface SecretMask {
+  set: boolean;
+  masked: string | null;
+}
+
+/** GET/PUT /api/v1/settings/channels/whatsapp — masked channel configuration. */
+export interface WhatsAppChannelView {
+  configured: boolean;
+  source: "database" | "environment" | "none";
+  readiness_ok: boolean;
+  readiness_detail: string;
+  phone_number_id: string;
+  graph_version: string;
+  business_country: string;
+  meta_app_id: string;
+  callback_url: string;
+  inbound_enabled: boolean;
+  assigned_agent_id: string | null;
+  default_language: string;
+  features: Record<string, boolean>;
+  token: SecretMask;
+  app_secret: SecretMask;
+  verify_token: SecretMask;
+  last_test_ok: boolean | null;
+  last_test_detail: string | null;
+  webhook_state: "not_registered" | "awaiting_verification" | "verified" | "failed";
+  webhook_detail: string;
+  live_test_state: "not_run";
+}
+
+/** POST /api/v1/settings/channels/whatsapp/test — non-mutating read-only check. */
+export interface WhatsAppTestResult {
+  ok: boolean;
+  detail: string;
+  checked_at: string;
+  operation: string;
+}
+
+/** POST /api/v1/settings/channels/whatsapp/webhook — explicit registration. */
+export interface WhatsAppWebhookResult {
+  ok: boolean;
+  state: "awaiting_verification" | "verified" | "failed";
+  detail: string;
+}
+
+// ---------------------------------------------------------------------------------------------
 // Result envelope used by the API client
 // ---------------------------------------------------------------------------------------------
 

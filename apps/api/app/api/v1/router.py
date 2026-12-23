@@ -14,6 +14,7 @@ from app.api.v1 import (
     evals,
     knowledge,
     providers,
+    settings_api,
     system,
     telephony,
     tools,
@@ -26,6 +27,7 @@ from app.api.v1 import (
 api_router = APIRouter()
 
 api_router.include_router(system.router)
+api_router.include_router(settings_api.router)
 api_router.include_router(auth.router)
 api_router.include_router(agents.router)
 api_router.include_router(calls.router)

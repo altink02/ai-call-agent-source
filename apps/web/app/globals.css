@@ -46,6 +46,47 @@ html {
   color-scheme: dark;
 }
 
+/*
+ * Light theme (V2 §4): same semantic token names, neutral light surfaces and
+ * one muted blue accent. Applied via [data-theme="light"] which the no-flash
+ * boot script (app/layout.tsx) sets before first paint; "system" mode resolves
+ * to light or dark in that script, so CSS only ever sees the two real themes.
+ *
+ * Contrast (WCAG AA, body >= 4.5:1) checked against their surfaces:
+ *   ink-primary  #101726 on #ffffff ≈ 16:1   ink-secondary #46536a ≈ 8.3:1
+ *   ink-muted    #5d6b80 on #f6f7f9 ≈ 4.8:1  accent #0b6bcb ≈ 5.2:1
+ *   white on accent (buttons) ≈ 5.2:1        ok #0b7a53 ≈ 5.4:1
+ *   warn #9a6700 ≈ 4.8:1  danger #b42318 ≈ 6.6:1  info #6d28d9 ≈ 7.1:1
+ * Status never relies on colour alone — pills pair tone with text labels.
+ */
+[data-theme="light"] {
+  color-scheme: light;
+
+  --color-surface-base: #f6f7f9;
+  --color-surface-raised: #ffffff;
+  --color-surface-overlay: #eef1f5;
+  --color-surface-hover: #e3e8ef;
+
+  --color-line-subtle: #dde3ea;
+  --color-line-strong: #c3ccd8;
+
+  --color-ink-primary: #101726;
+  --color-ink-secondary: #46536a;
+  --color-ink-muted: #5d6b80;
+
+  --color-accent: #0b6bcb;
+  --color-accent-soft: #dbeafe;
+
+  --color-ok: #0b7a53;
+  --color-ok-soft: #d5f5e8;
+  --color-warn: #9a6700;
+  --color-warn-soft: #fdf1cd;
+  --color-danger: #b42318;
+  --color-danger-soft: #fde8e6;
+  --color-info: #6d28d9;
+  --color-info-soft: #ece7fd;
+}
+
 body {
   background-color: var(--color-surface-base);
   color: var(--color-ink-primary);

@@ -447,6 +447,18 @@ async def receive_webhook(request: Request, db: DbSession) -> JSONResponse:
                     extra={"phone_number_id": value.metadata.phone_number_id if value.metadata else None},
                 )
                 continue
+            # Explicit inbound gate (Settings → Channels → WhatsApp): a saved row's
+            # flag decides; acknowledged and ignored when disabled (never a 5xx —
+            # Meta would retry forever).
+            from app.services.channel_config import inbound_allowed
+
+            if not await inbound_allowed(db, tenant_id):
+                handled["unmapped"] += 1
+                logger.info(
+                    "webhook acknowledged but inbound is disabled for this tenant",
+                    extra={"tenant_id": str(tenant_id)},
+                )
+                continue
             for call_obj in value.calls:
                 event = (call_obj.event or "").lower()
                 if event == "connect":
