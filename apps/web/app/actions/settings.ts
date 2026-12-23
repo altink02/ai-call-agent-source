@@ -43,6 +43,7 @@ export async function getWhatsAppAction(): Promise<
 
 export interface WhatsAppSavePayload {
   phone_number_id?: string;
+  display_phone_number?: string;
   graph_version?: string;
   business_country?: string;
   meta_app_id?: string;

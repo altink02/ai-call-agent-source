@@ -744,6 +744,9 @@ export interface WhatsAppChannelView {
   readiness_ok: boolean;
   readiness_detail: string;
   phone_number_id: string;
+  display_phone_number: string;
+  mapping_state: "mapped" | "missing_display_phone" | "missing_phone_number_id";
+  mapping_hint: string;
   graph_version: string;
   business_country: string;
   meta_app_id: string;

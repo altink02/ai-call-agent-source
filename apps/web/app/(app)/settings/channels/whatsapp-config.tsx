@@ -31,6 +31,7 @@ export function WhatsAppConfig({ initial }: { initial: WhatsAppChannelView }) {
   const [channel, setChannel] = useState<WhatsAppChannelView>(initial);
   const [form, setForm] = useState({
     phone_number_id: initial.phone_number_id,
+    display_phone_number: initial.display_phone_number,
     business_country: initial.business_country,
     graph_version: initial.graph_version,
     meta_app_id: initial.meta_app_id,
@@ -57,6 +58,7 @@ export function WhatsAppConfig({ initial }: { initial: WhatsAppChannelView }) {
     setMessage(INITIAL);
     const payload: WhatsAppSavePayload = {
       phone_number_id: form.phone_number_id.trim() || undefined,
+      display_phone_number: form.display_phone_number.trim() || undefined,
       business_country: form.business_country.trim().toUpperCase() || undefined,
       graph_version: form.graph_version.trim() || undefined,
       meta_app_id: form.meta_app_id.trim() || undefined,
@@ -128,6 +130,13 @@ export function WhatsAppConfig({ initial }: { initial: WhatsAppChannelView }) {
           value={form.phone_number_id}
           onChange={(v) => set("phone_number_id", v)}
           placeholder="123456789012345"
+        />
+        <Field
+          label="Business phone number"
+          hint="E.164 — required to register the inbound webhook mapping"
+          value={form.display_phone_number}
+          onChange={(v) => set("display_phone_number", v)}
+          placeholder="+4930123456"
         />
         <Field
           label="Business country"
@@ -268,10 +277,31 @@ export function WhatsAppConfig({ initial }: { initial: WhatsAppChannelView }) {
           {busy === "webhook" ? "Registering…" : "Register webhook"}
         </button>
       </div>
+      <dl className="grid gap-x-6 gap-y-1 rounded-md border border-line-subtle bg-surface-overlay p-3 text-xs md:grid-cols-2">
+        <div className="flex gap-2">
+          <dt className="font-semibold text-ink-secondary">Save configuration</dt>
+          <dd className="text-ink-muted">changes local configuration only — nothing is sent</dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="font-semibold text-ink-secondary">Test connection</dt>
+          <dd className="text-ink-muted">read-only Graph lookup — sends no message</dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="font-semibold text-ink-secondary">Register webhook</dt>
+          <dd className="text-warn">
+            changes Meta&apos;s external subscription — never runs automatically
+          </dd>
+        </div>
+        <div className="flex gap-2">
+          <dt className="font-semibold text-ink-secondary">Enable inbound</dt>
+          <dd className="text-ink-muted">changes this application&apos;s behaviour only</dd>
+        </div>
+      </dl>
       <p className="text-xs text-ink-muted">
         Test connection performs a read-only Graph API lookup of the phone-number object — it
         never sends a message. Webhook registration calls Meta&apos;s subscription API and
-        reports its real answer.
+        reports its real answer; the state flips to <strong>verified</strong> only when Meta
+        later proves control of the callback URL with a matching verify-token challenge.
       </p>
 
       {/* ---------------------------------------------------------------- results */}
@@ -320,6 +350,18 @@ export function WhatsAppConfig({ initial }: { initial: WhatsAppChannelView }) {
           {channel.readiness_detail}. Outbound calling live test: not run (requires eligible
           Meta credentials and owner approval).
         </p>
+        {channel.mapping_state !== "mapped" ? (
+          <p
+            data-testid="mapping-setup-step"
+            className="rounded-md border border-warn/40 bg-warn-soft p-3 text-xs text-warn"
+          >
+            <span className="font-semibold">Required setup step:</span> {channel.mapping_hint}
+          </p>
+        ) : (
+          <p className="text-xs text-ok" data-testid="mapping-state">
+            Inbound webhook mapping registered for this organisation.
+          </p>
+        )}
       </div>
     </div>
   );

@@ -1,0 +1,535 @@
+{
+  "manifest_version": 1,
+  "product": "ai-call-agent",
+  "generated_for": "V2 release scope (01_ARENA_COMPLETE_PRODUCT_V2.md)",
+  "source": {
+    "branch": "arena/f5ba8a97-ai-call-agent-source",
+    "sha_at_generation": "5cc4f3e"
+  },
+  "status_values": [
+    "IMPLEMENTED",
+    "LOCALLY_VERIFIED",
+    "EXTERNAL_BLOCKED",
+    "NOT_READY"
+  ],
+  "modules": [
+    {
+      "id": "nav.shell",
+      "v2": [
+        "§3"
+      ],
+      "purpose": "Six-group owner navigation",
+      "location": [
+        "apps/web/components/app-shell.tsx"
+      ],
+      "actions": [
+        "navigate"
+      ],
+      "effects": [
+        "route change"
+      ],
+      "deps": [
+        "next",
+        "session"
+      ],
+      "checks": [
+        "apps/web/components/app-shell.test.tsx"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "home.index",
+      "v2": [
+        "§3"
+      ],
+      "purpose": "Readiness, unresolved work, single Open-agent-test shortcut",
+      "location": [
+        "apps/web/app/(app)/page.tsx",
+        "apps/web/components/open-agent-test.tsx"
+      ],
+      "actions": [
+        "open_agent_test",
+        "view_unresolved"
+      ],
+      "effects": [
+        "localStorage aca.lastAgentId",
+        "navigation"
+      ],
+      "deps": [
+        "api /system/capabilities",
+        "api /tickets /callbacks counts"
+      ],
+      "checks": [
+        "npm test",
+        "npm run build"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "agent.workspace",
+      "v2": [
+        "§5"
+      ],
+      "purpose": "Configure | Voice & Test | Activity sections + test-config strip",
+      "location": [
+        "apps/web/app/(app)/agents/[id]/agent-studio.tsx"
+      ],
+      "actions": [
+        "configure",
+        "voice_test",
+        "activity"
+      ],
+      "effects": [
+        "section switch",
+        "deep link ?section="
+      ],
+      "deps": [
+        "api /agents",
+        "api /calls"
+      ],
+      "checks": [
+        "tsc",
+        "build"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "mode.a.chat_listen",
+      "v2": [
+        "§6-A"
+      ],
+      "purpose": "Typed chat against real agent + read-aloud replay",
+      "location": [
+        "apps/web/app/(app)/agents/[id]/studio-playground.tsx",
+        "apps/web/app/api/console/test/route.ts",
+        "apps/api/app/api/v1/voice.py",
+        "apps/web/app/actions/voice.ts"
+      ],
+      "actions": [
+        "send",
+        "stop",
+        "replay",
+        "new_conversation",
+        "toggle_read_aloud"
+      ],
+      "effects": [
+        "LLM turn via console/test",
+        "TTS synthesis via POST /voice/speak (no LLM re-run)"
+      ],
+      "deps": [
+        "provider chain TTS",
+        "piper legacy/persistent"
+      ],
+      "checks": [
+        "tests/test_voice_speak.py",
+        "npm test"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "mode.b.live_voice",
+      "v2": [
+        "§6-B"
+      ],
+      "purpose": "Browser live voice session with truthful states",
+      "location": [
+        "apps/web/app/(app)/agents/[id]/studio-voice.tsx",
+        "apps/api/app/api/v1/voice_stream.py"
+      ],
+      "actions": [
+        "start",
+        "mute",
+        "end",
+        "select_mic",
+        "speaker_test"
+      ],
+      "effects": [
+        "websocket session",
+        "audio playback"
+      ],
+      "deps": [
+        "browser audio",
+        "STT/TTS providers"
+      ],
+      "checks": [
+        "earlier phase suites"
+      ],
+      "status": "EXTERNAL_BLOCKED",
+      "notes": "Implementation present; sandbox has no microphone/audio hardware. Owner mic test (prior phase) PASSED."
+    },
+    {
+      "id": "mode.c.simulations",
+      "v2": [
+        "§6-C"
+      ],
+      "purpose": "Saved scenarios + bounded batches against real agent, side effects off by default",
+      "location": [
+        "apps/web/app/(app)/agents/[id]/studio-simulations.tsx",
+        "apps/api/app/api/v1/simulations.py"
+      ],
+      "actions": [
+        "save_scenario",
+        "run_batch",
+        "stop",
+        "rerun"
+      ],
+      "effects": [
+        "N turns via console/test with tool_mode=none",
+        "evidence rows"
+      ],
+      "deps": [
+        "console/test"
+      ],
+      "checks": [
+        "tests/test_simulations.py"
+      ],
+      "status": "LOCALLY_VERIFIED",
+      "notes": "deterministic scripted + mocked-unit modes; adaptive-AI customer and audio-replay modes NOT_READY"
+    },
+    {
+      "id": "settings.index",
+      "v2": [
+        "§3"
+      ],
+      "purpose": "Exactly six settings groups",
+      "location": [
+        "apps/web/app/(app)/settings/page.tsx"
+      ],
+      "actions": [
+        "open_group"
+      ],
+      "effects": [
+        "navigation"
+      ],
+      "deps": [
+        "api /settings/channels/whatsapp"
+      ],
+      "checks": [
+        "tsc",
+        "build"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "settings.whatsapp",
+      "v2": [
+        "§11",
+        "A",
+        "B",
+        "C"
+      ],
+      "purpose": "Real WhatsApp channel configuration with separated action effects",
+      "location": [
+        "apps/api/app/api/v1/settings_api.py",
+        "apps/api/app/services/channel_config.py",
+        "apps/web/app/(app)/settings/channels/page.tsx",
+        "apps/web/app/(app)/settings/channels/whatsapp-config.tsx",
+        "apps/web/app/actions/settings.ts"
+      ],
+      "actions": [
+        "save_local",
+        "test_connection_readonly",
+        "register_webhook_external",
+        "enable_inbound_app_behavior"
+      ],
+      "effects": [
+        "IntegrationConfig row (encrypted secrets)",
+        "PhoneNumber inbound mapping",
+        "process overlay (single-org enforced)",
+        "Meta subscription on register only"
+      ],
+      "deps": [
+        "core/crypto",
+        "meta graph (external)"
+      ],
+      "checks": [
+        "tests/test_settings_api.py",
+        "tests/test_whatsapp_isolation.py",
+        "tests/test_whatsapp_webhook_flow.py"
+      ],
+      "status": "LOCALLY_VERIFIED",
+      "notes": "Test connection + register webhook reach graph.facebook.com only when network allows; sandbox reports honest network failure. Live test always not_run."
+    },
+    {
+      "id": "settings.business_privacy",
+      "v2": [
+        "§10"
+      ],
+      "purpose": "Timezone/locale/recording/retention/PII switches",
+      "location": [
+        "apps/api/app/api/v1/settings_api.py",
+        "apps/web/app/(app)/settings/business",
+        "apps/web/app/(app)/settings/privacy"
+      ],
+      "actions": [
+        "view",
+        "patch"
+      ],
+      "effects": [
+        "tenants row"
+      ],
+      "deps": [
+        "tenant model"
+      ],
+      "checks": [
+        "tests/test_settings_api.py"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "settings.appearance",
+      "v2": [
+        "§4"
+      ],
+      "purpose": "Light/dark/system theme + language entry point",
+      "location": [
+        "apps/web/components/theme-switcher.tsx",
+        "apps/web/app/layout.tsx",
+        "apps/web/app/globals.css",
+        "apps/web/app/(app)/settings/appearance/page.tsx"
+      ],
+      "actions": [
+        "choose_theme"
+      ],
+      "effects": [
+        "data-theme attribute",
+        "localStorage aca.theme"
+      ],
+      "deps": [
+        "WCAG-checked tokens"
+      ],
+      "checks": [
+        "contrast documented in globals.css",
+        "build"
+      ],
+      "status": "IMPLEMENTED",
+      "notes": "Browser screenshot evidence pending in evidence phase"
+    },
+    {
+      "id": "calendar.schedule",
+      "v2": [
+        "§10"
+      ],
+      "purpose": "Appointment list + book/reschedule/cancel with idempotency",
+      "location": [
+        "apps/api/app/api/v1/calendar.py",
+        "apps/web/app/(app)/calendar/page.tsx"
+      ],
+      "actions": [
+        "list",
+        "book",
+        "reschedule",
+        "cancel"
+      ],
+      "effects": [
+        "appointments rows",
+        "anti-double-book"
+      ],
+      "deps": [
+        "contacts",
+        "agents timezone"
+      ],
+      "checks": [
+        "tests/test_calendar_api.py"
+      ],
+      "status": "LOCALLY_VERIFIED",
+      "notes": "services/hours/holiday admin UI NOT_READY"
+    },
+    {
+      "id": "contacts.tickets.callbacks",
+      "v2": [
+        "§10"
+      ],
+      "purpose": "Contacts CRUD/search/consent; server-owned tickets & callbacks",
+      "location": [
+        "apps/api/app/api/v1/contacts.py",
+        "apps/web/app/(app)/contacts",
+        "apps/web/app/(app)/customers"
+      ],
+      "actions": [
+        "create",
+        "archive",
+        "search",
+        "ticket_ops",
+        "callback_ops"
+      ],
+      "effects": [
+        "contacts/tickets/callbacks rows"
+      ],
+      "deps": [],
+      "checks": [
+        "contacts/pending suites (earlier phases)"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "campaigns",
+      "v2": [
+        "§10"
+      ],
+      "purpose": "Campaign drafts with consent gates; live dialling blocked",
+      "location": [
+        "apps/api/app/api/v1/campaigns.py",
+        "apps/web/app/(app)/campaigns/page.tsx"
+      ],
+      "actions": [
+        "draft",
+        "dry_run"
+      ],
+      "effects": [
+        "campaign rows"
+      ],
+      "deps": [
+        "contacts consent"
+      ],
+      "checks": [
+        "campaign API tests"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "conversations",
+      "v2": [
+        "§10"
+      ],
+      "purpose": "Persisted test+live sessions with versions and tool outcomes",
+      "location": [
+        "apps/api/app/api/v1/calls.py",
+        "apps/web/app/(app)/calls/page.tsx"
+      ],
+      "actions": [
+        "list",
+        "detail"
+      ],
+      "effects": [
+        "read-only over calls/turns"
+      ],
+      "deps": [],
+      "checks": [
+        "test_cross_tenant.py",
+        "test_smoke_e2e.py"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "reports.scheduler",
+      "v2": [
+        "§10"
+      ],
+      "purpose": "Saved-record metrics; 20:00 Europe/Belgrade scheduler idempotency; email/Telegram off",
+      "location": [
+        "apps/api/app/models/integration.py (ScheduledJob)",
+        "system evidence page"
+      ],
+      "actions": [
+        "view_metrics"
+      ],
+      "effects": [
+        "scheduled jobs (idempotent)"
+      ],
+      "deps": [],
+      "checks": [
+        "scheduler idempotency tests (earlier)"
+      ],
+      "status": "NOT_READY",
+      "notes": "Dedicated Reports UI remaining; sending channels intentionally off pending owner approval"
+    },
+    {
+      "id": "knowledge",
+      "v2": [
+        "§7"
+      ],
+      "purpose": "Ingestion/reindex/edit/delete/assignment",
+      "location": [
+        "apps/api/app/api/v1/knowledge.py",
+        "apps/web/app/(app)/knowledge"
+      ],
+      "actions": [
+        "ingest",
+        "reindex",
+        "assign"
+      ],
+      "effects": [
+        "knowledge rows",
+        "retrieval scope"
+      ],
+      "deps": [],
+      "checks": [
+        "knowledge suites (earlier)"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "voice.piper_persistent",
+      "v2": [
+        "§9"
+      ],
+      "purpose": "Single persistent piper worker with legacy default",
+      "location": [
+        "apps/api/app/services/piper_worker.py",
+        ".env.example PIPER_TTS_MODE"
+      ],
+      "actions": [
+        "synthesize"
+      ],
+      "effects": [
+        "one worker process",
+        "bounded queue"
+      ],
+      "deps": [
+        "owner piper install (Windows)"
+      ],
+      "checks": [
+        "tests/test_piper_persistent.py (29, SIMULATED)"
+      ],
+      "status": "EXTERNAL_BLOCKED",
+      "notes": "Genuine warm/cold/RAM measurements require the owner Windows machine"
+    },
+    {
+      "id": "release.contract",
+      "v2": [
+        "§13"
+      ],
+      "purpose": "Scope doc, module manifest, release-check runner",
+      "location": [
+        "docs/RELEASE_SCOPE.md",
+        "docs/module_manifest.json",
+        "scripts/release_check_v2.py"
+      ],
+      "actions": [
+        "compare_revision"
+      ],
+      "effects": [
+        "evidence json"
+      ],
+      "deps": [],
+      "checks": [
+        "runner --help"
+      ],
+      "status": "LOCALLY_VERIFIED"
+    },
+    {
+      "id": "evidence.browser",
+      "v2": [
+        "§12",
+        "§14"
+      ],
+      "purpose": "Production-build browser regression + screenshots",
+      "location": [
+        "docs/evidence/v2/"
+      ],
+      "actions": [
+        "automated_clickthrough"
+      ],
+      "effects": [
+        "screenshots, console/network log"
+      ],
+      "deps": [
+        "headless chromium binary"
+      ],
+      "checks": [],
+      "status": "NOT_READY",
+      "notes": "In progress this segment; falls back to EXTERNAL_BLOCKED if no browser binary obtainable"
+    }
+  ]
+}

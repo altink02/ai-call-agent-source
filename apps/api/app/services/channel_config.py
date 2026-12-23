@@ -14,9 +14,19 @@ Secrets are stored with :mod:`app.core.crypto` (Fernet) inside the row's config
 JSON and only ever decrypted into process memory; API responses return masked
 flags, never the values.
 
-Multi-tenant note: the adapter is process-global (one WhatsApp connection per
-process, matching the owner's single-organisation deployment). Rows are still
-stored per tenant; the overlay applies the most recently updated row.
+Multi-tenant / isolation contract (V2 finding A): the adapter is
+process-global, so the channel runs in an explicitly enforced
+**single-organisation mode**:
+
+* the overlay applies a row ONLY when exactly one organisation has saved a
+  configuration — never "latest row wins";
+* while another organisation owns a connection, saving from a second
+  organisation is refused with a 409 that names the state;
+* the environment fallback is deployment-level configuration, valid only when
+  no row exists anywhere.
+
+There is deliberately no code path where tenant B can inherit or replace
+tenant A's credentials, phone-number id or verify token.
 """
 
 from __future__ import annotations
@@ -58,18 +68,39 @@ async def get_row(db: AsyncSession, tenant_id: Any) -> IntegrationConfig | None:
     ).scalars().first()
 
 
-async def get_latest_row(db: AsyncSession) -> IntegrationConfig | None:
-    return (
-        await db.execute(
-            select(IntegrationConfig)
-            .where(
-                IntegrationConfig.name == WHATSAPP_CONFIG_NAME,
-                IntegrationConfig.deleted_at.is_(None),
-            )
-            .order_by(IntegrationConfig.updated_at.desc())
-            .limit(1)
+async def count_rows(db: AsyncSession) -> int:
+    """How many organisations have saved a channel configuration."""
+    from sqlalchemy import func
+
+    result = await db.execute(
+        select(func.count(IntegrationConfig.id)).where(
+            IntegrationConfig.name == WHATSAPP_CONFIG_NAME,
+            IntegrationConfig.deleted_at.is_(None),
         )
-    ).scalars().first()
+    )
+    return int(result.scalar_one())
+
+
+class ChannelOwnershipConflict(Exception):
+    """Another organisation already owns the process-global channel connection."""
+
+
+async def ensure_can_save(db: AsyncSession, tenant_id: Any) -> None:
+    """Single-organisation gate called before creating a NEW channel row.
+
+    An organisation that already owns the row may update it freely; an
+    organisation that does not may not take the connection over while someone
+    else holds it. No "last save wins".
+    """
+    existing = await get_row(db, tenant_id)
+    if existing is not None:
+        return
+    if await count_rows(db) > 0:
+        raise ChannelOwnershipConflict(
+            "the WhatsApp connection is already owned by another organisation on this "
+            "deployment (single-organisation channel mode); contact the owner to "
+            "transfer or clear the existing configuration before saving here"
+        )
 
 
 def masked(value: str | None) -> dict[str, Any]:
@@ -135,10 +166,35 @@ def apply_to_settings(cfg: dict[str, Any]) -> None:
 
 
 async def overlay_whatsapp_settings(db: AsyncSession) -> bool:
-    """Startup: newest saved row wins over the environment (documented precedence)."""
-    row = await get_latest_row(db)
-    if row is None:
+    """Startup: apply the saved row — but ONLY when it is unambiguous.
+
+    Zero rows  -> environment stays in force (legacy single-org deployments).
+    One row    -> that row is applied (restart preserves configuration).
+    Two+ rows  -> conflict: nothing is applied, nothing is guessed, and the
+                  conflict is logged. This is the anti-"last save wins" rule.
+    """
+    rows = (
+        (
+            await db.execute(
+                select(IntegrationConfig).where(
+                    IntegrationConfig.name == WHATSAPP_CONFIG_NAME,
+                    IntegrationConfig.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not rows:
         return False
+    if len(rows) > 1:
+        owners = sorted(str(r.tenant_id) for r in rows)
+        logger.error(
+            "whatsapp channel configuration conflict — refusing to overlay any row",
+            extra={"owners": owners},
+        )
+        return False
+    row = rows[0]
     apply_to_settings(effective_whatsapp_config(row))
     logger.info(
         "whatsapp channel configuration loaded from database",
@@ -173,10 +229,12 @@ def encrypt_secrets_into(payload: dict[str, Any]) -> dict[str, Any]:
 
 __all__ = [
     "WHATSAPP_CONFIG_NAME",
+    "ChannelOwnershipConflict",
     "apply_to_settings",
+    "count_rows",
     "effective_whatsapp_config",
     "encrypt_secrets_into",
-    "get_latest_row",
+    "ensure_can_save",
     "get_row",
     "inbound_allowed",
     "masked",

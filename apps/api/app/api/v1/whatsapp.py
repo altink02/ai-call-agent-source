@@ -35,9 +35,10 @@ from app.core.logging import get_logger
 from app.db.types import utcnow
 from app.models.call import Call, CallEvent, CallOutcomeEnum, CallState
 from app.models.contact import CallPermission, Contact
+from app.models.integration import IntegrationConfig
 from app.models.telephony import PhoneNumber
 from app.schemas.whatsapp import WaWebhookPayload
-from app.services import wa_calling, wa_media
+from app.services import channel_config, wa_calling, wa_media
 
 logger = get_logger(__name__)
 
@@ -53,18 +54,64 @@ MAX_BODY_BYTES = 1_000_000
 
 
 @router.get("/webhook", response_model=None)
-async def verify_webhook(request: Request):
-    """GET verification challenge from Meta's webhook configuration."""
+async def verify_webhook(request: Request, db: DbSession):
+    """GET verification challenge from Meta's webhook configuration.
+
+    Evidence rule (V2 finding C): ``webhook_state`` becomes ``verified`` ONLY
+    here, and only when this challenge presented a token that matches the
+    organisation's saved verify token — that match *is* Meta proving control
+    of the callback URL. Registration alone leaves the state at
+    ``awaiting_verification``; a failed attempt leaves ``failed`` until a
+    later attempt or a successful challenge overwrites it. Nothing else can
+    set ``verified``.
+    """
     params = request.query_params
     mode = params.get("hub.mode")
     token = params.get("hub.verify_token")
     challenge = params.get("hub.challenge")
     if mode != "subscribe" or not challenge:
         return JSONResponse({"error": "invalid verification request"}, status_code=400)
-    expected = settings.whatsapp_verify_token
-    if not expected or token != expected:
-        logger.warning("webhook verify token mismatch")
-        return JSONResponse({"error": "verify token mismatch"}, status_code=403)
+
+    matched_row: IntegrationConfig | None = None
+    if token:
+        rows = (
+            (
+                await db.execute(
+                    select(IntegrationConfig).where(
+                        IntegrationConfig.name == channel_config.WHATSAPP_CONFIG_NAME,
+                        IntegrationConfig.deleted_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        from app.core.crypto import decrypt_secret
+
+        for row in rows:
+            saved = decrypt_secret((row.config or {}).get("verify_token_enc"))
+            if saved and saved == token:
+                matched_row = row
+                break
+
+    if matched_row is None:
+        expected = settings.whatsapp_verify_token
+        if not expected or token != expected:
+            logger.warning("webhook verify token mismatch")
+            return JSONResponse({"error": "verify token mismatch"}, status_code=403)
+    else:
+        cfg = dict(matched_row.config or {})
+        cfg["webhook_state"] = "verified"
+        cfg["webhook_detail"] = (
+            f"verify challenge answered for tenant {matched_row.tenant_id} "
+            f"(token matched saved verify token)"
+        )
+        matched_row.config = cfg
+        await db.commit()
+        logger.info(
+            "whatsapp webhook verified by Meta challenge",
+            extra={"tenant_id": str(matched_row.tenant_id)},
+        )
     return PlainTextResponse(challenge)
 
 
