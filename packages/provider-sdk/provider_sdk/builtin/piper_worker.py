@@ -47,6 +47,7 @@ import contextlib
 import os
 import shutil
 import struct
+import sys
 import tempfile
 import time
 from collections import deque
@@ -67,6 +68,23 @@ MAX_CONSECUTIVE_FAILURES = 3
 METRIC_HISTORY = 8
 #: Bounded recent engine log lines (never customer text — see module docstring).
 LOG_HISTORY = 12
+
+
+def piper_executable_ok(executable: str) -> bool:
+    """True when the Piper command can be spawned (path or PATH lookup)."""
+    return Path(executable).is_file() or shutil.which(executable) is not None
+
+
+def piper_command(executable: str, *args: str) -> list[str]:
+    """Build the argv for Piper; on Windows a .py launcher runs via this interpreter.
+
+    Production Piper is a native ``piper.exe``; the .py branch keeps the simulated
+    test engine and developer scripts usable on Windows too.
+    """
+    path = Path(executable)
+    if os.name == "nt" and path.suffix.lower() == ".py":
+        return [sys.executable, str(path), *args]
+    return [executable, *args]
 
 
 class WorkerBusy(Exception):
@@ -194,13 +212,15 @@ class _WorkerProcess:
                 stale.unlink()
         self.started_at = time.monotonic()
         self.proc = await asyncio.create_subprocess_exec(
-            self.spec.executable,
-            "--model",
-            self.spec.model_path,
-            "--output-dir",
-            str(self.temp_dir),
-            "--length_scale",
-            str(self.spec.length_scale),
+            *piper_command(
+                self.spec.executable,
+                "--model",
+                self.spec.model_path,
+                "--output-dir",
+                str(self.temp_dir),
+                "--length_scale",
+                str(self.spec.length_scale),
+            ),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -499,7 +519,7 @@ class PiperWorkerManager:
             await self._worker.kill()
             self._worker = None
             self._restarts += 1
-        if shutil.which(spec.executable) is None and not Path(spec.executable).is_file():
+        if not piper_executable_ok(spec.executable):
             raise PiperWorkerError(
                 f"'{spec.executable}' executable not found", provider="piper"
             )

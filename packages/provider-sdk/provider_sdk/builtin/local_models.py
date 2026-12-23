@@ -20,7 +20,6 @@ from __future__ import annotations
 import asyncio
 import contextlib
 import json
-import shutil
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -41,6 +40,7 @@ from ..types import (
     ProviderKind,
 )
 from ..vad import SpeechState, VADFrame, VADProvider
+from .piper_worker import piper_command, piper_executable_ok
 
 # --------------------------------------------------------------------------------------
 # STT — faster-whisper
@@ -543,7 +543,7 @@ class PiperTTS(TTSProvider):
             async for chunk in self._synthesize_persistent(request):
                 yield chunk
             return
-        if shutil.which(self.executable) is None:
+        if not piper_executable_ok(self.executable):
             raise ProviderUnavailable(
                 f"'{self.executable}' executable not found on PATH. Install Piper separately — it "
                 "is intentionally NOT a Python dependency of this project (GPL-3.0).",
@@ -556,12 +556,14 @@ class PiperTTS(TTSProvider):
 
         started = time.perf_counter()
         process = await asyncio.create_subprocess_exec(
-            self.executable,
-            "--model",
-            str(model_path),
-            "--output_raw",
-            "--length_scale",
-            str(round(1.0 / max(0.5, request.speed), 3)),
+            *piper_command(
+                self.executable,
+                "--model",
+                str(model_path),
+                "--output_raw",
+                "--length_scale",
+                str(round(1.0 / max(0.5, request.speed), 3)),
+            ),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
@@ -598,7 +600,7 @@ class PiperTTS(TTSProvider):
             )
 
     async def health(self) -> HealthReport:
-        if shutil.which(self.executable) is None:
+        if not piper_executable_ok(self.executable):
             return HealthReport(state=HealthState.DOWN, detail=f"'{self.executable}' not on PATH")
         if self.mode == "persistent":
             from .piper_worker import get_piper_worker_manager
@@ -636,7 +638,7 @@ class PiperTTS(TTSProvider):
     ) -> AsyncIterator[AudioChunk]:
         from .piper_worker import get_piper_worker_manager
 
-        if shutil.which(self.executable) is None:
+        if not piper_executable_ok(self.executable):
             raise ProviderUnavailable(
                 f"'{self.executable}' executable not found on PATH. Install Piper separately — it "
                 "is intentionally NOT a Python dependency of this project (GPL-3.0).",

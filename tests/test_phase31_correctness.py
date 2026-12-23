@@ -373,6 +373,33 @@ class TestFactGuardBinding:
         assert "ab" not in out
         assert "79" in out
 
+    def test_bilingual_service_name_and_embedded_from_price(self) -> None:
+        # Real owner facts: "Damenhaarschnitt (women's haircut)" with price "ab 39"
+        # (qualifier field still "exact"). The caller must get the canonical price,
+        # not the neutral replacement.
+        facts = {
+            "services": [
+                {
+                    "name": "Damenhaarschnitt (women's haircut)",
+                    "price": "ab 39",
+                    "currency": "EUR",
+                    "price_qualifier": "exact",
+                }
+            ],
+            "opening_hours": {},
+            "exceptions": [],
+        }
+        for claim, lang in (
+            ("Ein Damenhaarschnitt kostet 39 Euro.", "de"),
+            ("Ein Damenhaarschnitt kostet ab 39 Euro.", "de"),
+            ("A women's haircut costs 39 EUR.", "en"),
+        ):
+            g = _guard(language=lang, facts=facts)
+            out = g.approve(claim, evidence=[])
+            assert out != NEUTRAL_DE and "Nuk mund" not in out, (claim, out)
+            assert "39" in out and ("EUR" in out or "Euro" in out), (claim, out)
+            assert "ab ab" not in out, (claim, out)
+
     def test_unknown_date_is_neither_open_nor_closed(self) -> None:
         # no exception record for Easter → the claim must not pass
         out = _guard().approve("An Ostern sind wir geschlossen.", evidence=[])

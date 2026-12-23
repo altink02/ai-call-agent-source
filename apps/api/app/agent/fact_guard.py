@@ -90,11 +90,20 @@ class FactIndex:
             if not name:
                 continue
             qualifier = str(raw.get("price_qualifier") or "exact").strip().lower()
+            price_text = str(raw.get("price")).strip() if raw.get("price") else None
+            # Older owner facts stored "ab 39" inside the price field while the
+            # qualifier stayed "exact". Normalise that shape once here so matching,
+            # qualifier enforcement and canonical rendering all agree.
+            if price_text:
+                m = re.match(r"^(?:ab|from|starting\s+(?:from|at)|nga)\s+(.+)$", price_text, re.IGNORECASE)
+                if m:
+                    price_text = m.group(1).strip()
+                    qualifier = "from"
             services.append(
                 ServiceFact(
                     key=_norm(name).replace(" ", "-"),
                     name=name,
-                    price=(str(raw.get("price")).strip() if raw.get("price") else None),
+                    price=price_text,
                     currency=str(raw.get("currency") or "").strip(),
                     qualifier="from" if qualifier == "from" else "exact",
                     unit=str(raw.get("unit") or "").strip(),
@@ -124,14 +133,31 @@ class FactIndex:
         return cls(services, hours, exceptions)
 
     def services_mentioned(self, sentence: str) -> list[ServiceFact]:
-        """Services whose significant name tokens appear in the sentence."""
+        """Services mentioned by their primary name or a parenthetical translation.
+
+        Owner facts often carry bilingual names like "Damenhaarschnitt (women's
+        haircut)". Requiring every token (including the translation) blocked every
+        price answer in the owner's real agent, so each name variant is an
+        alternative token group: primary tokens OR parenthetical tokens.
+        """
         needle = _norm(sentence)
+
+        def _tokens(text: str) -> list[str]:
+            toks = [t for t in _norm(text).split() if len(t) >= 3]
+            return toks or ([_norm(text)] if _norm(text) else [])
+
         hits: list[ServiceFact] = []
         for service in self.services:
-            tokens = [t for t in _norm(service.name).split() if len(t) >= 3]
-            if not tokens:
-                tokens = [_norm(service.name)]
-            if all(re.search(rf"\b{re.escape(t)}", needle) for t in tokens):
+            primary = service.name.split("(")[0]
+            groups = [_tokens(primary)]
+            for inside in re.findall(r"\(([^)]*)\)", service.name):
+                toks = _tokens(inside)
+                if toks:
+                    groups.append(toks)
+            if any(
+                group and all(re.search(rf"\b{re.escape(t)}", needle) for t in group)
+                for group in groups
+            ):
                 hits.append(service)
         return hits
 
