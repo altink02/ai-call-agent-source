@@ -173,6 +173,39 @@ async def list_slots(
     return [slot for slot in slots if slot > now]
 
 
+def assert_within_hours(config: dict[str, Any], start_at: datetime, end_at: datetime) -> None:
+    """Refuse out-of-hours, holiday, closed-day and past bookings.
+
+    Shared by ``book`` and ``reschedule`` so an agent cannot move an
+    appointment onto a holiday or outside opening hours — the same rule the
+    owner's Calendar API applies. No-op when hours have never been configured.
+    """
+    if not config["hours"]:
+        return
+    zone = ZoneInfo(config["timezone"])
+    local_start = start_at.astimezone(zone)
+    local_end = end_at.astimezone(zone)
+    if local_start.date().isoformat() in set(config["holidays"]):
+        raise Conflict("that date is a configured holiday — pick another day")
+    window = config["hours"].get(_WEEKDAY_KEYS[local_start.weekday()])
+    if not isinstance(window, dict):
+        raise Conflict("the business is closed on that weekday — pick another day")
+    open_t = _parse_hhmm(window.get("open"))
+    close_t = _parse_hhmm(window.get("close"))
+    if (
+        open_t is None
+        or close_t is None
+        or local_start.time() < open_t
+        or local_end.date() != local_start.date()
+        or local_end.time() > close_t
+    ):
+        raise Conflict(
+            f"that time is outside business hours ({window.get('open')}–{window.get('close')})"
+        )
+    if start_at <= datetime.now(zone):
+        raise Conflict("that time is in the past — pick a future slot")
+
+
 async def book(
     db: AsyncSession,
     tenant_id: uuid.UUID,
@@ -217,29 +250,7 @@ async def book(
     # just because the slot does not overlap another booking.
     tenant = await _tenant(db, tenant_id)
     config = business_hours_of(tenant)
-    if config["hours"]:
-        zone = ZoneInfo(config["timezone"])
-        local_start = start_at.astimezone(zone)
-        local_end = end_at.astimezone(zone)
-        if local_start.date().isoformat() in set(config["holidays"]):
-            raise Conflict("that date is a configured holiday — pick another day")
-        window = config["hours"].get(_WEEKDAY_KEYS[local_start.weekday()])
-        if not isinstance(window, dict):
-            raise Conflict("the business is closed on that weekday — pick another day")
-        open_t = _parse_hhmm(window.get("open"))
-        close_t = _parse_hhmm(window.get("close"))
-        if (
-            open_t is None
-            or close_t is None
-            or local_start.time() < open_t
-            or local_end.date() != local_start.date()
-            or local_end.time() > close_t
-        ):
-            raise Conflict(
-                f"that time is outside business hours ({window.get('open')}–{window.get('close')})"
-            )
-        if start_at <= datetime.now(zone):
-            raise Conflict("that time is in the past — pick a future slot")
+    assert_within_hours(config, start_at, end_at)
 
     overlap = (
         (
@@ -296,6 +307,11 @@ async def reschedule(
     if start_at.tzinfo is None:
         raise BadRequest("start_at must include a timezone offset")
     end_at = start_at + timedelta(minutes=minutes)
+
+    # Same rules as booking: a reschedule may never land on a holiday, outside
+    # opening hours, on a closed day, or in the past.
+    tenant = await _tenant(db, tenant_id)
+    assert_within_hours(business_hours_of(tenant), start_at, end_at)
 
     overlap = (
         (
@@ -382,6 +398,7 @@ def _public(row: Appointment, *, replayed: bool) -> dict[str, Any]:
 __all__ = [
     "BLOCKING_STATUSES",
     "AvailabilityNotConfigured",
+    "assert_within_hours",
     "book",
     "business_hours_of",
     "cancel",

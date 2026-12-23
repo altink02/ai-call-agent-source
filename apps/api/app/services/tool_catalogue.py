@@ -16,6 +16,7 @@ from __future__ import annotations
 import datetime as dt
 import json
 import re
+import uuid
 from functools import lru_cache
 from typing import Any
 
@@ -48,6 +49,18 @@ def _uuid_or_none(value: Any) -> Any:
     if value in (None, "", "None"):
         return None
     return value
+
+
+def _as_uuid(value: Any) -> Any:
+    """Real ``uuid.UUID`` or None — UUIDType columns call ``.hex`` while binding."""
+    if value in (None, "", "None"):
+        return None
+    if isinstance(value, uuid.UUID):
+        return value
+    try:
+        return uuid.UUID(str(value))
+    except (ValueError, AttributeError, TypeError):
+        return None
 
 
 async def _record(
@@ -1343,6 +1356,77 @@ def _register_messaging(registry: ToolRegistry) -> None:
 # --------------------------------------------------------------------------------------
 
 
+async def _deny_unless_owner_of_record(context: ToolContext, appointment_id: Any) -> ToolResult | None:
+    """Customer-verification gate for reschedule/cancel (V2 §4).
+
+    The appointment must belong to the CALLER's linked customer record:
+    * record linked to another customer → refused (unauthorized change);
+    * record linked to a customer but the caller is unidentified → refused;
+    * record with no customer link and an unidentified caller → allowed only
+      under the server-owned confirmation question (console/unidentified flow);
+    * both linked to the SAME customer → allowed.
+    """
+    loader = context.services.get("appointment_loader")
+    if loader is None:
+        return ToolResult(ok=False, error="appointment lookup is not available in this session")
+    row = await loader(appointment_id)
+    if row is None:
+        return ToolResult(ok=False, error="appointment not found")
+    record_contact = row.get("contact_id")
+    caller_contact = _as_uuid(context.contact_id)
+    if record_contact and caller_contact:
+        if str(record_contact) != str(caller_contact):
+            return ToolResult(
+                ok=False,
+                error="appointment belongs to a different customer record",
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Dieser Termin gehört zu einem anderen Kundendatensatz — ich darf "
+                        "ihn nicht ändern oder absagen.",
+                        "en": "That appointment belongs to a different customer record — I must "
+                        "not change or cancel it.",
+                        "sq": "Ky termin i përket një rekordi tjetër klienti — unë nuk mund ta "
+                        "ndryshoj ose anuloj.",
+                    },
+                ),
+            )
+        return None
+    if record_contact and not caller_contact:
+        return ToolResult(
+            ok=False,
+            error="caller is not verified against this appointment's customer record",
+            spoken=_say(
+                context.language,
+                {
+                    "de": "Für diese Änderung muss ich Sie zuerst an Ihrem Kundendatensatz "
+                    "verifizieren — nennen Sie mir bitte Namen und Telefonnummer.",
+                    "en": "I need to verify you against the customer record before this change — "
+                    "please tell me your name and phone number.",
+                    "sq": "Duhet t'ju verifikoj me rekordin e klientit para këtij ndryshimi — "
+                    "ju lutem jepni emrin dhe numrin tuaj.",
+                },
+            ),
+        )
+    if not record_contact and caller_contact:
+        return ToolResult(
+            ok=False,
+            error="appointment has no customer link — an identified caller may not modify it",
+            spoken=_say(
+                context.language,
+                {
+                    "de": "Dieser Termin hat keinen Kundendatensatz zugeordnet — als verifizierter "
+                    "Kunde kann ich ihn nicht verwalten. Bitte wenden Sie sich an den Inhaber.",
+                    "en": "This appointment has no customer record attached — I can't manage it "
+                    "from a verified profile. Please contact the owner directly.",
+                    "sq": "Ky termin nuk ka lidhje me rekord klienti — nuk mund ta administroj nga "
+                    "një profil i verifikuar. Ju lutem kontaktoni pronarin.",
+                },
+            ),
+        )
+    return None
+
+
 def _register_calendar(registry: ToolRegistry) -> None:
     """Real availability + booking (V2 §10), upgrading two declared stubs.
 
@@ -1504,6 +1588,212 @@ def _register_calendar(registry: ToolRegistry) -> None:
                     "de": f"Der Termin ist gebucht für {stored_start}.",
                     "en": f"Your appointment is booked for {stored_start}.",
                     "sq": f"Termini është rezervuar për {stored_start}.",
+                },
+            ),
+        )
+
+
+    @registry.tool(
+        "list_customer_appointments",
+        "List the caller's upcoming appointments. Use when the caller asks about "
+        "their bookings (Termin, appointment, rezervim) — requires a linked "
+        "customer record for verification.",
+        ToolCategory.CALENDAR,
+        parameters={
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "minimum": 1, "maximum": 90},
+            },
+        },
+        side_effect=SideEffect.READ_ONLY,
+    )
+    async def list_customer_appointments(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        svc = context.services.get("appointment_finder")
+        if svc is None:
+            return ToolResult(ok=False, error="appointment lookup is not available in this session")
+        contact_id = _as_uuid(context.contact_id)
+        if contact_id is None:
+            return ToolResult(
+                ok=False,
+                error="no linked customer record — verify the caller before listing appointments",
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Ich kann Ihre Termine nur mit einem verifizierten Kundendatensatz "
+                        "zeigen — nennen Sie mir bitte Ihren Namen und Ihre Telefonnummer.",
+                        "en": "I can only show appointments against a verified customer record — "
+                        "please tell me your name and phone number first.",
+                        "sq": "Unë mund të shfaq terminat vetëm me një rekord klienti të verifikuar — "
+                        "më jepni emrin dhe numrin tuaj të telefonit së pari.",
+                    },
+                ),
+            )
+        try:
+            rows = await svc(contact_id=contact_id, days=int(arguments.get("days", 30)))
+        except Exception as exc:
+            logger.warning("appointment lookup failed: %s", exc)
+            return ToolResult(ok=False, error=f"appointment lookup failed: {type(exc).__name__}")
+        if not rows:
+            return ToolResult(
+                ok=True,
+                data={"appointments": [], "count": 0},
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Ich habe für Sie keine Termine gefunden.",
+                        "en": "I couldn't find any appointments for you.",
+                        "sq": "Nuk gjeta asnjë termin për ju.",
+                    },
+                ),
+            )
+        first_start = str(rows[0].get("start_at") or "")
+        return ToolResult(
+            ok=True,
+            data={"appointments": rows, "count": len(rows)},
+            spoken=_say(
+                context.language,
+                {
+                    "de": f"Ich habe {len(rows)} Termin/Termine für Sie, der nächste am {first_start}.",
+                    "en": f"I found {len(rows)} appointment(s) for you, the next one on {first_start}.",
+                    "sq": f"Gjeta {len(rows)} termin(e) për ju, i pari më {first_start}.",
+                },
+            ),
+        )
+
+    @registry.tool(
+        "reschedule_appointment",
+        "Move an existing appointment to a new time (server-checked for "
+        "holidays, opening hours, overlaps and past times).",
+        ToolCategory.CALENDAR,
+        parameters={
+            "type": "object",
+            "properties": {
+                "appointment_id": {"type": "string", "description": "id from list_customer_appointments"},
+                "start_at": {"type": "string", "description": "ISO 8601 with timezone offset"},
+                "duration_minutes": {"type": "integer", "minimum": 5, "maximum": 600},
+            },
+            "required": ["appointment_id", "start_at"],
+        },
+        side_effect=SideEffect.WRITE,
+        requires_confirmation=True,
+    )
+    async def reschedule_appointment(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        from datetime import datetime as _dt
+
+        from app.services.appointments import Conflict as SlotConflict
+
+        svc = context.services.get("appointment_rescheduler")
+        if svc is None:
+            return ToolResult(ok=False, error="rescheduling is not available in this session")
+        appt_id = _as_uuid(arguments.get("appointment_id"))
+        if appt_id is None:
+            return ToolResult(ok=False, error="appointment_id is required")
+        denied = await _deny_unless_owner_of_record(context, appt_id)
+        if denied is not None:
+            return denied
+        raw_start = str(arguments.get("start_at") or "")
+        try:
+            start = _dt.fromisoformat(raw_start)
+        except ValueError:
+            return ToolResult(ok=False, error=f"start_at must be ISO 8601 with offset: {raw_start!r}")
+        if start.tzinfo is None:
+            return ToolResult(ok=False, error="start_at must include a timezone offset")
+        try:
+            moved = await svc(
+                appt_id,
+                start_at=start,
+                duration_minutes=arguments.get("duration_minutes"),
+            )
+        except SlotConflict as exc:
+            return ToolResult(
+                ok=False,
+                error=str(exc),
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Diese Verschiebung ist nicht möglich — der neue Termin kollidiert "
+                        "oder liegt außerhalb der Zeiten, deshalb wurde nichts geändert.",
+                        "en": "That move isn't possible — the new time collides or falls outside "
+                        "opening hours, so nothing was changed.",
+                        "sq": "Ky ndryshim nuk është i mundur — ora e re përplaset ose është jashtë "
+                        "orarit, prandaj asgjë nuk u ndryshua.",
+                    },
+                ),
+            )
+        except Exception as exc:
+            logger.warning("appointment reschedule failed: %s", exc)
+            return ToolResult(ok=False, error=f"reschedule failed: {type(exc).__name__}")
+        stored_start = str(moved.get("start_at") or raw_start)
+        data = {
+            **moved,
+            "action": "appointment_rescheduled",
+            "record_id": str(moved.get("id") or ""),
+            "reference": stored_start,
+            "status": moved.get("status"),
+        }
+        return ToolResult(
+            ok=True,
+            data=data,
+            spoken=_say(
+                context.language,
+                {
+                    "de": f"Ihr Termin ist verschoben auf {stored_start}.",
+                    "en": f"Your appointment has been moved to {stored_start}.",
+                    "sq": "Termini juaj është zhvendosur për " + stored_start + ".",
+                },
+            ),
+        )
+
+    @registry.tool(
+        "cancel_appointment",
+        "Cancel an existing appointment (server-checked; idempotent).",
+        ToolCategory.CALENDAR,
+        parameters={
+            "type": "object",
+            "properties": {
+                "appointment_id": {"type": "string", "description": "id from list_customer_appointments"},
+            },
+            "required": ["appointment_id"],
+        },
+        side_effect=SideEffect.DESTRUCTIVE,
+        requires_confirmation=True,
+    )
+    async def cancel_appointment(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        svc = context.services.get("appointment_canceller")
+        if svc is None:
+            return ToolResult(ok=False, error="cancellation is not available in this session")
+        appt_id = _as_uuid(arguments.get("appointment_id"))
+        if appt_id is None:
+            return ToolResult(ok=False, error="appointment_id is required")
+        denied = await _deny_unless_owner_of_record(context, appt_id)
+        if denied is not None:
+            return denied
+        try:
+            cancelled = await svc(appt_id)
+        except Exception as exc:
+            from app.core.errors import NotFound as _NotFound
+
+            if isinstance(exc, _NotFound):
+                return ToolResult(ok=False, error="appointment not found")
+            logger.warning("appointment cancel failed: %s", exc)
+            return ToolResult(ok=False, error=f"cancel failed: {type(exc).__name__}")
+        stored_start = str(cancelled.get("start_at") or "")
+        data = {
+            **cancelled,
+            "action": "appointment_cancelled",
+            "record_id": str(cancelled.get("id") or ""),
+            "reference": stored_start,
+            "status": cancelled.get("status"),
+        }
+        return ToolResult(
+            ok=True,
+            data=data,
+            spoken=_say(
+                context.language,
+                {
+                    "de": f"Ihr Termin am {stored_start} ist storniert.",
+                    "en": f"Your appointment on {stored_start} is cancelled.",
+                    "sq": f"Termini juaj më {stored_start} është anuluar.",
                 },
             ),
         )

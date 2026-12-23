@@ -339,6 +339,18 @@ _CLAIM_PATTERNS: dict[str, list[re.Pattern[str]]] = {
                    r"[^.]{0,60}", re.I),
         re.compile(r"(?:ju\s+werde|do\s+t'ju\s+lidh|do\s+ju\s+lidh)[^.]{0,60}", re.I),
     ],
+    "appointment_cancelled": [
+        re.compile(r"(?:termin|appointment)\b[^.]{0,60}"
+                   r"(?:storniert|abgesagt|cancelled|canceled|anuluar|u\s+anulua)", re.I),
+        re.compile(r"(?:ich\w*\s+habe|we've|i've)\s+[^.]{0,50}"
+                   r"(?:storniert|abgesagt|cancelled|canceled|anuluar)", re.I),
+    ],
+    "appointment_rescheduled": [
+        re.compile(r"(?:termin|appointment)\b[^.]{0,60}"
+                   r"(?:verschoben|umgebucht|rescheduled|moved|ndryshuar|zhvendosur)", re.I),
+        re.compile(r"(?:ich\w*\s+habe|we've|i've)\s+[^.]{0,50}"
+                   r"(?:verschoben|umgebucht|rescheduled|moved|zhvendosur)", re.I),
+    ],
 }
 
 # A negated claim ("I have NOT booked…", "kein Termin gebucht") is not a claim.
@@ -692,6 +704,18 @@ def render_confirmation(
         if lang == "sq":
             return f"Termini juaj është rezervuar për {reference}."
         return f"Der Termin ist gebucht für {reference}."
+    if action == "appointment_cancelled":
+        if lang == "en":
+            return f"Your appointment on {reference} is cancelled."
+        if lang == "sq":
+            return f"Termini juaj më {reference} është anuluar."
+        return f"Ihr Termin am {reference} ist storniert."
+    if action == "appointment_rescheduled":
+        if lang == "en":
+            return f"Your appointment has been moved to {reference}."
+        if lang == "sq":
+            return f"Termini juaj është zhvendosur për {reference}."
+        return f"Ihr Termin wurde verschoben auf {reference}."
     if action == "callback_requested":
         if lang == "en":
             return (
@@ -1020,7 +1044,13 @@ class TurnGuard:
             p.search(sentence) for p in _CLAIM_PATTERNS["callback_requested"]
         ):
             return "callback_requested"
-        for action in ("support_ticket_created", "appointment_booked", "transfer"):
+        for action in (
+            "support_ticket_created",
+            "appointment_booked",
+            "appointment_cancelled",
+            "appointment_rescheduled",
+            "transfer",
+        ):
             for pattern in _CLAIM_PATTERNS[action]:
                 if pattern.search(sentence):
                     if (
@@ -1046,6 +1076,8 @@ class TurnGuard:
             "support_ticket_created": "support_ticket_created",
             "callback_requested": "callback_requested",
             "appointment_booked": "appointment_booked",
+            "appointment_cancelled": "appointment_cancelled",
+            "appointment_rescheduled": "appointment_rescheduled",
         }[action]
         return any(e.action == wanted for e in evidence)
 

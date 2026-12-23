@@ -30,6 +30,7 @@ import uuid
 from collections.abc import Awaitable, Callable
 from datetime import date, datetime
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError, OperationalError
@@ -206,6 +207,74 @@ class ToolServices:
             call_id=self.call_id,
             external_id=external_id,
         )
+
+    async def load_appointment(self, appointment_id: uuid.UUID) -> dict[str, Any] | None:
+        """Public payload of ONE appointment (ownership checks happen in the tool)."""
+        from app.models.contact import Appointment
+        from app.services.appointments import _public
+
+        row = (
+            (
+                await self.db.execute(
+                    select(Appointment).where(
+                        Appointment.tenant_id == self.tenant_id,
+                        Appointment.id == appointment_id,
+                        Appointment.deleted_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if row is None:
+            return None
+        return _public(row, replayed=False)
+
+    async def reschedule_appointment(
+        self, appointment_id: uuid.UUID, *, start_at: datetime, duration_minutes: int | None = None
+    ) -> dict[str, Any]:
+        from app.services.appointments import reschedule as _reschedule
+
+        return await _reschedule(
+            self.db,
+            self.tenant_id,
+            appointment_id,
+            start_at=start_at,
+            duration_minutes=duration_minutes,
+        )
+
+    async def cancel_appointment(self, appointment_id: uuid.UUID) -> dict[str, Any]:
+        from app.services.appointments import cancel as _cancel
+
+        return await _cancel(self.db, self.tenant_id, appointment_id)
+
+    async def list_customer_appointments(
+        self, *, contact_id: uuid.UUID, days: int = 30
+    ) -> list[dict[str, Any]]:
+        """Upcoming appointments for ONE customer record (verification anchor)."""
+        from datetime import timedelta as _timedelta
+
+        from app.models.contact import Appointment
+        from app.services.appointments import _public
+
+        horizon_from = datetime.now(ZoneInfo(self.timezone or "UTC")) - _timedelta(days=1)
+        horizon_to = horizon_from + _timedelta(days=max(days, 1))
+        rows = (
+            (
+                await self.db.execute(
+                    select(Appointment).where(
+                        Appointment.tenant_id == self.tenant_id,
+                        Appointment.contact_id == contact_id,
+                        Appointment.deleted_at.is_(None),
+                        Appointment.start_at >= horizon_from,
+                        Appointment.start_at < horizon_to,
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        return [_public(row, replayed=False) for row in rows]
 
     # -- the dict the tools read ---------------------------------------------------------
 
@@ -414,6 +483,10 @@ class ToolServices:
             "ticket_creator": self.create_ticket,
             "slot_lister": self.list_slots,
             "appointment_booker": self.book_appointment,
+            "appointment_rescheduler": self.reschedule_appointment,
+            "appointment_canceller": self.cancel_appointment,
+            "appointment_finder": self.list_customer_appointments,
+            "appointment_loader": self.load_appointment,
             "callback_scheduler": self.queue_callback,
             "timezone": self.timezone,
         }
