@@ -5,6 +5,23 @@
 > → `docs/BLOCKERS.md`. The root `HANDOVER.md` is a historical snapshot from an
 > earlier phase — kept for its engineering notes, but its numbers are stale.
 
+## V2 review round 2 addendum (2026-12-24)
+
+**Start here for the V2 release candidate:** `docs/V2_RELEASE_MANIFEST.md` —
+commit chain, gate results, the six-way evidence classification (implemented /
+automated tests / browser / real-model / synthetic audio / hardware-dependent /
+external blockers), WorkBuddy acceptance checklist, owner microphone+listening
+checklist, and the upgrade/rollback contract (`docs/DEPLOYMENT.md` §9).
+
+Round-2 additions on top of the earlier phases: strengthened evaluation grading
+(service↔price association, qualifiers, coverage with skipped/inconclusive),
+the local **audio-upload simulation** (upload → real STT → agent → TTS, no
+microphone), runtime model/voice indicator verification, extra persistent-Piper
+reliability tests, profiling honesty (audible = estimated), natural-conversation
+prompt rules (DE/US-EN/SQ-Gheg), WhatsApp capability matrix, and the release
+manifest. Nothing below this addendum was deleted; older phase numbers stay
+as they are.
+
 ## 0. The 60-second version
 
 **Current owner-machine status (2026-12-23):** combined delivery `94eaad0` + bounded
