@@ -635,3 +635,22 @@ remote candidate: `055ff3b`. Full report: `docs/FINAL_LOCAL_ACCEPTANCE_V2.md`;
 machine-readable results: `docs/evidence/v2/`. Voice: persistent Piper real
 engine measured (warm 0.3–0.5 s vs legacy ~2.2 s/phrase; default legacy); human
 microphone/listening NOT RUN; P3.1-L1/Q1/V1 remain open. Handed back to Arena.
+
+
+---
+
+## 15. V2 release-candidate `865b62b` local acceptance (2026-12-23)
+
+Candidate `865b62b` (checkpoint 3/5) deployed and verified; final tested code
+`a5ad3e4` after 8 bounded repairs (voice replay voice selection + WAV container,
+settings double-prefix, simulations timeout, tool-bindings flush, booking
+holiday/hours/past guard, appointment guard evidence/canonical confirmation,
+elapsed slots + calendar banner). Gates: 524 backend tests, 10 frontend tests,
+ruff/mypy clean, production build. Full report:
+`docs/FINAL_LOCAL_ACCEPTANCE_V2.md` (Round 2); evidence:
+`docs/evidence/v2_865b62b/`. Verdict **PARTIAL**: Chat & Listen playback,
+Client Simulations, Calendar owner booking, themes, WhatsApp config UI work;
+model quality (gas safety, multi-service/SQ/Gheg, tool selection), agent
+reschedule/cancel, Reports UI, simulation modes and external WhatsApp remain
+open. Human listening NOT RUN; persistent Piper recommended (warm 161–210 ms
+vs legacy 2.2–3.7 s) but default stays legacy. Handed back to Arena.

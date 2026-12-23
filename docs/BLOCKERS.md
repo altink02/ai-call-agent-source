@@ -226,3 +226,12 @@ HANDOVER §12).
   owner agent; synthetic browser voice recognized STT but reply/TTS not completed;
   human microphone/listening NOT RUN.
 - Full report `docs/FINAL_LOCAL_ACCEPTANCE_V2.md`, evidence `docs/evidence/v2/`.
+
+
+## Update 2026-12-23 — V2 candidate `865b62b` (checkpoint 3/5)
+
+- **PARTIAL acceptance** at final tested code `a5ad3e4` (candidate `865b62b` + 8 bounded repairs). Gates: 524 backend tests, 10 vitest, ruff/mypy clean, build ok.
+- **Fixed this round:** /voice/speak wrong seed voice + raw PCM (Replay now audible/playable); settings `/api/v1` double prefix; Client Simulations 8 s timeout; tool bindings 409; booking holiday/hours/past guard; appointment guard evidence/canonical confirmation; elapsed slots + stale calendar banner.
+- **Verified:** Chat & Listen real reply/Replay/Stop/read-aloud/new session; Client Simulations save/run/rerun/delete; Calendar owner book/reschedule/cancel; Settings WhatsApp save/mask/mapping; themes light/dark/system; campaign preflight only (no dial).
+- **Open/FAIL:** gas-leak hallucination (critical model/prompt; approved example fixes original only, disable/delete reverts), multi-service/cross-language price neutral, SQ/Gheg quality, indirect tool selection, agent reschedule/cancel NOT_IMPLEMENTED, Reports UI NOT_READY, Adaptive/audio simulation unavailable, WhatsApp external EXTERNAL_BLOCKED, human listening NOT_RUN.
+- **Piper:** persistent app mode warm 161–210 ms vs legacy 2.2–3.7 s; recommendation only, default legacy. Model download deferred (7.69 GiB free, Lucid cache 2.73/3.0, commit tight).

@@ -1,0 +1,230 @@
+{
+ "installed_voices_technical": [
+  {
+   "voice": "de_DE-thorsten-medium",
+   "lang": "de",
+   "ok": true,
+   "ms": 7135.6,
+   "sample_rate": 22050,
+   "channels": 1,
+   "sampwidth": 2,
+   "duration_s": 16.28,
+   "bytes": 717868,
+   "peak": 32767,
+   "rms": 5959.0,
+   "clipped_samples": 6,
+   "silence_ratio": 0.283,
+   "tail_100ms_rms": 2.5
+  },
+  {
+   "voice": "de_DE-kerstin-low",
+   "lang": "de",
+   "ok": true,
+   "ms": 6078.4,
+   "sample_rate": 22050,
+   "channels": 1,
+   "sampwidth": 2,
+   "duration_s": 12.61,
+   "bytes": 556076,
+   "peak": 32767,
+   "rms": 2923.6,
+   "clipped_samples": 3,
+   "silence_ratio": 0.283,
+   "tail_100ms_rms": 16.2
+  },
+  {
+   "voice": "en_US-joe-medium",
+   "lang": "en",
+   "ok": true,
+   "ms": 5338.7,
+   "sample_rate": 22050,
+   "channels": 1,
+   "sampwidth": 2,
+   "duration_s": 16.02,
+   "bytes": 706604,
+   "peak": 32767,
+   "rms": 3441.8,
+   "clipped_samples": 4,
+   "silence_ratio": 0.353,
+   "tail_100ms_rms": 0.5
+  },
+  {
+   "voice": "en_US-ljspeech-medium",
+   "lang": "en",
+   "ok": true,
+   "ms": 3830.9,
+   "sample_rate": 22050,
+   "channels": 1,
+   "sampwidth": 2,
+   "duration_s": 16.51,
+   "bytes": 728108,
+   "peak": 32767,
+   "rms": 4607.7,
+   "clipped_samples": 5,
+   "silence_ratio": 0.214,
+   "tail_100ms_rms": 121.8
+  },
+  {
+   "voice": "sq_AL-edon-medium",
+   "lang": "sq",
+   "ok": true,
+   "ms": 3291.8,
+   "sample_rate": 22050,
+   "channels": 1,
+   "sampwidth": 2,
+   "duration_s": 13.79,
+   "bytes": 608300,
+   "peak": 32767,
+   "rms": 5113.1,
+   "clipped_samples": 5,
+   "silence_ratio": 0.175,
+   "tail_100ms_rms": 332.7
+  }
+ ],
+ "application_legacy": {
+  "mode": "legacy",
+  "calls": [
+   {
+    "turn": 1,
+    "ms": 4614.0,
+    "available": true,
+    "voice": "de_DE-thorsten-medium",
+    "bytes": 191208
+   },
+   {
+    "turn": 2,
+    "ms": 2167.3,
+    "available": true,
+    "voice": "de_DE-thorsten-medium",
+    "bytes": 153660
+   },
+   {
+    "turn": 3,
+    "ms": 3738.5,
+    "available": true,
+    "voice": "de_DE-thorsten-medium",
+    "bytes": 86760
+   }
+  ],
+  "readiness_tts_worker": [
+   {
+    "key": "tts_worker",
+    "label": "Speech worker",
+    "status": "ready",
+    "detail": "mode=legacy — one piper process per phrase (verified default)",
+    "action": ""
+   }
+  ]
+ },
+ "application_persistent": {
+  "mode": "persistent",
+  "calls": [
+   {
+    "turn": 1,
+    "ms": 5770.4,
+    "available": true,
+    "voice": "de_DE-thorsten-medium",
+    "bytes": 191208,
+    "reason": null
+   },
+   {
+    "turn": 2,
+    "ms": 210.4,
+    "available": true,
+    "voice": "de_DE-thorsten-medium",
+    "bytes": 155708,
+    "reason": null
+   },
+   {
+    "turn": 3,
+    "ms": 161.0,
+    "available": true,
+    "voice": "de_DE-thorsten-medium",
+    "bytes": 88124,
+    "reason": null
+   }
+  ],
+  "readiness_tts_worker": [
+   {
+    "key": "tts_worker",
+    "label": "Speech worker",
+    "status": "ready",
+    "detail": "mode=persistent, state=ready, voice=de_DE-thorsten-medium, restarts=0, queue=0/8, last_error=—",
+    "action": ""
+   }
+  ]
+ },
+ "chat_listen_playback": {
+  "reply1WaitMs": 11658,
+  "replayClicked": "▶ Replay",
+  "audioPlaying": {
+   "readyState": 4,
+   "paused": false,
+   "currentTime": 1.26,
+   "duration": 3.15,
+   "error": null,
+   "srcPrefix": "data:audio/wav;base64,UklGRiQe"
+  },
+  "stopClicked": "■ Stop audio",
+  "audioAfterStop": null,
+  "replayNewModelCall": 0,
+  "replaySpeakCall": 1,
+  "readAloudPressed": "true",
+  "reply2WaitMs": 9820,
+  "audioAfterTurn2": {
+   "readyState": 4,
+   "paused": false,
+   "currentTime": 1.47,
+   "duration": 3.23,
+   "error": null
+  },
+  "newSessionClicked": "New session",
+  "afterNewSessionHasReply": false,
+  "totalModelCalls": null,
+  "problems": []
+ },
+ "live_voice_synthetic": {
+  "wav": "fake_mic/u1_greeting_then_silence.wav",
+  "events": [
+   "session:",
+   "state:listening",
+   "speech_start:",
+   "state:understanding",
+   "transcript:Hallo, wie geht es Ihnen?",
+   "state:thinking",
+   "transcript:Guten Tag. Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+   "state:speaking",
+   "turn_metrics:",
+   "audio_end:",
+   "turn_metrics:",
+   "state:listening",
+   "state:disconnected"
+  ],
+  "frames": 55,
+  "bytes": 259074,
+  "metrics": [
+   {
+    "type": "turn_metrics",
+    "text": "",
+    "message": "",
+    "utt": 1,
+    "stt_ms": 1612,
+    "ttft_ms": 11032.5,
+    "first_audio_ms": 18583,
+    "total_ms": 18583.1
+   },
+   {
+    "type": "turn_metrics",
+    "text": "",
+    "message": "",
+    "utt": 1,
+    "stt_ms": 1612,
+    "ttft_ms": 11032.5,
+    "first_audio_ms": 18583,
+    "total_ms": 15799.734
+   }
+  ]
+ },
+ "human_listening": "NOT_RUN — no human listened; no subjective quality/intelligibility claim",
+ "recommendation": "enable PIPER_TTS_MODE=persistent after owner approval: app-level warm 161-210 ms vs legacy 2167-3739 ms; cold 5770 ms vs 4614 ms; 29/29 simulated tests pass; rollback legacy remains default"
+}

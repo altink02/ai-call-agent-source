@@ -1,0 +1,127 @@
+{
+ "candidate": "865b62b",
+ "final_code": "a5ad3e4",
+ "status_legend": "PASS/PARTIAL/FAIL/NOT_IMPLEMENTED/NOT_RUN/EXTERNAL_BLOCKED",
+ "modules": [
+  {
+   "module": "Home / Dashboard",
+   "route": "/",
+   "status": "PASS",
+   "evidence": "six-group nav; Open agent test shortcut; readiness/activity render; old eSpeak card retired"
+  },
+  {
+   "module": "Agents list/create/edit",
+   "route": "/agents, /agents/new, /agents/[id]",
+   "status": "PARTIAL",
+   "evidence": "list/config forms/effective prompt/examples/versions render; create via API verified; full UI create not clicked; AgentCreate ignores business_facts (must PATCH after create)"
+  },
+  {
+   "module": "Agent workspace Voice & Test",
+   "route": "/agents/[id]?section=voice_test",
+   "status": "PASS",
+   "evidence": "Configure | Voice & Test | Activity; modes Chat & Listen, Live Voice, Client Simulations; test-config strip"
+  },
+  {
+   "module": "Chat & Listen",
+   "route": "Voice & Test -> Chat & Listen",
+   "status": "PASS",
+   "evidence": "real Qwen reply; Piper WAV replay played (readyState 4, paused false, currentTime advancing); Stop audio works; Replay made 0 model calls + 1 /voice/speak; Read-aloud ON auto-played; New session cleared; language/voice temporary override controls not exposed (gap)"
+  },
+  {
+   "module": "Live Voice",
+   "route": "Voice & Test -> Live Voice",
+   "status": "PARTIAL",
+   "evidence": "synthetic single utterance + silence: STT recognized, real reply, Piper audio frames 55/259074 bytes, browser AudioContext played 129536 samples; latency first_audio 18.6 s (misses targets); real human mic/listening NOT_RUN"
+  },
+  {
+   "module": "Client Simulations",
+   "route": "Voice & Test -> Client Simulations",
+   "status": "PASS",
+   "evidence": "4 modes visibly distinguished; scenario save/list/run/expand/rerun/delete; side effects OFF default; result shows built-in de_greeting_formal failed missing phrase 'assistent' (model/prompt quality)"
+  },
+  {
+   "module": "Settings hub",
+   "route": "/settings",
+   "status": "PASS",
+   "evidence": "six groups: AI & Voice, Channels, Business & Timezone, Privacy & Storage, Appearance & Language, Advanced/System"
+  },
+  {
+   "module": "Settings -> Channels -> WhatsApp",
+   "route": "/settings/channels",
+   "status": "PARTIAL",
+   "evidence": "after fix: save/reload persisted, secrets masked/never echoed, phone mapping created, missing-credential test error honest; external Graph/webhook/live delivery EXTERNAL_BLOCKED; tenant isolation/signature fixtures verified by tests"
+  },
+  {
+   "module": "Settings -> Business & Timezone",
+   "route": "/settings/business",
+   "status": "PASS after fix",
+   "evidence": "load/save/reload 26 inputs; business hours editor; restored owner {} after test"
+  },
+  {
+   "module": "Settings -> Privacy & Storage",
+   "route": "/settings/privacy",
+   "status": "PASS",
+   "evidence": "renders policy form after fix; no destructive changes made"
+  },
+  {
+   "module": "Settings -> Appearance & Language",
+   "route": "/settings/appearance",
+   "status": "PASS",
+   "evidence": "Light/Dark/System switch changes data-theme/background; persists after reload; screenshots captured"
+  },
+  {
+   "module": "Customers / Contacts / Tickets / Callbacks / Campaigns",
+   "route": "/customers, /contacts, /campaigns",
+   "status": "PARTIAL",
+   "evidence": "hub + records lists render; tickets/callbacks owner lists match DB; campaigns draft+preflight can_start=false, nothing dialled; contact create/import/export UI NOT_RUN"
+  },
+  {
+   "module": "Calendar",
+   "route": "/calendar",
+   "status": "PARTIAL",
+   "evidence": "owner manual booking/reschedule/cancel persisted; elapsed slots filtered; availability from configured hours/holidays; unconfigured state honest; agent reschedule/cancel tools NOT_IMPLEMENTED; past-slot and banner defects fixed"
+  },
+  {
+   "module": "Conversations",
+   "route": "/calls",
+   "status": "PARTIAL",
+   "evidence": "page renders; labels/search/export depth NOT_RUN"
+  },
+  {
+   "module": "Knowledge",
+   "route": "/knowledge",
+   "status": "NOT_RUN",
+   "evidence": "page renders; ingestion/retrieval/deletion not executed this round"
+  },
+  {
+   "module": "Reports / Jobs",
+   "route": "reports UI",
+   "status": "NOT_IMPLEMENTED",
+   "evidence": "RELEASE_SCOPE marks dedicated Reports UI NOT_READY; scheduler tests from earlier phases stand"
+  },
+  {
+   "module": "AI model / provider UI",
+   "route": "/providers, /settings/models",
+   "status": "PARTIAL",
+   "evidence": "only 3 active providers shown; models page renders; stale global seed voices exist in DB but /voice/speak now selects tenant Piper voice"
+  },
+  {
+   "module": "Tools & permissions",
+   "route": "/tools",
+   "status": "PASS after fix",
+   "evidence": "catalogue renders; bindings replacement fixed; permitted tools verified bound before evaluating selection"
+  },
+  {
+   "module": "WhatsApp external live",
+   "route": "Meta Cloud API",
+   "status": "EXTERNAL_BLOCKED",
+   "evidence": "no credentials/public webhook/Meta eligibility; not claimed"
+  },
+  {
+   "module": "Docker/PostgreSQL",
+   "route": "deployment",
+   "status": "NOT_RUN",
+   "evidence": "not executed in this round"
+  }
+ ]
+}

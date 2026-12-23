@@ -1,0 +1,55 @@
+{
+ "generated_at": "2026-12-23T17:25:49.500017+00:00",
+ "candidate_remote_sha": "865b62b592b98469b209fcbae6834cd7d83581a9",
+ "candidate_branch": "arena/f5ba8a97-ai-call-agent-source",
+ "candidate_ancestry": "descends from d25fa83 (WorkBuddy prior acceptance/docs), includes c2f9b6b price-binding + Windows Piper fixes",
+ "local_repair_commits": [
+  "40cdfef /voice/speak voice selection",
+  "aa922e3 /voice/speak WAV container",
+  "7767c4d Client Simulations timeout",
+  "0085379 settings actions double /api/v1",
+  "e15954b bindings replacement flush",
+  "3a7acab booking holiday/hours/past guard",
+  "3d0339d appointment guard evidence/canonical confirmation",
+  "a5ad3e4 elapsed slots + calendar banner"
+ ],
+ "final_tested_code_sha": "a5ad3e4b7583d9231e9802cd6c019e3c17c15744",
+ "running_api_revision": "a5ad3e4b7583d9231e9802cd6c019e3c17c15744",
+ "frontend": "rebuilt production Next.js build from 865b62b + local web repairs; /login 200",
+ "runtime": {
+  "llama": "Qwen3-1.7B-Q4_K_M via llama.cpp :8080",
+  "stt": "faster-whisper base int8 CPU",
+  "tts": "Piper 5 voices (de_DE-thorsten-medium default); mode=legacy (default)",
+  "provider_models": "llamacpp local + faster_whisper + piper"
+ },
+ "gates": {
+  "ruff": "clean",
+  "mypy": "Success 118 files",
+  "backend_pytest": "524 passed (306.5 s, non-hardware)",
+  "frontend_vitest": "10 passed",
+  "frontend_tsc": "clean",
+  "frontend_build": "success",
+  "migrations": "no new migration files in 865b62b diff; schema unchanged"
+ },
+ "resources": {
+  "disk_free_gib": 7.69,
+  "ram_total_gb": 15.66,
+  "ram_free_gb_at_start": 3.71,
+  "ram_free_gb_during_tests": 3.28,
+  "commit_free_gb_before_stop": 0.72,
+  "pagefile_allocated_mb": 12766,
+  "lucid_cache_gib": 2.73,
+  "lucid_cache_limit_gib": 3.0,
+  "docker_images_gb": 13.61,
+  "docker_reclaimable_gb": 3.816,
+  "note": "full pytest run required temporarily stopping llama-server to free commit; restarted afterwards"
+ },
+ "database": {
+  "path": "ai-call-agent-source/data/dev.db",
+  "backup": "workspace data/backups/dev.db.pre-865b62b-20261223-164022.bak",
+  "backup_integrity": "ok",
+  "schema": "alembic_version 13d90e59be31 unchanged; callbacks.reference + unique indexes present",
+  "cleanup": "fake WhatsApp test config/mapping, lab agents soft-deleted, test tickets/callbacks/appointments removed; owner business hours restored to {}"
+ },
+ "verdict": "release-candidate acceptance: PARTIAL (checkpoint 3 of 5; core new workflows mostly pass after 8 bounded repairs; model quality/language, reports UI, agent reschedule/cancel, external WhatsApp and human listening remain incomplete/blocked)"
+}

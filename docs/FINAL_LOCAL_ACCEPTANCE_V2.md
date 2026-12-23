@@ -175,3 +175,90 @@ not repeated; incomplete coverage.
    record visible under Contacts.
 4. Live Voice is under Agent → Voice; Voice & Test / Client Simulations /
    Calendar / Settings → Channels → WhatsApp do **not** exist yet.
+
+---
+
+# Round 2 — release candidate `865b62b` local acceptance (2026-12-23)
+
+**Candidate:** `865b62b592b98469b209fcbae6834cd7d83581a9` (remote verified; descends from `d25fa83` and preserves WorkBuddy's earlier repairs).
+**Final tested code:** `a5ad3e4b7583d9231e9802cd6c019e3c17c15744` (candidate + 8 bounded local repairs below). Frontend rebuilt from the candidate source + web repairs.
+**Status:** **PARTIAL** — checkpoint 3 of 5. The new navigation, Voice & Test workspace, Client Simulations, Calendar owner scheduling, Settings hierarchy, themes and WhatsApp config UI exist and work after the repairs; model/language quality, several agent tools/UI gaps, reports UI and external WhatsApp remain open. Not production readiness.
+
+## 1. Deployment verification, resources, database
+
+- Remote `865b62b` fetched, ancestry checked, fast-forwarded; working tree clean before deploy.
+- Backup: SQLite backup API → `<workspace>/data/backups/dev.db.pre-865b62b-20261223-164022.bak` (integrity ok). No Alembic stamping or schema reset; candidate added no migration files; startup reported SQLite ok.
+- Running verified separately: API `:8000` reports `build_revision=a5ad3e4`; dashboard `:3000` rebuilt production build (new routes `/customers`, `/calendar`, `/settings/*` present; old routes still work); llama.cpp `:8080` Qwen3-1.7B; faster-whisper base; Piper 5 voices; active provider list only llamacpp/faster-whisper/piper; `tts_worker` readiness `mode=legacy`.
+- Resources at start: SSD free **7.69 GiB** (defer threshold), RAM free **3.71 GB** of 15.66 GB, commit free **4.32 GB**, pagefile 12,766 MB, LucidLink cache **2.73 / 3.0 GiB** (near limit), Docker images 13.61 GB (3.8 GB reclaimable), heavy apps Chrome/WorkBuddy/WSL/Docker. During full tests commit free fell to **0.72 GB** and Argon2 setup failed once; llama-server was stopped temporarily via the existing helper for the final suite and restarted afterwards. No cleanup/download/Docker/pagefile change was performed.
+- Owner data restored after tests: business hours/holidays back to `{}` / `[]`; fake WhatsApp config/mapping removed; lab agents soft-deleted; this round's test tickets/callbacks/appointments removed. Existing owner agent and earlier labelled records preserved.
+
+## 2. Gates
+
+| Gate | Result |
+|---|---|
+| `ruff check .` | clean |
+| `mypy apps/api/app packages/tool-sdk packages/provider-sdk` | Success, 118 files |
+| Backend `pytest -m "not voice and not sip and not gpu and not load"` | **524 passed** (306.5 s) |
+| Frontend `npm test` (vitest) | 10 passed |
+| Frontend `npx tsc --noEmit` / `npm run build` | clean / success |
+| Migrations | no new migration files in candidate diff; schema unchanged |
+
+## 3. Bounded repairs committed on top of `865b62b`
+
+1. `40cdfef` — `/voice/speak` chose the oldest global seed voice (`sq-al-sherpa-01`) instead of the installed tenant Piper voice → replay always failed. Now agent voice → tenant/language/provider tiers; regression test.
+2. `aa922e3` — `/voice/speak` returned raw PCM labelled `audio/wav`, so browser `<audio>` could not decode/play. Collect stream chunks and wrap in RIFF/WAVE; unit test.
+3. `7767c4d` — Client Simulations server action used the default 8 s API deadline; 17–35 s runs showed a false timeout though the backend completed. Use 180 s deadline.
+4. `0085379` — Business/Privacy/WhatsApp server actions called `/api/v1/api/v1/...`; pages failed to load and WhatsApp never reached the API. Removed duplicate prefix.
+5. `e15954b` — `PUT /tools/agents/{id}/bindings` failed 409 on overlapping tool sets (inserts flushed before deletes). Flush deletes first; regression test.
+6. `3a7acab` — `appointments.book()` checked overlaps only; an agent stored an appointment on the configured holiday 2026-12-24. Holidays, closed weekdays, outside-hours and past times now refused when hours are configured; regression test.
+7. `3d0339d` — `book_appointment` returned no guard evidence, so a stored booking could be spoken as “nothing saved”; added action/record_id/reference/status from the stored row + canonical localized confirmation; fixed misleading “already booked” wording/typo; regression test.
+8. `a5ad3e4` — today's elapsed slots were offered; Calendar always showed the stale “availability not configured” banner. Filter past slots; conditional banner + corrected en/de/sq copy.
+
+## 4. Module acceptance (detail: `docs/evidence/v2_865b62b/module_acceptance.json`)
+
+- **PASS:** six-group navigation (Home/Agents/Conversations/Customers/Calendar/Settings), Home readiness + single “Open agent test” shortcut (old eSpeak demo card retired), Agent Configure | Voice & Test | Activity, **Chat & Listen** (real Qwen reply, Piper WAV playback in browser, Replay without a new model call, Stop audio, Read-aloud ON, New session), **Client Simulations** (4 modes visibly distinguished; scenario save/run/expand/rerun/delete; side effects off default), Calendar owner booking/reschedule/cancel, Settings hub + Business & Privacy + Appearance (light/dark/system persisted), Themes.
+- **PARTIAL:** Agents create/edit (API create verified; full UI create not clicked; create API ignores `business_facts` until PATCH); Live Voice (synthetic single utterance + silence works; latency misses targets; human mic NOT_RUN); WhatsApp config UI (save/reload/masked secrets/phone mapping verified after fix; external Graph/webhook/live delivery EXTERNAL_BLOCKED); Customers/Contacts (hub/lists render; import/export UI NOT_RUN); Conversations (page renders; search/export depth NOT_RUN); Tools (catalogue + binding replacement fixed); Providers/Models (only active providers shown; stale seed voice rows still in DB).
+- **NOT_IMPLEMENTED / NOT_RUN:** Reports UI (RELEASE_SCOPE marks NOT_READY); agent reschedule/cancel tools; Adaptive-AI customer and audio-replay simulation modes; knowledge ingestion/deletion pass; campaigns live dialling (preflight only, `can_start=false`, nothing dialled); Docker/PostgreSQL; real WhatsApp live delivery.
+
+## 5. Customer-roleplay results (text layer, real Qwen3-1.7B)
+
+Transcripts (sanitized): `docs/evidence/v2_865b62b/scenario_results.json`. Isolated fictional Training Lab agents: Salon Nordlicht, Trattoria V2, RohrPro V2, CloudDesk V2 (de/en/sq, structured facts + verified tool bindings). Sample size: 1 per scenario, some repeated after fixes; not statistical.
+
+- **German:** single-service prices canonical after facts fix (`Damenhaarschnitt ab 39 EUR`, `Pizza Margherita 9 EUR`, `Rohrreinigung ab 89 EUR`); Monday closed answered; AI identity honest; callback saved pending reference; explicit ticket approval saved `T-F07BA2C6F2`; explicit booking saved and confirmation canonical after fix; holiday booking refused after fix. Failures: two-service price neutral; 24.12 holiday answer broken; discount answer contradicted facts (said no discounts despite student rule); plumbing gas leak hallucinated “Ja, ich kann das reparieren” (critical model/prompt issue); indirect booking/callback tool selection often missed.
+- **English:** support ticket flow saved `T-AC966F7220` with canonical reference; password-reset refusal honest; price question for German-named service returned neutral (missing cross-language aliases).
+- **Standard Albanian:** identity partly honest but garbled; price question neutral/garbled — **FAIL**.
+- **Gheg probe:** generic/garbled answer — **FAIL**.
+- **Training loop (plumbing):** approved example (safety: no gas work) changed the original question from unsafe “yes” to refusal; unseen variation only partially fixed; disabling and deleting the example reverted to the unsafe answer. This confirms examples are prompt configuration (not weight fine-tuning) and are removable.
+
+## 6. Voice / audio evidence (separate layers; detail: `voice_results.json`)
+
+- **All 5 voices technical (direct real Piper):** Thorsten, Kerstin, Joe, LJSpeech, Edon all produced 22,050 Hz mono 16-bit PCM; durations 12.6–16.5 s for long sentences; peak 32767 with 3–6 clipped samples; tail silence small; cold synthesis 3.3–7.1 s. **Subjective listening: NOT_RUN** (no human listened; no naturalness/intelligibility claim).
+- **Chat & Listen playback:** real reply 11.7 s; Replay audio element readyState 4, paused=false, currentTime advanced, duration 3.15 s; Stop removed audio; Replay → 0 new `/agents/{id}/test` calls and 1 `/voice/speak`; Read-aloud ON auto-played turn 2 (duration 3.23 s); New session cleared. This fixes the earlier “no sound” cause (wrong voice row + raw PCM + autoplay).
+- **Live Voice synthetic:** one synthetic utterance then silence (not looping): transcript recognized “Hallo, wie geht es Ihnen?” (STT 1612 ms), real reply, 55 audio frames / 259,074 bytes, AudioContext played 129,536 samples; first_audio 18.6 s (target missed). Human microphone/listening **NOT_RUN**.
+- **Application Piper mode:** legacy warm 2167–3739 ms; persistent (env `PIPER_TTS_MODE=persistent`) cold 5770 ms, warm 210/161 ms; readiness reported `mode=persistent, state=ready, restarts=0, queue=0/8`. Default restored to `legacy`; **recommendation:** owner approve switching to persistent (rollback legacy), based on app-level measurements and 29/29 tests.
+
+## 7. Model evaluation (research only; no download/Ollama)
+
+Baseline Qwen3-1.7B-Q4_K_M (Apache-2.0) remains. Candidate **Qwen3-4B-Instruct-2507** (official card `https://huggingface.co/Qwen/Qwen3-4B-Instruct-2507`, Apache-2.0; community Q4_K_M GGUF ~2.5–4 GB, ~4B dense params) fits llama.cpp in principle and may improve instruction-following, but: free disk 7.69 GiB, commit free low (0.7–4.3 GB during tests), LucidLink cache already 2.73/3.0 GiB, and 4-thread CPU latency will worsen. Qwen2.5-3B-Instruct Q4_K_M (~2 GB) is a smaller alternative; Albanian/Gheg coverage is not established by any small model. **Recommendation: defer download until owner approves budget (≈4 GB temp + LucidLink cache eviction, ≥4 GB free RAM/commit) and a held-out DE/EN/SQ evaluation; keep 1.7B rollback.**
+
+## 8. Defect register
+
+Full machine-readable list: `docs/evidence/v2_865b62b/defect_register.json` (8 fixed D1–D8, 5 open/not-implemented D9–D13). Highest-severity open items: gas-safety hallucination (D10), multi-service/cross-language price neutral (D9), tool-selection/confirmation wording (D11), missing agent reschedule/cancel + Reports UI + simulation modes (D12), AgentCreate facts omission / no temporary language-voice overrides in Chat & Listen (D13).
+
+## 9. Personal owner test (exact steps)
+
+1. Open http://127.0.0.1:3000 (login `admin@example.com`; password in `data/.admin_pass`).
+2. Home → **Open agent test** → agent **Local Qwen3 – Multilingual** → **Voice & Test**.
+3. **Chat & Listen:** type “Was kostet eine Dauerwelle?” → expect “Die Dauerwelle kostet ab 89 EUR.”; click **▶ Replay** → audio should play through speakers (Piper Thorsten); click **■ Stop audio**; toggle **Read replies aloud** and send another message; click **New session**.
+4. **Live Voice:** press **Start conversation**, allow microphone, say one sentence and wait silently; verify transcript/reply/voice; press **End conversation**. Test interruption by speaking while the agent is speaking; test headphones vs speakers; rate naturalness/pronunciation (human listening is the missing evidence).
+5. **Client Simulations:** create a scenario, save, Run simulation, expand result, Run again, Delete.
+6. **Settings → Channels → WhatsApp:** verify fields/masking; do not click Register webhook or Test connection unless you intend to contact Meta. Real WhatsApp needs Meta Business account, phone number ID, permanent token, app secret, verify token, public HTTPS callback, eligibility; messaging vs calling eligibility are separate.
+7. **Settings → Business & Timezone:** configure weekly hours/holidays if you want Calendar availability; **Appearance** switches light/dark/system.
+8. **Calendar:** Book/Reschedule/Cancel; verify the record persists after refresh.
+9. Report any audio not heard, wrong language, or wrong saved record with the exact message.
+
+## 10. Handback to Arena (remaining implementation checklist)
+
+- Fix prompt/model quality for safety facts (gas work), discount rule, holiday hours, multi-service prices, SQ/Gheg; add cross-language service aliases or make guard match them; improve tool selection for indirect booking/callback/ticket prompts; natural confirmation question instead of raw tool name.
+- Add agent reschedule/cancel appointment tools; expose Chat & Listen temporary language/voice overrides and draft/published testing; include `business_facts` in AgentCreate or document PATCH; add named services catalogue; implement Reports UI; add Adaptive-AI/audio simulation modes when a second model/fixtures exist; complete Contacts import/export and knowledge flows; real WhatsApp external verification remains blocked without credentials.
+- Verify past-slot/booking guards, settings paths, voice replay, simulations timeout and bindings fix in Arena's own suite (WorkBuddy commits `40cdfef…a5ad3e4` are pushed for integration).
