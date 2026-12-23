@@ -76,3 +76,56 @@ def test_localized_default_greetings() -> None:
     assert _default_greeting("Salon", "en").startswith("Hello")
     assert "Përshëndetje" in _default_greeting("Salon", "sq")
     assert _default_greeting("Salon", "de").startswith("Guten Tag")
+
+
+# --- V2 review round 2: natural spoken conversation rules ---------------------------
+
+
+def test_german_rules_cover_greeting_once_filler_free_and_names() -> None:
+    prompt = build_system_prompt(_inputs())
+    assert "NUR einmal zu Gesprächsbeginn" in prompt
+    assert "Keine Fülllaute" in prompt
+    assert "Namen und Adressen in natürlichen Gruppen" in prompt
+    assert "kontextbezogen" in prompt
+    assert "Niemals behaupten, ein Mensch zu sein" in prompt
+
+
+def test_us_english_rules_cover_style_greeting_and_filler() -> None:
+    prompt = build_system_prompt(_inputs(output_language="en"))
+    assert "US style" in prompt
+    assert '"$39" -> "thirty-nine dollars"' in prompt
+    assert "Greet once at the start" in prompt
+    assert 'No hesitation sounds ("uh", "um")' in prompt
+    assert "Never claim to be a human being" in prompt
+    assert "context-aware" in prompt
+
+
+def test_albanian_rules_cover_greeting_filler_and_gheg_variant() -> None:
+    prompt = build_system_prompt(_inputs(output_language="sq", albanian_variant="gheg"))
+    assert "vetëm një herë në fillim" in prompt
+    assert "Pa tinguj hezitimi" in prompt
+    assert "gheg (Kosovë)" in prompt
+    assert "Mos pretendohu kurrë se je njeri" in prompt
+    # exactly one variant directive — no duplicated guidance
+    assert prompt.count("Varianti:") == 1
+
+
+def test_telephone_style_pauses_and_human_claim_rules() -> None:
+    prompt = build_system_prompt(_inputs())
+    assert "Greet once at the start of the call" in prompt
+    assert "one natural pause" in prompt
+    assert "Never claim to be a human being" in prompt
+    assert "No hesitation sounds" in prompt
+
+
+def test_compact_style_keeps_the_mandatory_natural_speech_rules() -> None:
+    prompt = build_system_prompt(_inputs(compact=True))
+    assert "Greet once" in prompt
+    assert "No hesitation sounds" in prompt
+    assert "Never claim to be a human being" in prompt
+
+
+def test_identity_states_automated_not_human() -> None:
+    prompt = build_system_prompt(_inputs())
+    assert "an automated telephone agent" in prompt
+    assert "not a human being" in prompt
