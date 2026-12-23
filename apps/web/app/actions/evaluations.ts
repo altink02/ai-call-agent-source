@@ -109,10 +109,18 @@ export async function startRunAction(payload: {
 }): Promise<{ ok: true; run: RunSummary } | { ok: false; error: string }> {
   const ctx = await getActionContext();
   if (!ctx) return { ok: false, error: "Sign in to continue." };
-  const result = await apiPost<RunSummary>("/evaluations/runs", ctx, {
-    tool_mode: "none",
-    ...payload,
-  });
+  // A bounded simulation batch runs real model turns synchronously and can
+  // legitimately exceed the default 8 s API read deadline (17–35 s observed
+  // on the owner CPU). Use a generous deadline so the UI shows the real result
+  // instead of an "API did not respond within 8000 ms" false failure.
+  const result = await apiPost<RunSummary>(
+    "/evaluations/runs",
+    { ...ctx, timeoutMs: 180000 },
+    {
+      tool_mode: "none",
+      ...payload,
+    },
+  );
   if (!result.ok || !result.data) {
     return { ok: false, error: msg(result) ?? "Run failed." };
   }
