@@ -55,12 +55,18 @@ class BusinessSettings(BaseModel):
     transcript_retention_days: int
     disclosure_required: bool
     pii_redaction_enabled: bool
+    #: Availability configuration evaluated in the tenant timezone by
+    #: app.services.appointments — keys mon..sun, open/close "HH:MM".
+    business_hours: dict[str, Any] = Field(default_factory=dict)
+    holidays: list[str] = Field(default_factory=list)
 
 
 class BusinessPatch(BaseModel):
     name: str | None = Field(default=None, min_length=1, max_length=200)
     timezone: str | None = Field(default=None, max_length=64)
     default_locale: str | None = Field(default=None, pattern="^(en|de|sq)$")
+    business_hours: dict[str, Any] | None = None
+    holidays: list[str] | None = None
     recording_enabled: bool | None = None
     recording_retention_days: int | None = Field(default=None, ge=0, le=3650)
     transcript_retention_days: int | None = Field(default=None, ge=1, le=3650)
@@ -79,6 +85,8 @@ def _business(row: Tenant) -> BusinessSettings:
         transcript_retention_days=row.transcript_retention_days,
         disclosure_required=row.disclosure_required,
         pii_redaction_enabled=row.pii_redaction_enabled,
+        business_hours=dict((row.settings or {}).get("business_hours") or {}),
+        holidays=[str(h) for h in ((row.settings or {}).get("holidays") or [])],
     )
 
 
@@ -114,16 +122,75 @@ async def patch_business(
             ZoneInfo(str(data["timezone"]))
         except (ZoneInfoNotFoundError, ValueError) as exc:
             raise BadRequest(f"unknown timezone: {data['timezone']}") from exc
+    # Availability config lives in the tenant's settings JSON (no migration):
+    # validate the shape hard so a typo cannot silently disable booking.
+    if "business_hours" in data and data["business_hours"] is not None:
+        data["business_hours"] = _validate_business_hours(data["business_hours"])
+    if "holidays" in data and data["holidays"] is not None:
+        data["holidays"] = _validate_holidays(data["holidays"])
     if "recording_retention_days" in data and data["recording_retention_days"] == 0:
         # 0 would mean "keep forever" — refuse rather than silently invent a policy.
         raise BadRequest(
             "recording_retention_days must be between 1 and 3650 (0 is not a valid retention policy)"
         )
+    settings_json_keys = {"business_hours", "holidays"}
+    settings_json = dict(row.settings or {})
     for key, value in data.items():
-        setattr(row, key, value)
+        if key in settings_json_keys:
+            settings_json[key] = value
+        else:
+            setattr(row, key, value)
+    row.settings = settings_json
     await db.commit()
     await db.refresh(row)
     return _business(row)
+
+
+_WEEKDAY_KEYS = ("mon", "tue", "wed", "thu", "fri", "sat", "sun")
+
+
+def _validate_business_hours(value: Any) -> dict[str, Any]:
+    from datetime import time as _time
+
+    if not isinstance(value, dict):
+        raise BadRequest("business_hours must be an object keyed by mon..sun")
+    cleaned: dict[str, Any] = {}
+    for key, window in value.items():
+        if key not in _WEEKDAY_KEYS:
+            raise BadRequest(f"unknown business_hours key {key!r} (use mon..sun)")
+        if window is None:
+            continue  # null = closed that day
+        if not isinstance(window, dict):
+            raise BadRequest(f"business_hours.{key} must be {{'open': 'HH:MM', 'close': 'HH:MM'}}")
+        parsed: dict[str, str] = {}
+        for edge in ("open", "close"):
+            raw = window.get(edge)
+            if not isinstance(raw, str) or ":" not in raw:
+                raise BadRequest(f"business_hours.{key}.{edge} must be HH:MM")
+            try:
+                hh, mm = raw.split(":", 1)
+                _time(int(hh), int(mm))
+            except ValueError as exc:
+                raise BadRequest(f"business_hours.{key}.{edge} must be HH:MM") from exc
+            parsed[edge] = f"{int(hh):02d}:{int(mm):02d}"
+        if parsed["close"] <= parsed["open"]:
+            raise BadRequest(f"business_hours.{key}: close must be after open")
+        cleaned[key] = parsed
+    return cleaned
+
+
+def _validate_holidays(value: Any) -> list[str]:
+    from datetime import date as _date
+
+    if not isinstance(value, list):
+        raise BadRequest("holidays must be a list of ISO dates (YYYY-MM-DD)")
+    out: list[str] = []
+    for item in value:
+        try:
+            out.append(_date.fromisoformat(str(item)[:10]).isoformat())
+        except ValueError as exc:
+            raise BadRequest(f"holiday must be an ISO date (YYYY-MM-DD): {item!r}") from exc
+    return out
 
 
 # --------------------------------------------------------------------------------------

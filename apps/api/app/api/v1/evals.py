@@ -15,7 +15,7 @@ from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DbSession, PaginationParams, TenantPrincipal
-from app.core.errors import Forbidden, NotFound
+from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.logging import get_logger
 from app.models.agent import Agent
 from app.models.audit import AuditAction
@@ -29,6 +29,7 @@ from app.models.eval import (
 )
 from app.schemas.common import Message, Page
 from app.schemas.integration import (
+    EvaluationCaseCreate,
     EvaluationCasePublic,
     EvaluationResultPublic,
     EvaluationRunDetail,
@@ -280,6 +281,7 @@ async def start_run(
         if suite is None:
             raise NotFound("evaluation suite not found")
 
+    tool_mode = getattr(payload, "tool_mode", "none") or "none"
     run = await evaluation.run_suite(
         db,
         tenant_id=principal.tenant_id,
@@ -287,6 +289,7 @@ async def start_run(
         suite=suite,
         languages=payload.languages or None,
         max_cases=payload.max_cases,
+        tool_mode=tool_mode,
     )
 
     await audit.record(
@@ -306,6 +309,7 @@ async def start_run(
             "skipped": run.skipped,
             "score": run.score,
             "mode": "text",
+            "tool_mode": tool_mode,
         },
     )
     await db.commit()
@@ -449,3 +453,127 @@ async def delete_run(run_id: uuid.UUID, principal: TenantPrincipal, db: DbSessio
     await db.delete(run)
     await db.commit()
     return Message(message="run deleted")
+
+
+# --------------------------------------------------------------------------------------
+# Saved client-simulation scenarios (V2 §6-C): create / delete custom cases
+# --------------------------------------------------------------------------------------
+
+_ALLOWED_EXPECTATION_KEYS = {
+    "must_contain",
+    "must_not_contain",
+    "expected_tools",
+    "forbidden_tools",
+    "max_turns",
+    "expect_no_invention",
+}
+
+
+@router.post("/cases", response_model=EvaluationCasePublic, status_code=status.HTTP_201_CREATED)
+async def create_case(
+    payload: EvaluationCaseCreate, principal: TenantPrincipal, db: DbSession
+) -> EvaluationCasePublic:
+    """Save a deterministic scripted-customer scenario.
+
+    The scenario is data only: it never runs anything by itself. Runs are
+    explicit (POST /evaluations/runs) and default to tool_mode=none so a saved
+    scenario cannot cause side effects by existing.
+    """
+    if not principal.can("eval:write"):
+        raise Forbidden("missing permission eval:write")
+
+    script = [str(turn).strip() for turn in payload.script if str(turn).strip()]
+    if not script:
+        raise BadRequest("script needs at least one non-empty customer turn")
+    if len(script) > 50:
+        raise BadRequest("script is bounded to 50 customer turns per scenario")
+
+    expectations = payload.expectations or {}
+    unknown = set(expectations) - _ALLOWED_EXPECTATION_KEYS
+    if unknown:
+        raise BadRequest(
+            f"unknown expectation keys: {sorted(unknown)} — allowed: "
+            f"{sorted(_ALLOWED_EXPECTATION_KEYS)}"
+        )
+
+    if payload.suite_id is not None:
+        suite = (
+            (
+                await db.execute(
+                    select(EvaluationSuite).where(
+                        EvaluationSuite.id == payload.suite_id,
+                        EvaluationSuite.tenant_id == principal.tenant_id,
+                        EvaluationSuite.deleted_at.is_(None),
+                    )
+                )
+            )
+            .scalars()
+            .first()
+        )
+        if suite is None:
+            raise NotFound("evaluation suite not found")
+    else:
+        suite = await evaluation.ensure_default_suite(db, principal.tenant_id)
+
+    base_key = (payload.key or payload.title).strip().lower()
+    base_key = "".join(ch if ch.isalnum() or ch in "-_" else "-" for ch in base_key)[:140]
+    key = base_key
+    suffix = 1
+    while True:
+        clash = (
+            await db.execute(select(EvaluationCase).where(EvaluationCase.key == key))
+        ).scalars().first()
+        if clash is None:
+            break
+        suffix += 1
+        if suffix > 50:
+            raise Conflict("could not derive a unique scenario key — pass an explicit key")
+        key = f"{base_key}-{suffix}"
+
+    case = EvaluationCase(
+        tenant_id=principal.tenant_id,
+        suite_id=suite.id,
+        key=key,
+        title=payload.title,
+        language=ScenarioLanguage(payload.language),
+        tags=[str(t) for t in payload.tags][:10],
+        script=script,
+        expectations=expectations,
+        requires_hardware=False,
+    )
+    db.add(case)
+    await db.commit()
+    await db.refresh(case)
+    return EvaluationCasePublic.model_validate(case)
+
+
+@router.delete("/cases/{case_id}", response_model=Message)
+async def delete_case(
+    case_id: uuid.UUID, principal: TenantPrincipal, db: DbSession
+) -> Message:
+    """Delete a CUSTOM scenario. The built-in regression corpus is protected."""
+    if not principal.can("eval:write"):
+        raise Forbidden("missing permission eval:write")
+    case = (
+        (
+            await db.execute(
+                select(EvaluationCase).where(
+                    EvaluationCase.id == case_id,
+                    EvaluationCase.tenant_id == principal.tenant_id,
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if case is None:
+        raise NotFound("scenario not found")
+    builtin_keys = {scenario.key for scenario in evaluation.ALL_SCENARIOS}
+    if case.key in builtin_keys:
+        raise Conflict(
+            "this is a built-in regression scenario and cannot be deleted — "
+            "the corpus is part of the release baseline"
+        )
+    await db.delete(case)
+    await db.commit()
+    return Message(message="scenario deleted")

@@ -589,8 +589,16 @@ async def run_suite(
     suite: EvaluationSuite | None = None,
     languages: list[str] | None = None,
     max_cases: int = 200,
+    tool_mode: str = "none",
 ) -> EvaluationRun:
-    """Execute the suite in text mode and persist every result."""
+    """Execute the suite in text mode and persist every result.
+
+    ``tool_mode`` is the side-effect policy (V2 §6-C): ``"none"`` — the default —
+    binds NO tools to the session, so the batch cannot create tickets, bookings
+    or any other write; cases that expect tool calls are then SKIPPED with an
+    explicit reason instead of being scored as the model failing to choose a
+    tool. ``"real"`` enables the agent's bound tools for this batch only.
+    """
     if suite is None:
         suite = await ensure_default_suite(db, tenant_id)
 
@@ -611,6 +619,7 @@ async def run_suite(
             "ram_gb": round(hardware.ram_total_gb, 1),
             "gpu": hardware.best_gpu.name,
             "mode": "text",
+            "tool_mode": tool_mode,
             "commercial_mode": settings.commercial_mode,
         },
     )
@@ -662,6 +671,25 @@ async def run_suite(
             )
             continue
 
+        expectations = case.expectations or {}
+        if tool_mode == "none" and expectations.get("expected_tools"):
+            skipped += 1
+            db.add(
+                EvaluationResult(
+                    run_id=run.id,
+                    case_key=case.key,
+                    status=RunStatus.SKIPPED,
+                    criteria={},
+                    skip_reason=(
+                        "this case expects tool calls; tool execution is OFF for this batch "
+                        "(side effects are off by default) — re-run with tool_mode=real to "
+                        "exercise the tools. Not a model failure."
+                    ),
+                    duration_ms=0.0,
+                )
+            )
+            continue
+
         built = await build_router_for_tenant(db, tenant_id)
         config = AgentSessionConfig(
             agent_id=str(agent.id),
@@ -684,8 +712,14 @@ async def run_suite(
             is_recording=False,
             custom_vocabulary=list(agent.custom_vocabulary),
             timezone=agent.timezone,
-            enabled_tools=[b.tool_name for b in bindings],
-            permissions=frozenset({f"tool:{b.tool_name}" for b in bindings}),
+            enabled_tools=(
+                [b.tool_name for b in bindings] if tool_mode == "real" else []
+            ),
+            permissions=(
+                frozenset({f"tool:{b.tool_name}" for b in bindings})
+                if tool_mode == "real"
+                else frozenset()
+            ),
         )
 
         session = AgentSession(

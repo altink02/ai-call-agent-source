@@ -215,3 +215,21 @@ class EvaluationRunRequest(BaseModel):
     #: Text-mode runs need no audio hardware and are always available.
     mode: str = Field(default="text", max_length=20)
     max_cases: int = Field(default=200, ge=1, le=2000)
+    #: Side-effect policy for the run (V2 §6-C): "none" (default — the agent
+    #: cannot execute any tool; cases expecting tools are skipped with the
+    #: reason, never scored as a model failure) or "real" (agent's bound tools
+    #: execute — owner explicitly accepts side effects for this batch).
+    tool_mode: str = Field(default="none", pattern="^(none|real)$")
+
+
+class EvaluationCaseCreate(BaseModel):
+    """A saved client-simulation scenario (deterministic scripted customer)."""
+
+    title: str = Field(min_length=1, max_length=300)
+    key: str | None = Field(default=None, max_length=160)
+    language: str = Field(default="de", pattern="^(de|sq|en|mixed)$")
+    #: Customer turns in order — the bounded batch (<= 50 turns).
+    script: list[str] = Field(min_length=1, max_length=50)
+    expectations: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    suite_id: uuid.UUID | None = None

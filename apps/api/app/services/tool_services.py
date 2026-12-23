@@ -28,6 +28,7 @@ import asyncio
 import hashlib
 import uuid
 from collections.abc import Awaitable, Callable
+from datetime import date, datetime
 from typing import Any
 
 from sqlalchemy import select
@@ -166,6 +167,45 @@ class ToolServices:
             )
         )
         await self.db.commit()
+
+    # -- calendar (V2 §10: one implementation shared with the owner Calendar API) --------
+
+    async def list_slots(
+        self, *, days: int = 7, duration_minutes: int = 30, day_from: date | None = None
+    ) -> list[datetime]:
+        from app.services.appointments import list_slots as _list_slots
+
+        return await _list_slots(
+            self.db,
+            self.tenant_id,
+            day_from=day_from,
+            days=days,
+            duration_minutes=duration_minutes,
+        )
+
+    async def book_appointment(
+        self,
+        *,
+        start_at: datetime,
+        duration_minutes: int = 30,
+        service: str | None = None,
+        notes: str = "",
+        contact_id: uuid.UUID | None = None,
+        external_id: str | None = None,
+    ) -> dict[str, Any]:
+        from app.services.appointments import book as _book
+
+        return await _book(
+            self.db,
+            self.tenant_id,
+            start_at=start_at,
+            duration_minutes=duration_minutes,
+            service=service,
+            notes=notes,
+            contact_id=contact_id,
+            call_id=self.call_id,
+            external_id=external_id,
+        )
 
     # -- the dict the tools read ---------------------------------------------------------
 
@@ -372,6 +412,8 @@ class ToolServices:
             "opt_out_writer": self.record_opt_out,
             "event_recorder": self.record_event,
             "ticket_creator": self.create_ticket,
+            "slot_lister": self.list_slots,
+            "appointment_booker": self.book_appointment,
             "callback_scheduler": self.queue_callback,
             "timezone": self.timezone,
         }

@@ -1343,6 +1343,163 @@ def _register_messaging(registry: ToolRegistry) -> None:
 # --------------------------------------------------------------------------------------
 
 
+def _register_calendar(registry: ToolRegistry) -> None:
+    """Real availability + booking (V2 §10), upgrading two declared stubs.
+
+    Both tools delegate to ``app.services.appointments`` — the exact module the
+    owner's Calendar API uses — so agent bookings and owner bookings share the
+    anti-double-book and idempotency rules. Availability that has never been
+    configured is reported as an unconfigured capability, never as a guess.
+    """
+
+    @registry.tool(
+        "list_available_slots",
+        "List bookable appointment slots for the next few days.",
+        ToolCategory.CALENDAR,
+        parameters={
+            "type": "object",
+            "properties": {
+                "days": {"type": "integer", "minimum": 1, "maximum": 30},
+                "duration_minutes": {"type": "integer", "minimum": 5, "maximum": 600},
+                "from_date": {"type": "string", "description": "ISO date, defaults to today"},
+            },
+        },
+        side_effect=SideEffect.READ_ONLY,
+    )
+    async def list_available_slots(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        from datetime import date as _date
+
+        from app.services.appointments import AvailabilityNotConfigured
+
+        svc = context.services.get("slot_lister")
+        if svc is None:
+            return ToolResult(ok=False, error="slot listing is not available in this session")
+        day_from = None
+        raw = arguments.get("from_date")
+        if isinstance(raw, str) and raw:
+            try:
+                day_from = _date.fromisoformat(raw[:10])
+            except ValueError:
+                return ToolResult(ok=False, error=f"from_date must be an ISO date: {raw!r}")
+        try:
+            slots = await svc(
+                days=int(arguments.get("days", 7)),
+                duration_minutes=int(arguments.get("duration_minutes", 30)),
+                day_from=day_from,
+            )
+        except AvailabilityNotConfigured as exc:
+            return ToolResult(
+                ok=False,
+                error=str(exc),
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Die Terminverfügbarkeit ist noch nicht eingerichtet — ich kann "
+                        "Ihnen daher keine Uhrzeiten anbieten.",
+                        "en": "Appointment availability isn't set up yet, so I can't offer "
+                        "you any times.",
+                        "sq": "Oraret e disponueshme nuk janë ende të konfiguruara, prandaj "
+                        "nuk mund t'ju ofroj orare.",
+                    },
+                ),
+            )
+        except Exception as exc:
+            logger.warning("slot listing failed: %s", exc)
+            return ToolResult(ok=False, error=f"slot listing failed: {type(exc).__name__}")
+        iso = [s.isoformat() for s in slots[:40]]
+        return ToolResult(
+            ok=True,
+            data={"slots": iso, "count": len(iso)},
+            spoken=_say(
+                context.language,
+                {
+                    "de": f"Ich habe {len(iso)} Terminvorschläge gefunden.",
+                    "en": f"I found {len(iso)} appointment slots.",
+                    "sq": f"Gjeta {len(iso)} orare të mundshme.",
+                },
+            ),
+        )
+
+    @registry.tool(
+        "book_appointment",
+        "Book an appointment at a specific time (server-checked for double-booking).",
+        ToolCategory.CALENDAR,
+        parameters={
+            "type": "object",
+            "properties": {
+                "start_at": {"type": "string", "description": "ISO 8601 with timezone offset"},
+                "duration_minutes": {"type": "integer", "minimum": 5, "maximum": 600},
+                "service": {"type": "string", "maxLength": 200},
+                "notes": {"type": "string", "maxLength": 2000},
+                "idempotency_key": {"type": "string", "maxLength": 120},
+            },
+            "required": ["start_at"],
+        },
+        side_effect=SideEffect.WRITE,
+        requires_confirmation=True,
+    )
+    async def book_appointment(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
+        from datetime import datetime as _dt
+
+        from app.services.appointments import AvailabilityNotConfigured
+        from app.services.appointments import Conflict as SlotConflict
+
+        svc = context.services.get("appointment_booker")
+        if svc is None:
+            return ToolResult(ok=False, error="appointment booking is not available in this session")
+        raw_start = str(arguments.get("start_at") or "")
+        try:
+            start = _dt.fromisoformat(raw_start)
+        except ValueError:
+            return ToolResult(ok=False, error=f"start_at must be ISO 8601 with offset: {raw_start!r}")
+        if start.tzinfo is None:
+            return ToolResult(ok=False, error="start_at must include a timezone offset")
+        try:
+            created = await svc(
+                start_at=start,
+                duration_minutes=int(arguments.get("duration_minutes", 30)),
+                service=arguments.get("service"),
+                notes=str(arguments.get("notes") or ""),
+                contact_id=_uuid_or_none(context.contact_id),
+                external_id=str(arguments.get("idempotency_key") or "") or None,
+            )
+        except SlotConflict as exc:
+            # The stored row was NOT written — say so, never claim a booking.
+            return ToolResult(
+                ok=False,
+                error=str(exc),
+                spoken=_say(
+                    context.language,
+                    {
+                        "de": "Dieser Termin ist bereits belegt — ich nüchne ihn nicht als "
+                        "gebucht und suche Ihnen stattdessen eine andere Zeit.",
+                        "en": "That time is already booked — I won't claim it as booked and "
+                        "will look for another time instead.",
+                        "sq": "Ky orar është i zënë — nuk e deklaroj si të rezervuar dhe "
+                        "kërkoj një orar tjetër.",
+                    },
+                ),
+            )
+        except AvailabilityNotConfigured as exc:
+            return ToolResult(ok=False, error=str(exc))
+        except Exception as exc:
+            logger.warning("appointment write failed: %s", exc)
+            return ToolResult(ok=False, error=f"booking failed: {type(exc).__name__}")
+        stored_start = str(created.get("start_at") or raw_start)
+        return ToolResult(
+            ok=bool(created.get("id")),
+            data=created,
+            spoken=_say(
+                context.language,
+                {
+                    "de": f"Termin gebucht für {stored_start}.",
+                    "en": f"Appointment booked for {stored_start}.",
+                    "sq": f"Termini u rezervua për {stored_start}.",
+                },
+            ),
+        )
+
+
 def _register_generic(registry: ToolRegistry) -> None:
     @registry.tool(
         "transform_json",
@@ -1490,6 +1647,7 @@ def get_tool_registry() -> ToolRegistry:
     _register_sales(registry)
     _register_messaging(registry)
     _register_generic(registry)
+    _register_calendar(registry)
 
     stats = registry.stats()
     logger.info(
