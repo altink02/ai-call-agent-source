@@ -19,9 +19,9 @@ external or hardware blocker.
 |---|---|---|
 | 1 | Six-group navigation, visual redesign foundations, Agents → Voice & Test (Chat & Listen, read-aloud, Replay, activity) | Done — `33b8d96`, `59d207d` |
 | 2 | Six-group Settings, Channels → WhatsApp saved configuration, light/dark/system theme, business/privacy settings | Done — `5cc4f3e` |
-| 3 | WhatsApp isolation/mapping/effects findings (this segment), Client Simulations | In progress |
-| 4 | Calendar scheduling depth, business-module workflows, channel transport fixtures | Partially |
-| 5 | Whole-product regression, evidence pack, final handover | Pending |
+| 3 | WhatsApp isolation/mapping/effects findings (A/B/C), Client Simulations (backend+UI), calendar booking/tools/business hours | Done — `a904684`, `162094b`, `2cc4d76` |
+| 4 | Remaining business-module depth (reports UI, import/export polish), channel transport fixtures | Partially — see §4/§5 |
+| 5 | Whole-product regression + evidence pack (browser run DONE at `2cc4d76`), final handover | Evidence done; handover this segment |
 
 ---
 
@@ -40,7 +40,7 @@ external or hardware blocker.
 
 | Requirement | Implemented source | Evidence | Remaining | Blocker |
 |---|---|---|---|---|
-| Light/dark/system themes, neutral surfaces, one accent, semantic status | `globals.css` (dark `@theme` + `[data-theme="light"]` overrides), `layout.tsx` no-flash boot script, `components/theme-switcher.tsx` | WCAG contrast calculations documented in `globals.css`; switcher on Settings → Appearance | Real browser screenshots desktop/mobile both themes (attempt in evidence phase) | Headless browser binaries not preinstalled — being bootstrapped from npm-registry packages; falls back to `EXTERNAL_BLOCKED` if unavailable |
+| Light/dark/system themes, neutral surfaces, one accent, semantic status | `globals.css` (dark `@theme` + `[data-theme="light"]` overrides), `layout.tsx` no-flash boot script, `components/theme-switcher.tsx` | WCAG contrast calculations documented in `globals.css`; switcher on Settings → Appearance | Real browser screenshots desktop/mobile both themes: **DONE** — `docs/evidence/v2/screenshots/` (13 PNGs, 1440+390, light+dark) + `browser_run.json` (0 console errors, 0 failed requests) | — | — |
 | 14–16px body, local fonts, status not colour-alone, reduced motion, focus rings, keyboard nav | existing token layer + semantic pill text everywhere | build; app-shell test | Full keyboard/zoom audit in browser pass | — |
 | Human language labels (no flag-only) | `lang.*` dict keys, `languageLabel()` in studio | dict tests (existing locale tests) | — | — |
 
@@ -51,7 +51,7 @@ external or hardware blocker.
 | Configure \| Voice & Test \| Activity, compact header, test-config strip | `agent-studio.tsx` (`CONFIGURE_TABS`, `TestConfigStrip`) | Agent page sections; `?section=` deep link | tsc/build | Collapsed advanced prompt/tools panel polish | — |
 | Mode A Chat & Listen: typed composer, read-aloud, Replay/Stop via `POST /voice/speak` (real TTS chain, no LLM re-run), action cards, failure notes | `studio-playground.tsx`, `voice.py` (`/voice/speak`), `actions/voice.ts` | Type → reply → Replay (synthesis only) | `test_voice_speak.py` (4), vitest | "Correct this answer"/"Save as test"/"View source" per-reply actions | — |
 | Mode B Live Voice: start/end, mic select, mute, levels, transcript, interruption, truthful states | `studio-voice.tsx` | Live panel in Voice & Test | local unit coverage of state machine (reported by earlier phases) | Sandbox verification of real mic/audio | **Hardware**: no microphone/audio device in sandbox; owner mic test is the acceptance (prior phase: owner mic PASSED) |
-| Mode C Client Simulations: saved scenarios, bounded batches, 4 visibly-distinguished modes, side effects OFF default, evidence per criterion | In progress this segment (`simulations` panel + API) | Voice & Test → Client Simulations | targeted tests this segment | Adaptive-AI customer mode, audio-replay mode, conversion of failures | Audio-replay mode needs recorded fixtures — synthetic only in sandbox |
+| Mode C Client Simulations: saved scenarios, bounded batches, 4 visibly-distinguished modes, side effects OFF default, evidence per criterion | `studio-simulations.tsx` + `evals.py` case CRUD + `tool_mode` runs | Voice & Test → Client Simulations (screenshot evidence) | `tests/test_simulations.py` (6) | Adaptive-AI customer mode, audio-replay mode, mid-run stop (runs synchronous + bounded by design) | Adaptive-AI needs a second local model; audio-replay needs recorded fixtures + audio hardware |
 
 ## 4. Business workflows (§10–11)
 
@@ -59,7 +59,7 @@ external or hardware blocker.
 |---|---|---|---|---|---|
 | Contacts: create/archive/search/dedup/import-preview/export/consent/DNC/timeline | `contacts/page.tsx`, `contacts.py` API | Customers → Contacts | API tests (contacts suite) | import-preview/export UI depth | — |
 | Tickets / Callbacks (server-owned pending actions, safe retries) | `customers/page.tsx` `?view=tickets/callbacks`, pending-action engine (earlier phases) | Customers hub | `test_*` pending suites from earlier phases | — | — |
-| Calendar: services/hours/holidays/TZ slots, book/reschedule/cancel, idempotent anti-double-book | `calendar.py` (list) + booking endpoints this segment; `calendar/page.tsx` | Calendar page → book/reschedule/cancel | `test_calendar_api.py` (list) + booking tests this segment | Services/hours/holiday admin UI if absent from API | — |
+| Calendar: services/hours/holidays/TZ slots, book/reschedule/cancel, idempotent anti-double-book | `services/appointments.py` + `calendar.py` slots/book/reschedule/cancel + `list_available_slots`/`book_appointment` tools + `calendar-manager.tsx` + business-hours editor | Calendar page books from configured hours; agent tool shares the implementation | `test_calendar_booking.py` (6) + `test_calendar_api.py` (4) + screenshot | Named "services" catalogue (free-text service field exists; catalogue UI remaining) | — |
 | Conversations: persist test+live sessions, versions, tool outcomes, labels | `calls/page.tsx`, `TestTurn`/`Call` models | Conversations list/detail | cross-tenant & worker suites | — | — |
 | Campaigns: drafts/dry-run/consent gates, live dialling blocked until gates pass | `campaigns/page.tsx`, `campaigns.py` | Campaigns page | campaign API tests | — | — |
 | Reports: saved-record metrics, 20:00 Europe/Belgrade scheduler with idempotency, email/Telegram off until approved | `ScheduledJob`/`RetentionJob` models, system evidence page | System → Evidence | scheduler idempotency tests (earlier) | Full reports page = **NOT_READY** (metrics read endpoints exist under system; a dedicated Reports UI is remaining work) | Email/Telegram sending intentionally off (owner approval required) |
@@ -98,15 +98,29 @@ external or hardware blocker.
 | Requirement | State |
 |---|---|
 | Production frontend build | `npm run build` green (checkpoint gates) |
-| Browser automation from Home through every visible primary action | Evidence phase this segment — headless Chromium bootstrap; if the binary cannot be obtained, recorded as `EXTERNAL_BLOCKED` with exact reason (no browser binary, browser CDN unreachable) |
+| Browser automation from Home through every visible primary action | **DONE at `2cc4d76`** — `docs/evidence/v2/browser_run.json`: login → Home → Open agent test → Voice & Test → typed message → simulations mode → settings/channels → appearance → calendar; 13 screenshots, 0 console errors, 0 failed requests, production build, isolated temp DB (owner data untouched). NOT yet covered: every primary action in every module (remaining flows covered by API tests — see gap note) |
 | Before/after screenshots both themes, desktop + mobile | Evidence phase; sandbox screenshots explicitly labelled as sandbox |
 | Simulated vs real-model vs synthetic-audio vs real-mic vs external-account evidence kept separate | Enforced in evidence JSON (`evidence_class` field) |
 | Docker/PostgreSQL | `NOT_RUN` (never claimed) |
 
 ---
 
+## Test counts (reconciled at handover)
+
+| Gate | Command | Result |
+|---|---|---|
+| Ruff | `.venv/bin/ruff check .` | clean |
+| Typecheck | `python scripts/dev.py typecheck` | 118 files, no issues |
+| Pytest | `.venv/bin/python -m pytest tests/ -q -o addopts=` | **519 passed** |
+| Migrations | `.venv/bin/alembic -c alembic.ini check` | no new operations (head `p31a0bfref01` unchanged) |
+| Frontend types | `npx tsc --noEmit` (apps/web) | clean |
+| Frontend unit | `npm test` (apps/web) | 10 passed |
+| Production build | `npm run build` (apps/web) | success |
+| Browser evidence | `node run-evidence.mjs` (isolated stack) | 13 screenshots, 0 console errors, 0 failed requests |
+
 ## Known gaps explicitly NOT claimed
 
 - Microphone capture, subjective voice quality, real WhatsApp delivery/placement, Meta eligibility — all external/hardware; prior acceptance statuses (owner mic PASSED, multilingual accuracy FAILED, end-to-end latency FAILED) are preserved against their original revisions.
-- Reports UI, adaptive-AI simulation customer and audio-replay simulation mode are `NOT_READY` with named remaining work (see §3/§4 tables).
+- Reports UI, adaptive-AI simulation customer, audio-replay simulation mode, named "services" catalogue and mid-run simulation stop are `NOT_READY` with named remaining work (see §3/§4 tables).
+- Browser click-through covered the canonical flows (Home → agent → Voice & Test typed message + simulations, Settings → Channels → WhatsApp, Calendar, Appearance); remaining per-module primary actions are verified at API level only, not yet clicked in a browser — an explicit gap, not a claim of full click coverage.
 - WorkBuddy's V2 failure report against `055ff3b`/`c2f9b6b` remains valid for that revision and is not erased by newer UI work.

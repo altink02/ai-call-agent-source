@@ -4,7 +4,7 @@
   "generated_for": "V2 release scope (01_ARENA_COMPLETE_PRODUCT_V2.md)",
   "source": {
     "branch": "arena/f5ba8a97-ai-call-agent-source",
-    "sha_at_generation": "5cc4f3e"
+    "sha_at_generation": "2cc4d76"
   },
   "status_values": [
     "IMPLEMENTED",
@@ -181,10 +181,10 @@
         "console/test"
       ],
       "checks": [
-        "tests/test_simulations.py"
+        "tests/test_simulations.py (6)"
       ],
       "status": "LOCALLY_VERIFIED",
-      "notes": "deterministic scripted + mocked-unit modes; adaptive-AI customer and audio-replay modes NOT_READY"
+      "notes": "scripted x real mode implemented (tool_mode none|real, skip semantics, scenario CRUD, UI); adaptive-AI customer and audio-replay modes NOT_READY; mid-run stop not available (runs synchronous + bounded)"
     },
     {
       "id": "settings.index",
@@ -243,9 +243,9 @@
         "meta graph (external)"
       ],
       "checks": [
-        "tests/test_settings_api.py",
-        "tests/test_whatsapp_isolation.py",
-        "tests/test_whatsapp_webhook_flow.py"
+        "tests/test_settings_api.py (8)",
+        "tests/test_whatsapp_isolation.py (7)",
+        "tests/test_whatsapp_webhook_flow.py (3)"
       ],
       "status": "LOCALLY_VERIFIED",
       "notes": "Test connection + register webhook reach graph.facebook.com only when network allows; sandbox reports honest network failure. Live test always not_run."
@@ -330,10 +330,11 @@
         "agents timezone"
       ],
       "checks": [
-        "tests/test_calendar_api.py"
+        "tests/test_calendar_booking.py (6)",
+        "tests/test_calendar_api.py (4)"
       ],
       "status": "LOCALLY_VERIFIED",
-      "notes": "services/hours/holiday admin UI NOT_READY"
+      "notes": "slots/book/reschedule/cancel + business hours/holidays + agent tools share services/appointments.py; named service catalogue UI remaining"
     },
     {
       "id": "contacts.tickets.callbacks",
@@ -494,7 +495,8 @@
       "location": [
         "docs/RELEASE_SCOPE.md",
         "docs/module_manifest.json",
-        "scripts/release_check_v2.py"
+        "scripts/release_check_v2.py",
+        "docs/evidence/v2/browser_run.json"
       ],
       "actions": [
         "compare_revision"
@@ -527,9 +529,11 @@
       "deps": [
         "headless chromium binary"
       ],
-      "checks": [],
-      "status": "NOT_READY",
-      "notes": "In progress this segment; falls back to EXTERNAL_BLOCKED if no browser binary obtainable"
+      "checks": [
+        "docs/evidence/v2/browser_run.json"
+      ],
+      "status": "LOCALLY_VERIFIED",
+      "notes": "Done at 2cc4d76: docs/evidence/v2/browser_run.json + 13 screenshots (1440/390, light/dark, production build, isolated stack, 0 console errors). Full per-module click coverage remains partial (see RELEASE_SCOPE gap note)."
     }
   ]
 }
