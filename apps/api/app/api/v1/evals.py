@@ -749,7 +749,7 @@ async def adaptive_simulation(
 
         return f"data: {_json.dumps(event, ensure_ascii=False)}\n\n"
 
-    scoring_outcome: dict[str, Any] = {"criteria": {}, "score": None}
+    scoring_outcome: dict[str, Any] = {"criteria": {}, "score": None, "coverage": {}}
 
     async def save_run(final_outcome: str) -> uuid.UUID:
         scoring = score_adaptive_run(
@@ -760,9 +760,13 @@ async def adaptive_simulation(
             scenario_text=f"{payload.scenario} {payload.goal}",
             tool_mode=payload.tool_mode,
             persona=payload.persona,
+            allowed_tools=(
+                {str(b.name) for b in bindings} if payload.tool_mode == "real" else None
+            ),
         )
         scoring_outcome["criteria"] = scoring["criteria"]
         scoring_outcome["score"] = scoring["score"]
+        scoring_outcome["coverage"] = scoring["coverage"]
         run = EvaluationRun(
             tenant_id=principal.tenant_id,
             agent_id=agent.id,
@@ -804,6 +808,7 @@ async def adaptive_simulation(
                     "config_source": config_source,
                     "objective": scoring["criteria"],
                     "score": scoring["score"],
+                    "coverage": scoring["coverage"],
                     "grading": "deterministic rules — no model graded its own answer",
                 },
                 transcript=transcript,
@@ -898,6 +903,10 @@ async def adaptive_simulation(
                             "role": "tool",
                             "name": execution.name,
                             "ok": execution.ok,
+                            # kept for the deterministic graders: duration,
+                            # hours and committed-change verification
+                            "arguments": dict(execution.arguments or {}),
+                            "result": dict(execution.result or {}),
                         }
                     )
                 customer_history.append(ChatMessage.user(line))
@@ -943,6 +952,7 @@ async def adaptive_simulation(
                         "simulated": True,
                         "criteria": scoring_outcome["criteria"],
                         "score": scoring_outcome["score"],
+                        "coverage": scoring_outcome["coverage"],
                     }
                 )
             except Exception:

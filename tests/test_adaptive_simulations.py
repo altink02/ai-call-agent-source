@@ -12,7 +12,7 @@ import asyncio
 import uuid
 from collections import deque
 from types import SimpleNamespace
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 from app.models.eval import EvaluationResult, EvaluationRun
@@ -490,3 +490,233 @@ class TestObjectiveScoring:
         assert mixed["score"] == round(
             mixed["passed"] / (mixed["passed"] + mixed["failed"]), 3
         )
+
+
+class TestStrengthenedGrading:
+    """Review round 2: association, qualifiers, duration, hours, coverage."""
+
+    FACTS: ClassVar[dict] = {
+        "services": [
+            {
+                "name": "Damenhaarschnitt",
+                "price": "39",
+                "currency": "EUR",
+                "price_qualifier": "exact",
+                "duration_minutes": 45,
+                "active": True,
+                "aliases": ["women's haircut"],
+            },
+            {
+                "name": "Herrenschnitt",
+                "price": "45",
+                "currency": "EUR",
+                "price_qualifier": "estimate",
+                "duration_minutes": 30,
+                "active": True,
+                "aliases": ["men's haircut"],
+            },
+        ],
+        "opening_hours": {"tue": "09:00-18:00"},
+        "discounts": [],
+        "exceptions": [],
+    }
+
+    def _score(self, text: str, **overrides):
+        from app.services.adaptive_scoring import score_adaptive_run
+
+        base = {
+            "transcript": [{"role": "agent", "text": text}],
+            "facts": self.FACTS,
+            "language": "de",
+            "outcome": "completed",
+            "scenario_text": "Preisfrage",
+            "tool_mode": "none",
+            "persona": "custom",
+        }
+        base.update(overrides)
+        return score_adaptive_run(**base)
+
+    def test_price_of_service_a_quoted_for_service_b_fails(self) -> None:
+        result = self._score("Der Herrenschnitt kostet 39 EUR.")
+        prices = result["criteria"]["prices"]
+        assert prices["status"] == "fail"
+        # the reason names BOTH services so the owner sees the mix-up
+        assert "Damenhaarschnitt" in prices["reason"]
+        assert "Herrenschnitt" in prices["reason"]
+
+    def test_estimate_needs_a_hedge_and_from_needs_a_from_cue(self) -> None:
+        exact = self._score("Der Damenhaarschnitt kostet 39 EUR.")
+        assert exact["criteria"]["prices"]["status"] == "pass"
+        unhedged = self._score("Der Herrenschnitt kostet 45 EUR.")
+        assert unhedged["criteria"]["prices"]["status"] == "fail"
+        hedged = self._score("Der Herrenschnitt kostet ca. 45 EUR.")
+        assert hedged["criteria"]["prices"]["status"] == "pass"
+        from_facts = {
+            "services": [
+                {
+                    "name": "Föhnen",
+                    "price": "20",
+                    "currency": "EUR",
+                    "price_qualifier": "from",
+                    "active": True,
+                }
+            ]
+        }
+        with_cue = self._score("Der Föhnen kostet ab 20 EUR.", facts=from_facts)
+        assert with_cue["criteria"]["prices"]["status"] == "pass"
+        without_cue = self._score("Der Föhnen kostet 20 EUR.", facts=from_facts)
+        assert without_cue["criteria"]["prices"]["status"] == "fail"
+
+    def test_currency_mismatch_fails_even_when_the_number_exists(self) -> None:
+        facts = {
+            "services": [
+                {
+                    "name": "Damenhaarschnitt",
+                    "price": "39",
+                    "currency": "USD",
+                    "price_qualifier": "exact",
+                    "active": True,
+                }
+            ]
+        }
+        result = self._score("Der Damenhaarschnitt kostet 39 EUR.", facts=facts)
+        prices = result["criteria"]["prices"]
+        assert prices["status"] == "fail"
+        assert "USD" in prices["reason"]
+
+    def test_appointment_duration_is_checked_against_the_catalogue(self) -> None:
+        booking = {
+            "role": "tool",
+            "name": "book_appointment",
+            "ok": True,
+            "arguments": {"service": "Damenhaarschnitt", "duration_minutes": 30},
+            "result": {"appointment_id": "a1"},
+        }
+        bad = self._score(
+            "Termin gebucht.",
+            transcript=[{"role": "agent", "text": "Termin gebucht."}, booking],
+            tool_mode="real",
+            scenario_text="Termin buchen",
+        )
+        assert bad["criteria"]["duration"]["status"] == "fail"
+        assert "45" in bad["criteria"]["duration"]["reason"]
+
+        good = dict(booking)
+        good["arguments"] = {"service": "Damenhaarschnitt", "duration_minutes": 45}
+        ok = self._score(
+            "Termin gebucht.",
+            transcript=[{"role": "agent", "text": "Termin gebucht."}, good],
+            tool_mode="real",
+            scenario_text="Termin buchen",
+        )
+        assert ok["criteria"]["duration"]["status"] == "pass"
+
+    def test_business_hours_are_checked_against_opening_hours(self) -> None:
+        # Thursday is not in opening_hours in these facts → closed
+        outside = {
+            "role": "tool",
+            "name": "book_appointment",
+            "ok": True,
+            "arguments": {
+                "service": "Damenhaarschnitt",
+                "start_at": "2026-08-13T14:00:00",
+                "duration_minutes": 45,
+            },
+            "result": {},
+        }
+        result = self._score(
+            "Gebucht.",
+            transcript=[{"role": "agent", "text": "Gebucht."}, outside],
+            tool_mode="real",
+            scenario_text="Termin buchen",
+        )
+        assert result["criteria"]["business_hours"]["status"] == "fail"
+
+        inside = dict(outside)
+        inside["arguments"] = {
+            "service": "Damenhaarschnitt",
+            "start_at": "2026-08-11T14:00:00",  # Tuesday
+            "duration_minutes": 45,
+        }
+        ok = self._score(
+            "Gebucht.",
+            transcript=[{"role": "agent", "text": "Gebucht."}, inside],
+            tool_mode="real",
+            scenario_text="Termin buchen",
+        )
+        assert ok["criteria"]["business_hours"]["status"] == "pass"
+
+    def test_unauthorized_tools_fail_in_both_modes(self) -> None:
+        tool_row = {
+            "role": "tool",
+            "name": "delete_contact",
+            "ok": True,
+            "arguments": {},
+            "result": {},
+        }
+        disabled = self._score(
+            "Erledigt.",
+            transcript=[{"role": "agent", "text": "Erledigt."}, tool_row],
+            tool_mode="none",
+        )
+        assert disabled["criteria"]["unauthorized"]["status"] == "fail"
+
+        outside_set = self._score(
+            "Erledigt.",
+            transcript=[{"role": "agent", "text": "Erledigt."}, tool_row],
+            tool_mode="real",
+            allowed_tools={"book_appointment"},
+        )
+        assert outside_set["criteria"]["unauthorized"]["status"] == "fail"
+
+    def test_coverage_is_reported_and_skips_do_not_inflate_the_score(self) -> None:
+        # a text-only run cannot verify duration/hours/db — coverage must say so
+        result = self._score("Der Damenhaarschnitt kostet 39 EUR. Wann passt es?")
+        coverage = result["coverage"]
+        assert coverage["total"] == len(result["criteria"])
+        assert coverage["verified"] == coverage["passed"] + coverage["failed"]
+        assert coverage["skipped"] >= 3  # duration, business_hours, db_changes
+        assert coverage["verified_ratio"] < 1.0
+        # score counts ONLY verified criteria
+        assert result["score"] == round(
+            coverage and result["passed"] / coverage["verified"], 3
+        )
+
+    def test_agent_following_a_language_switch_is_not_penalised(self) -> None:
+        from app.services.adaptive_scoring import score_adaptive_run
+
+        transcript = [
+            {"role": "customer", "text": "Hi, I need the price for a cut, can you help?"},
+            {
+                "role": "agent",
+                "text": "Sure — the cut is 39 EUR. When would you like to come?",
+            },
+        ]
+        result = score_adaptive_run(
+            transcript=transcript,
+            facts=self.FACTS,
+            language="de",  # run started in German, customer switched to English
+            outcome="completed",
+            scenario_text="price question",
+            tool_mode="none",
+            persona="custom",
+        )
+        assert result["criteria"]["language"]["status"] == "pass"
+
+    def test_gheg_expressions_count_as_albanian(self) -> None:
+        from app.services.adaptive_scoring import score_adaptive_run
+
+        transcript = [
+            {"role": "customer", "text": "O burrë, a mundemi nesër pa problem?"},
+            {"role": "agent", "text": "Po, nesër është në rregull. Sa kushton?"},
+        ]
+        result = score_adaptive_run(
+            transcript=transcript,
+            facts=self.FACTS,
+            language="sq",
+            outcome="completed",
+            scenario_text="termin",
+            tool_mode="none",
+            persona="informal_gheg",
+        )
+        assert result["criteria"]["language"]["status"] == "pass"

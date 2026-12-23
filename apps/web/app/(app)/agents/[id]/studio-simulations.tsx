@@ -98,6 +98,12 @@ export function StudioSimulations({ agentId, locale }: Props) {
     Record<string, { status: string; reason: string }> | null
   >(null);
   const [adScore, setAdScore] = useState<number | null>(null);
+  const [adCoverage, setAdCoverage] = useState<{
+    verified: number;
+    total: number;
+    inconclusive: number;
+    skipped: number;
+  } | null>(null);
   const abortRef = useRef<AbortController | null>(null);
 
   const PERSONAS = [
@@ -245,6 +251,12 @@ export function StudioSimulations({ agentId, locale }: Props) {
             message?: string;
             criteria?: Record<string, { status: string; reason: string }>;
             score?: number | null;
+            coverage?: {
+              verified: number;
+              total: number;
+              inconclusive: number;
+              skipped: number;
+            };
           };
           if (event.type === "turn" && event.role && event.text) {
             const turn = { role: event.role, text: event.text };
@@ -258,6 +270,7 @@ export function StudioSimulations({ agentId, locale }: Props) {
             setAdRunId(runId);
             if (event.criteria) setAdCriteria(event.criteria);
             if (event.score !== undefined) setAdScore(event.score);
+            if (event.coverage) setAdCoverage(event.coverage);
             if (event.saved && event.run_id) {
               setAdSaved((prev) => [
                 {
@@ -302,6 +315,7 @@ export function StudioSimulations({ agentId, locale }: Props) {
     setAdRunId(null);
     setAdCriteria(null);
     setAdScore(null);
+    setAdCoverage(null);
     try {
       const first = await runAdaptiveStream(false);
       // Version comparison: same scenario replayed against the published
@@ -555,6 +569,10 @@ export function StudioSimulations({ agentId, locale }: Props) {
             <span className="text-xs text-ink-secondary">
               {adOutcome}
               {adScore !== null ? ` · ${tr("sim.adaptiveScore")} ${adScore}` : ""}
+              {adCoverage
+                ? ` · ${tr("sim.adaptiveCoverage")} ${adCoverage.verified}/${adCoverage.total}` +
+                  ` (${adCoverage.inconclusive} inc · ${adCoverage.skipped} skip)`
+                : ""}
               {adRunId ? ` · ${tr("sim.adaptiveSaved")} ${adRunId.slice(0, 8)}` : ""}
             </span>
           ) : null}
@@ -895,13 +913,15 @@ function ModeCard({
 
 function StatusPill({ status, label }: { status: string; label: string }) {
   const cls =
-    status === "passed"
+    status === "passed" || status === "pass"
       ? "bg-ok-soft text-ok"
-      : status === "failed" || status === "error"
+      : status === "failed" || status === "fail" || status === "error"
         ? "bg-danger-soft text-danger"
-        : status === "skipped"
+        : status === "skipped" || status === "skip"
           ? "bg-warn-soft text-warn"
-          : "bg-surface-overlay text-ink-muted";
+          : status === "inconclusive"
+            ? "bg-info-soft text-info"
+            : "bg-surface-overlay text-ink-muted";
   return (
     <span className={`rounded-full px-2 py-0.5 text-[11px] font-semibold ${cls}`}>{label}</span>
   );
