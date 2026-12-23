@@ -271,6 +271,25 @@ export interface BusinessFacts {
 }
 
 /** A support ticket exactly as stored (Phase 3.1 correctness — the row the assistant announced). */
+/**
+ * An appointment booked through the agent's authorised booking tool.
+ * Status values arrive from the API enum and are shown as sent (see
+ * dictionaries.ts note on enum values).
+ */
+export interface AppointmentPublic {
+  id: string;
+  contact_id?: string | null;
+  call_id?: string | null;
+  location?: string | null;
+  service?: string | null;
+  status: string;
+  start_at: string;
+  end_at: string;
+  duration_minutes: number;
+  notes: string;
+  created_at: string;
+}
+
 export interface SupportTicketPublic {
   id: string;
   contact_id?: string | null;

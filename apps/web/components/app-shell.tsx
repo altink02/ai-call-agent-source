@@ -32,19 +32,23 @@ export function AppShell({ ctx, children }: { ctx: AppContext; children: ReactNo
   const { t, me, meError, locale } = ctx;
 
   /**
-   * Exactly the six owner-decided navigation groups, in order:
-   * Overview | Agents | Conversations | Contacts | Campaigns | Settings.
+   * Exactly the six owner-facing navigation groups, in order:
+   * Home | Agents | Conversations | Customers | Calendar | Settings.
    *
-   * Sub-pages live one level down and are linked from their group's landing
-   * page (knowledge under Agents; providers/tools/system under Settings) so the
-   * sidebar never offers a dead link. This flat six is pinned by the tests.
+   * (ARENA MASTER PROMPT V2 §3.) Customers is a hub whose secondary views are
+   * Contacts, Tickets, Callbacks and Campaigns; Calendar holds availability and
+   * appointments. Sub-pages live one level down and are linked from their
+   * group's landing page (knowledge under Agents; providers/tools/system under
+   * Settings) so the sidebar never offers a dead link. The legacy URLs
+   * `/contacts` and `/campaigns` keep working — they remain the full management
+   * pages behind the Customers hub. This flat six is pinned by the tests.
    */
   const items: NavItem[] = [
-    { href: "/", label: t("nav.overview") },
+    { href: "/", label: t("nav.home") },
     { href: "/agents", label: t("nav.agents") },
     { href: "/calls", label: t("nav.conversations") },
-    { href: "/contacts", label: t("nav.contacts") },
-    { href: "/campaigns", label: t("nav.campaigns") },
+    { href: "/customers", label: t("nav.customers") },
+    { href: "/calendar", label: t("nav.calendar") },
     { href: "/settings", label: t("nav.settings") },
   ];
 

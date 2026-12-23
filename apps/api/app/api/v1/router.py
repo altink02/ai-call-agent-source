@@ -7,6 +7,7 @@ from fastapi import APIRouter
 from app.api.v1 import (
     agents,
     auth,
+    calendar,
     calls,
     campaigns,
     contacts,
@@ -28,6 +29,7 @@ api_router.include_router(system.router)
 api_router.include_router(auth.router)
 api_router.include_router(agents.router)
 api_router.include_router(calls.router)
+api_router.include_router(calendar.router)
 api_router.include_router(contacts.router)
 api_router.include_router(knowledge.router)
 api_router.include_router(telephony.router)
