@@ -298,7 +298,7 @@ async def test_services_level_invariants(db_session: Any) -> None:
     assert all(s != taken_start for s in slots), "an occupied hour must not be offered"
 
     # Overlap detection refuses double-booking at the service level.
-    start = datetime(day.year, day.month, day.day, 16, 0, tzinfo=UTC)
+    start = datetime(day.year, day.month, day.day, 14, 0, tzinfo=UTC)
     created = await appointments.book(
         db_session,
         tenant.id,
@@ -329,3 +329,49 @@ async def test_services_level_invariants(db_session: Any) -> None:
     import uuid as _uuid
 
     await appointments.cancel(db_session, tenant.id, _uuid.UUID(created["id"]))
+
+
+async def test_booking_refuses_holidays_outside_hours_and_past(
+    client: Any, admin_session: dict[str, str], db_session: Any, _business_hours: Any
+) -> None:
+    """Holidays, closed weekdays, outside-hours and past times never book."""
+    tenant = _business_hours
+    holiday_day = datetime.now(UTC).date() + timedelta(days=5)
+    while holiday_day.weekday() >= 5:
+        holiday_day += timedelta(days=1)
+    original = dict(tenant.settings or {})
+    tenant.settings = {**original, "holidays": [holiday_day.isoformat()]}
+    await db_session.commit()
+    try:
+        holiday_dt = datetime(
+            holiday_day.year, holiday_day.month, holiday_day.day, 10, 0, tzinfo=UTC
+        )
+        r = client.post(
+            "/api/v1/calendar/appointments",
+            headers=admin_session,
+            json={"start_at": holiday_dt.isoformat(), "service": "cal-book-test"},
+        )
+        assert r.status_code == 409, r.text
+
+        outside = datetime.now(UTC).date() + timedelta(days=4)
+        while outside.weekday() >= 5:
+            outside += timedelta(days=1)
+        # 20:00 UTC = 21:00 Berlin, outside 09:00-17:00
+        out_dt = datetime(outside.year, outside.month, outside.day, 20, 0, tzinfo=UTC)
+        r2 = client.post(
+            "/api/v1/calendar/appointments",
+            headers=admin_session,
+            json={"start_at": out_dt.isoformat(), "service": "cal-book-test"},
+        )
+        assert r2.status_code == 409, r2.text
+
+        past = datetime.now(UTC) - timedelta(days=1)
+        r3 = client.post(
+            "/api/v1/calendar/appointments",
+            headers=admin_session,
+            json={"start_at": past.isoformat(), "service": "cal-book-test"},
+        )
+        assert r3.status_code == 409, r3.text
+    finally:
+        tenant.settings = original
+        await db_session.commit()

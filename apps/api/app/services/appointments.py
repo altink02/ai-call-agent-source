@@ -207,6 +207,37 @@ async def book(
             return _public(existing, replayed=True)
 
     end_at = start_at + timedelta(minutes=duration_minutes)
+
+    # Opening hours / holidays / past-time guard. When business hours are
+    # configured they are authoritative for agent and owner bookings alike:
+    # a holiday or out-of-hours request must never become a stored appointment
+    # just because the slot does not overlap another booking.
+    tenant = await _tenant(db, tenant_id)
+    config = business_hours_of(tenant)
+    if config["hours"]:
+        zone = ZoneInfo(config["timezone"])
+        local_start = start_at.astimezone(zone)
+        local_end = end_at.astimezone(zone)
+        if local_start.date().isoformat() in set(config["holidays"]):
+            raise Conflict("that date is a configured holiday — pick another day")
+        window = config["hours"].get(_WEEKDAY_KEYS[local_start.weekday()])
+        if not isinstance(window, dict):
+            raise Conflict("the business is closed on that weekday — pick another day")
+        open_t = _parse_hhmm(window.get("open"))
+        close_t = _parse_hhmm(window.get("close"))
+        if (
+            open_t is None
+            or close_t is None
+            or local_start.time() < open_t
+            or local_end.date() != local_start.date()
+            or local_end.time() > close_t
+        ):
+            raise Conflict(
+                f"that time is outside business hours ({window.get('open')}–{window.get('close')})"
+            )
+        if start_at <= datetime.now(zone):
+            raise Conflict("that time is in the past — pick a future slot")
+
     overlap = (
         (
             await db.execute(
