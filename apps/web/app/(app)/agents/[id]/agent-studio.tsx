@@ -16,7 +16,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useState, useTransition } from "react";
+import { useEffect, useState, useTransition } from "react";
 
 import { DeleteForm, PublishForm } from "./agent-actions";
 import { ExamplesPanel, PlaygroundPanel } from "./studio-playground";
@@ -34,7 +34,7 @@ import {
 import { Field, inputClass } from "@/components/form-controls";
 import { patchAgentAction, rollbackAgentAction } from "@/app/actions/agents";
 import { type Locale, translator } from "@/lib/dictionaries";
-import { formatDateTime, humanise } from "@/lib/format";
+import { formatDateTime, formatDuration, humanise } from "@/lib/format";
 import type {
   AgentDetail,
   AgentVersionPublic,
@@ -64,6 +64,43 @@ const TABS: TabKey[] = [
   "voice",
   "versions",
 ];
+
+/** Configure keeps the editing tabs; testing moved to Voice & Test (V2 §5). */
+const CONFIGURE_TABS: TabKey[] = [
+  "overview",
+  "instructions",
+  "playbook",
+  "rules",
+  "prompt",
+  "examples",
+  "versions",
+];
+
+const SECTION_LABEL_KEY: Record<SectionKey, string> = {
+  configure: "studio.sectionConfigure",
+  voice_test: "studio.sectionVoiceTest",
+  activity: "studio.sectionActivity",
+};
+
+const VOICE_MODE_LABEL_KEY: Record<VoiceTestMode, string> = {
+  chat: "studio.modeChat",
+  live: "studio.modeLive",
+};
+
+/**
+ * Human language labels (V2 §4): never a bare code chip, never a flag.
+ * Falls back to the raw code for a language without a display name.
+ */
+function languageLabel(code: string, t: (key: string) => string): string {
+  const base = code.split("-")[0].split("_")[0].toLowerCase();
+  const key = `lang.${base}`;
+  try {
+    const label = t(key);
+    return label === key ? code : label;
+  } catch {
+    return code;
+  }
+}
 
 const TAB_LABEL_KEY: Record<TabKey, string> = {
   overview: "studio.tabOverview",
@@ -102,6 +139,9 @@ const PLAYBOOK_FIELDS: Array<{ key: string; label: string }> = [
   { key: "required_confirmations", label: "Required confirmations" },
 ];
 
+export type SectionKey = "configure" | "voice_test" | "activity";
+export type VoiceTestMode = "chat" | "live";
+
 export interface StudioProps {
   agent: AgentDetail;
   versions: AgentVersionPublic[];
@@ -109,16 +149,42 @@ export interface StudioProps {
   draftPrompt: PromptPreview | null;
   publishedPrompt: PromptPreview | null;
   locale: Locale;
+  /** Deep-link target from Home's "Open agent test" (V2 §3/§5). */
+  initialSection?: SectionKey;
+  /** Most recent conversations for this agent (Activity section, V2 §5). */
+  recentCalls?: Array<{
+    id: string;
+    direction: string;
+    state: string;
+    started_at: string | null;
+    duration_seconds: number;
+    outcome: string | null;
+    language: string | null;
+  }>;
+  recentCallsError?: string | null;
 }
 
 export function AgentStudio(props: StudioProps) {
   const t = translator(props.locale);
+  const [section, setSection] = useState<SectionKey>(props.initialSection ?? "configure");
   const [tab, setTab] = useState<TabKey>("overview");
+  const [voiceMode, setVoiceMode] = useState<VoiceTestMode>("chat");
 
   const isPublished = props.agent.current_version_id !== null;
 
+  // Remember the owner's selection so Home's shortcut returns to THIS agent
+  // instead of picking an arbitrary first published demo agent (V2 §5).
+  useEffect(() => {
+    try {
+      localStorage.setItem("aca.lastAgentId", props.agent.id);
+    } catch {
+      // storage may be unavailable (private mode) — the shortcut falls back
+    }
+  }, [props.agent.id]);
+
   return (
     <div className="space-y-6">
+      {/* Compact header: identity + lifecycle status (V2 §5). */}
       <div className="flex flex-wrap items-center gap-3">
         <Link
           href="/agents"
@@ -133,6 +199,7 @@ export function AgentStudio(props: StudioProps) {
           {isPublished ? t("agents.published") : t("agents.notPublished")}
         </Pill>
         <Pill tone="neutral">{humanise(props.agent.direction)}</Pill>
+        <span className="text-xs text-ink-muted">{t("studio.headerHint")}</span>
       </div>
 
       {!isPublished ? (
@@ -143,33 +210,206 @@ export function AgentStudio(props: StudioProps) {
         />
       ) : null}
 
-      <nav className="flex flex-wrap gap-1 border-b border-line-subtle pb-px">
-        {TABS.map((key) => (
+      {/* Primary sections: Configure | Voice & Test | Activity (V2 §5). */}
+      <nav
+        aria-label={t("studio.sections")}
+        className="flex flex-wrap gap-1 border-b border-line-subtle pb-px"
+      >
+        {(["configure", "voice_test", "activity"] as SectionKey[]).map((key) => (
           <button
             key={key}
             type="button"
-            onClick={() => setTab(key)}
-            data-tab={key}
-            className={`-mb-px rounded-t-md px-3 py-2 text-xs font-medium border-b-2 ${
-              tab === key
+            onClick={() => setSection(key)}
+            data-section={key}
+            aria-current={section === key ? "page" : undefined}
+            className={`-mb-px rounded-t-md border-b-2 px-4 py-2 text-sm font-medium ${
+              section === key
                 ? "border-accent text-accent"
                 : "border-transparent text-ink-muted hover:text-ink-secondary"
             }`}
           >
-            {t(TAB_LABEL_KEY[key] as Parameters<typeof t>[0])}
+            {t(SECTION_LABEL_KEY[key] as Parameters<typeof t>[0])}
           </button>
         ))}
       </nav>
 
-      {tab === "overview" ? <OverviewTab {...props} /> : null}
-      {tab === "instructions" ? <InstructionsTab {...props} /> : null}
-      {tab === "playbook" ? <PlaybookTab {...props} /> : null}
-      {tab === "rules" ? <RulesTab {...props} /> : null}
-      {tab === "prompt" ? <PromptTab {...props} /> : null}
-      {tab === "examples" ? <ExamplesPanel {...props} /> : null}
-      {tab === "playground" ? <PlaygroundPanel {...props} /> : null}
-      {tab === "voice" ? <VoicePlaygroundPanel agent={props.agent} /> : null}
-      {tab === "versions" ? <VersionsTab {...props} /> : null}
+      {section === "configure" ? (
+        <div className="space-y-5">
+          <nav className="flex flex-wrap gap-1 border-b border-line-subtle pb-px">
+            {CONFIGURE_TABS.map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setTab(key)}
+                data-tab={key}
+                aria-current={tab === key ? "page" : undefined}
+                className={`-mb-px rounded-t-md border-b-2 px-3 py-2 text-xs font-medium ${
+                  tab === key
+                    ? "border-accent text-accent"
+                    : "border-transparent text-ink-muted hover:text-ink-secondary"
+                }`}
+              >
+                {t(TAB_LABEL_KEY[key] as Parameters<typeof t>[0])}
+              </button>
+            ))}
+          </nav>
+
+          {tab === "overview" ? <OverviewTab {...props} /> : null}
+          {tab === "instructions" ? <InstructionsTab {...props} /> : null}
+          {tab === "playbook" ? <PlaybookTab {...props} /> : null}
+          {tab === "rules" ? <RulesTab {...props} /> : null}
+          {tab === "prompt" ? <PromptTab {...props} /> : null}
+          {tab === "examples" ? <ExamplesPanel {...props} /> : null}
+          {tab === "versions" ? <VersionsTab {...props} /> : null}
+        </div>
+      ) : null}
+
+      {section === "voice_test" ? (
+        <div className="space-y-5">
+          <TestConfigStrip agent={props.agent} locale={props.locale} />
+
+          <nav
+            aria-label={t("studio.sectionVoiceTest")}
+            className="flex flex-wrap gap-1 border-b border-line-subtle pb-px"
+          >
+            {(["chat", "live"] as VoiceTestMode[]).map((key) => (
+              <button
+                key={key}
+                type="button"
+                onClick={() => setVoiceMode(key)}
+                data-voice-mode={key}
+                aria-current={voiceMode === key ? "page" : undefined}
+                className={`-mb-px rounded-t-md border-b-2 px-4 py-2 text-sm font-medium ${
+                  voiceMode === key
+                    ? "border-accent text-accent"
+                    : "border-transparent text-ink-muted hover:text-ink-secondary"
+                }`}
+              >
+                {t(VOICE_MODE_LABEL_KEY[key] as Parameters<typeof t>[0])}
+              </button>
+            ))}
+          </nav>
+
+          {voiceMode === "chat" ? <PlaygroundPanel {...props} /> : null}
+          {voiceMode === "live" ? <VoicePlaygroundPanel agent={props.agent} /> : null}
+        </div>
+      ) : null}
+
+      {section === "activity" ? <ActivityPanel {...props} /> : null}
+    </div>
+  );
+}
+
+/**
+ * Persistent test-configuration strip (V2 §5): the effective language, model,
+ * voice and draft/published source this agent's tests will actually use.
+ */
+function TestConfigStrip({ agent, locale }: { agent: AgentDetail; locale: Locale }) {
+  const t = translator(locale);
+  const isPublished = agent.current_version_id !== null;
+  return (
+    <div
+      className="flex flex-wrap items-center gap-x-5 gap-y-2 rounded-lg border border-line-subtle bg-surface-overlay px-4 py-2.5 text-xs"
+      data-testid="test-config-strip"
+    >
+      <span className="text-ink-muted">
+        {t("studio.stripLanguage")}:{" "}
+        <span className="font-medium text-ink-primary">
+          {languageLabel(agent.default_language, t as (key: string) => string)}
+        </span>
+      </span>
+      <span className="text-ink-muted">
+        {t("studio.stripModel")}:{" "}
+        <span className="font-mono font-medium text-ink-primary">
+          {agent.llm_model_key ?? t("studio.stripModelDefault")}
+        </span>
+      </span>
+      <span className="text-ink-muted">
+        {t("studio.stripVoice")}:{" "}
+        <span className="font-mono font-medium text-ink-primary">
+          {agent.voice_id ?? t("studio.stripVoiceDefault")}
+        </span>
+      </span>
+      <span className="text-ink-muted">
+        {t("studio.stripSource")}:{" "}
+        <Pill tone={isPublished ? "ok" : "warn"}>
+          {isPublished ? t("playground.configPublished") : t("playground.configDraft")}
+        </Pill>
+      </span>
+      <span className="text-ink-muted">{t("studio.stripHint")}</span>
+    </div>
+  );
+}
+
+/**
+ * Activity (V2 §5): this agent's recent conversations with outcomes — the
+ * owner's "what has it actually done?" view, linked to the full history.
+ */
+function ActivityPanel({
+  agent,
+  locale,
+  recentCalls,
+  recentCallsError,
+}: StudioProps) {
+  const t = translator(locale);
+  return (
+    <div className="space-y-4">
+      <Card>
+        <CardHeader
+          title={t("activity.title")}
+          subtitle={t("activity.subtitle")}
+          action={
+            <Link
+              href="/calls"
+              className="rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
+            >
+              {t("action.viewAll")} →
+            </Link>
+          }
+        />
+        <CardBody className="px-0 py-0">
+          {recentCallsError ? (
+            <p className="px-4 py-3 text-xs text-danger">{recentCallsError}</p>
+          ) : !recentCalls || recentCalls.length === 0 ? (
+            <div className="px-4 py-3">
+              <EmptyState title={t("activity.empty")} hint={t("activity.emptyHint")} />
+            </div>
+          ) : (
+            <ul className="divide-y divide-line-subtle">
+              {recentCalls.map((call) => (
+                <li
+                  key={call.id}
+                  className="flex flex-wrap items-center justify-between gap-2 px-4 py-2.5"
+                >
+                  <span className="flex min-w-0 flex-wrap items-center gap-2 text-xs">
+                    <span className="font-medium text-ink-primary">
+                      {call.started_at ? formatDateTime(call.started_at, locale) : "—"}
+                    </span>
+                    <Pill tone="neutral">{humanise(call.direction)}</Pill>
+                    {call.language ? (
+                      <Pill tone="neutral">
+                        {languageLabel(call.language, t as (key: string) => string)}
+                      </Pill>
+                    ) : null}
+                  </span>
+                  <span className="flex items-center gap-3 text-xs text-ink-secondary">
+                    {call.outcome ? <Pill tone="accent">{call.outcome}</Pill> : null}
+                    <span className="tabular">
+                      {formatDuration(call.duration_seconds, locale)}
+                    </span>
+                    <Pill tone={call.state === "completed" ? "neutral" : "info"}>
+                      {call.state}
+                    </Pill>
+                  </span>
+                </li>
+              ))}
+            </ul>
+          )}
+        </CardBody>
+      </Card>
+
+      <p className="text-[11px] text-ink-muted">{t("activity.testRunsNote")}</p>
+      <span className="sr-only">{agent.name}</span>
     </div>
   );
 }

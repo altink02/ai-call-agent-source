@@ -30,8 +30,15 @@ from app.api.v1.agents import test_agent
 from app.core.errors import Forbidden, NotFound
 from app.core.logging import get_logger
 from app.models.agent import Agent, AgentStatus
+from app.models.provider import Voice
 from app.schemas.agent import TestMessageRequest
-from app.schemas.voice import VoiceEngineInfo, VoiceTalkRequest, VoiceTalkResponse
+from app.schemas.voice import (
+    VoiceEngineInfo,
+    VoiceSpeakRequest,
+    VoiceSpeakResponse,
+    VoiceTalkRequest,
+    VoiceTalkResponse,
+)
 
 router = APIRouter(prefix="/voice", tags=["voice"])
 logger = get_logger(__name__)
@@ -237,6 +244,135 @@ async def voice_talk(
         model=turn.model,
         audio_b64=base64.b64encode(wav).decode("ascii") if wav else None,
         voice=engine,
+    )
+
+
+@router.post("/speak", response_model=VoiceSpeakResponse)
+async def voice_speak(
+    payload: VoiceSpeakRequest,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> VoiceSpeakResponse:
+    """Synthesise one fixed reply through the real configured TTS provider.
+
+    This is the read-aloud/replay half of Chat & Listen (V2 §6 Mode A). It is
+    deliberately NOT ``/voice/talk``: no language model runs, no session is
+    touched and no tool can execute, so replaying a reply can never re-run the
+    model, duplicate a ticket or repeat a booking. Synthesis goes through the
+    tenant's provider chain (the installed Piper adapter when configured) — the
+    eSpeak console path is never used here.
+    """
+    if not principal.can("agent:read"):
+        raise Forbidden("missing permission agent:read")
+
+    import time as _time
+
+    from provider_sdk import ProviderKind, SynthesisRequest
+
+    from app.services.provider_manager import build_router_for_tenant
+
+    requested = (payload.language or "").strip().lower()
+    base_language = requested.split("-")[0].split("_")[0] if requested else None
+
+    agent: Agent | None = None
+    if payload.agent_id is not None:
+        agent = await _resolve_agent(db, principal.tenant_id, payload.agent_id)
+    language = base_language or (agent.default_language if agent else None) or "de"
+
+    # Voice choice: the agent's configured voice, else a real (non-offline)
+    # tenant/global voice, else any voice. The string is what the provider
+    # resolves to a model file — same contract as the preview endpoint.
+    conditions = [
+        (Voice.tenant_id == principal.tenant_id) | (Voice.tenant_id.is_(None)),
+        Voice.deleted_at.is_(None),
+    ]
+    voice_row = None
+    if agent is not None and agent.voice_id:
+        voice_row = (
+            await db.execute(
+                select(Voice).where(*conditions, Voice.voice_id == agent.voice_id)
+            )
+        ).scalars().first()
+    if voice_row is None:
+        voice_row = (
+            await db.execute(
+                select(Voice)
+                .where(*conditions, Voice.provider_type != "offline")
+                .order_by(Voice.created_at)
+                .limit(1)
+            )
+        ).scalars().first()
+    if voice_row is None:
+        voice_row = (
+            await db.execute(
+                select(Voice).where(*conditions).order_by(Voice.created_at).limit(1)
+            )
+        ).scalars().first()
+    if voice_row is None:
+        return VoiceSpeakResponse(
+            language=language,
+            available=False,
+            reason="No voice is configured for this tenant — add one under AI & Voice settings.",
+        )
+
+    try:
+        built = await build_router_for_tenant(db, principal.tenant_id)
+        tts = built.router.chain(ProviderKind.TTS)
+    except Exception as exc:
+        return VoiceSpeakResponse(
+            language=language,
+            voice=voice_row.voice_id,
+            available=False,
+            reason=f"TTS provider could not be loaded: {exc}",
+        )
+    if not tts:
+        return VoiceSpeakResponse(
+            language=language,
+            voice=voice_row.voice_id,
+            available=False,
+            reason=(
+                "No TTS provider is configured. Install/configure Piper (isolated) "
+                "or another approved provider under Settings → AI & Voice."
+            ),
+        )
+
+    provider = tts[0]
+    info = provider.info()
+    request = SynthesisRequest(
+        text=payload.text,
+        voice_id=voice_row.voice_id,
+        language=language,
+        speed=voice_row.default_speed,
+    )
+    started = _time.perf_counter()
+    try:
+        audio = await provider.synthesize(request)
+    except Exception as exc:
+        return VoiceSpeakResponse(
+            language=language,
+            engine=info.name,
+            voice=voice_row.voice_id,
+            available=False,
+            reason=f"synthesis failed: {exc}",
+        )
+    elapsed_ms = round((_time.perf_counter() - started) * 1000, 2)
+    if not audio:
+        return VoiceSpeakResponse(
+            language=language,
+            engine=info.name,
+            voice=voice_row.voice_id,
+            available=False,
+            reason="the provider returned no audio bytes",
+            latency_ms=elapsed_ms,
+        )
+    return VoiceSpeakResponse(
+        audio_b64=base64.b64encode(audio).decode("ascii"),
+        language=language,
+        engine=info.name,
+        voice=voice_row.voice_id,
+        available=True,
+        detail=("simulated stand-in output — not intelligible speech" if info.simulated else None),
+        latency_ms=elapsed_ms,
     )
 
 

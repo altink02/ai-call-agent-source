@@ -1,4 +1,6 @@
-import { VoiceTest } from "@/components/voice-test";
+import Link from "next/link";
+
+import { OpenAgentTest } from "@/components/open-agent-test";
 import {
   Card,
   CardBody,
@@ -32,26 +34,24 @@ import type {
 export default async function OverviewPage() {
   const { api, t, locale } = await requireSession();
 
-  const [summary, health, hardware, capabilities, agents] = await Promise.all([
-    load<DashboardSummary>("/system/dashboard", api),
-    load<HealthResponse>("/system/health", api),
-    load<HardwareResponse>("/system/hardware", api),
-    load<CapabilitiesResponse>("/system/capabilities", api),
-    load<Page<AgentPublic>>("/agents", api, { limit: 100 }),
-  ]);
+  const [summary, health, hardware, capabilities, agents, callbacks, tickets] =
+    await Promise.all([
+      load<DashboardSummary>("/system/dashboard", api),
+      load<HealthResponse>("/system/health", api),
+      load<HardwareResponse>("/system/hardware", api),
+      load<CapabilitiesResponse>("/system/capabilities", api),
+      load<Page<AgentPublic>>("/agents", api, { limit: 100 }),
+      load<Page<unknown>>("/contacts/callbacks/list", api, { limit: 1 }),
+      load<Page<unknown>>("/contacts/tickets/list", api, { limit: 1 }),
+    ]);
 
-  // Published agents first — the voice test should offer the ones that work.
-  const voiceAgents = agents.ok
+  // The shortcut targets the agent the owner last worked on (V2 §3/§5).
+  const shortcutAgents = agents.ok
     ? [...agents.data.items]
         .sort((a, b) =>
           a.status === b.status ? 0 : a.status === "published" ? -1 : 1,
         )
-        .map((agent) => ({
-          id: agent.id,
-          name: agent.name,
-          defaultLanguage: agent.default_language,
-          languages: agent.supported_languages,
-        }))
+        .map((agent) => ({ id: agent.id, name: agent.name, status: agent.status }))
     : [];
 
   return (
@@ -161,18 +161,35 @@ export default async function OverviewPage() {
           </Grid>
 
           {/*
-            The voice test — the shortest path from "can my agent talk?" to
-            hearing an actual reply. It uses the real console endpoint plus
-            local TTS; both honesty states (scripted stand-in, missing engine)
-            are rendered by the component itself.
+            One shortcut into the canonical workspace (V2 §3): Home itself has
+            NO chat/audio implementation — typed and spoken testing live inside
+            Agents → [agent] → Voice & Test. The old homepage demo card was
+            relocated there as Chat & Listen.
           */}
           <Card>
             <CardHeader
-              title={t("voiceTest.title")}
-              subtitle={t("voiceTest.subtitle")}
+              title={t("home.openAgentTest")}
+              subtitle={t("home.openAgentTestHint")}
             />
-            <CardBody>
-              <VoiceTest locale={locale} agents={voiceAgents} />
+            <CardBody className="flex flex-wrap items-center justify-between gap-4">
+              <OpenAgentTest agents={shortcutAgents} label={t("home.openAgentTest")} />
+              <div className="flex flex-wrap items-center gap-4 text-xs text-ink-secondary">
+                <span>
+                  {t("home.pendingCallbacks")}:{" "}
+                  <strong className="text-ink-primary">
+                    {callbacks.ok ? formatInteger(callbacks.data.total, locale) : "—"}
+                  </strong>
+                </span>
+                <span>
+                  {t("home.openTickets")}:{" "}
+                  <strong className="text-ink-primary">
+                    {tickets.ok ? formatInteger(tickets.data.total, locale) : "—"}
+                  </strong>
+                </span>
+                <Link href="/customers?view=callbacks" className="text-accent hover:underline">
+                  {t("home.unresolved")} →
+                </Link>
+              </div>
             </CardBody>
           </Card>
 

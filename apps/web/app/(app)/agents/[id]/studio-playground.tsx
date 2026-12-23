@@ -22,7 +22,7 @@
 
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { useRef, useState, useTransition } from "react";
+import { useEffect, useRef, useState, useTransition } from "react";
 
 import {
   Card,
@@ -33,6 +33,7 @@ import {
 } from "@/components/ui";
 import { Field, inputClass } from "@/components/form-controls";
 import { createExampleAction, deleteExampleAction, patchExampleAction } from "@/app/actions/agents";
+import { voiceSpeakAction } from "@/app/actions/voice";
 import { type Locale, translator } from "@/lib/dictionaries";
 import { formatDateTime } from "@/lib/format";
 import type { ExamplePublic, TestTurn } from "@/lib/types";
@@ -275,6 +276,14 @@ interface ChatEntry {
   error?: string;
 }
 
+/** Per-reply audio lifecycle for read-aloud/replay (Chat & Listen, V2 §6 A). */
+interface ReplyAudioState {
+  status: "loading" | "ready" | "playing" | "blocked" | "error";
+  src?: string;
+  error?: string;
+  engine?: string | null;
+}
+
 export function PlaygroundPanel({ agent, locale }: StudioProps) {
   const t = translator(locale);
   const router = useRouter();
@@ -290,7 +299,12 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
   const [note, setNote] = useState<string | null>(null);
   const [pending, startTransition] = useTransition();
 
+  const [readAloud, setReadAloud] = useState(false);
+  const [audioByEntry, setAudioByEntry] = useState<Record<number, ReplyAudioState>>({});
+  const [activeAudio, setActiveAudio] = useState<{ entryId: number; src: string } | null>(null);
+
   const abortRef = useRef<AbortController | null>(null);
+  const audioRef = useRef<HTMLAudioElement | null>(null);
   const nextId = useRef(1);
 
   const language = agent.default_language;
@@ -358,10 +372,16 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
         return;
       }
 
-      setEntries((prev) => [
-        ...prev,
-        { id: nextId.current++, role: "assistant", text: turn.reply, turn },
-      ]);
+      const assistantEntry: ChatEntry = {
+        id: nextId.current++,
+        role: "assistant",
+        text: turn.reply,
+        turn,
+      };
+      setEntries((prev) => [...prev, assistantEntry]);
+      if (readAloud && assistantEntry.text) {
+        void speak(assistantEntry);
+      }
     } catch (error) {
       const aborted = (error as Error)?.name === "AbortError";
       setEntries((prev) => [
@@ -381,6 +401,57 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
 
   const stop = () => {
     abortRef.current?.abort();
+  };
+
+  const stopAudio = () => {
+    const el = audioRef.current;
+    if (el) {
+      el.pause();
+      el.currentTime = 0;
+    }
+    setActiveAudio(null);
+    setAudioByEntry((prev) => {
+      const next = { ...prev };
+      for (const key of Object.keys(next)) {
+        const id = Number(key);
+        if (next[id]?.status === "playing") next[id] = { ...next[id], status: "ready" };
+      }
+      return next;
+    });
+  };
+
+  /**
+   * Synthesise ONE existing reply through POST /voice/speak — no model call, no
+   * tools, no resubmission (V2 §6 Mode A: replay must never re-run the turn).
+   */
+  const speak = async (entry: ChatEntry) => {
+    if (!entry.text) return;
+    stopAudio();
+    setAudioByEntry((prev) => ({
+      ...prev,
+      [entry.id]: { status: "loading" },
+    }));
+    const result = await voiceSpeakAction(
+      entry.text,
+      agent.id,
+      entry.turn?.language ?? language,
+    );
+    if (result.error || !result.audioB64) {
+      setAudioByEntry((prev) => ({
+        ...prev,
+        [entry.id]: {
+          status: "error",
+          error: result.error ?? "Synthesis unavailable.",
+          engine: result.engine,
+        },
+      }));
+      return;
+    }
+    setAudioByEntry((prev) => ({
+      ...prev,
+      [entry.id]: { status: "ready", src: `data:audio/wav;base64,${result.audioB64}`, engine: result.engine },
+    }));
+    setActiveAudio({ entryId: entry.id, src: `data:audio/wav;base64,${result.audioB64}` });
   };
 
   const retry = () => {
@@ -428,6 +499,29 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
       router.refresh();
     });
   };
+
+  // Autoplay needs a user gesture; when the browser blocks it the entry shows an
+  // explicit "Enable sound" action instead of pretending playback started.
+  useEffect(() => {
+    if (!activeAudio) return;
+    const el = audioRef.current;
+    if (!el) return;
+    el.play()
+      .then(() => {
+        setAudioByEntry((prev) => {
+          const current = prev[activeAudio.entryId];
+          if (!current || current.status === "error") return prev;
+          return { ...prev, [activeAudio.entryId]: { ...current, status: "playing" } };
+        });
+      })
+      .catch(() => {
+        setAudioByEntry((prev) => {
+          const current = prev[activeAudio.entryId];
+          if (!current || current.status === "error") return prev;
+          return { ...prev, [activeAudio.entryId]: { ...current, status: "blocked" } };
+        });
+      });
+  }, [activeAudio]);
 
   const isPublished = agent.current_version_id !== null;
 
@@ -489,6 +583,30 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
                 <span className="font-mono text-ink-secondary">{modelOverride}</span>
               </span>
             ) : null}
+            <button
+              type="button"
+              aria-pressed={readAloud}
+              onClick={() => {
+                if (readAloud) stopAudio();
+                setReadAloud((v) => !v);
+              }}
+              className={
+                readAloud
+                  ? "rounded-md border border-accent bg-accent/10 px-2.5 py-1 font-medium text-accent"
+                  : "rounded-md border border-line-strong bg-surface-overlay px-2.5 py-1 font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
+              }
+              title={t("playground.readAloudHint")}
+            >
+              <svg
+                aria-hidden="true"
+                viewBox="0 0 16 16"
+                className="mr-1 inline h-3 w-3 align-[-2px]"
+                fill="currentColor"
+              >
+                <path d="M8 2.5a.75.75 0 0 1 .7.46l2.7 6.3a.75.75 0 0 1-.7 1.04H5.3a.75.75 0 0 1-.7-1.04l2.7-6.3A.75.75 0 0 1 8 2.5Zm0 9a1.25 1.25 0 1 0 0 2.5 1.25 1.25 0 0 0 0-2.5Z" />
+              </svg>
+              {t("playground.readAloud")}
+            </button>
           </div>
 
           <div>
@@ -571,6 +689,34 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
                     >
                       {t("playground.correct")}
                     </button>
+                    <button
+                      type="button"
+                      onClick={() => void speak(entry)}
+                      disabled={audioByEntry[entry.id]?.status === "loading"}
+                      className="text-[11px] font-medium text-accent hover:underline disabled:opacity-50"
+                    >
+                      {audioByEntry[entry.id]?.status === "loading"
+                        ? t("playground.speaking")
+                        : `▶ ${t("playground.replay")}`}
+                    </button>
+                    {audioByEntry[entry.id]?.status === "playing" ? (
+                      <button
+                        type="button"
+                        onClick={stopAudio}
+                        className="text-[11px] font-medium text-ink-secondary hover:text-ink-primary"
+                      >
+                        ■ {t("playground.stopAudio")}
+                      </button>
+                    ) : null}
+                    {audioByEntry[entry.id]?.status === "blocked" ? (
+                      <button
+                        type="button"
+                        onClick={() => setActiveAudio({ entryId: entry.id, src: audioByEntry[entry.id]?.src ?? "" })}
+                        className="text-[11px] font-medium text-warn hover:underline"
+                      >
+                        {t("playground.enableSound")}
+                      </button>
+                    ) : null}
                     {entry.turn ? (
                       <details className="text-[11px] text-ink-muted">
                         <summary className="cursor-pointer select-none">
@@ -580,6 +726,48 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
                       </details>
                     ) : null}
                   </div>
+
+                  {audioByEntry[entry.id]?.status === "error" ? (
+                    <p
+                      role="status"
+                      className="rounded-md border border-warn/30 bg-warn-soft px-2.5 py-1.5 text-[11px] text-ink-secondary"
+                    >
+                      <span className="font-semibold text-warn">
+                        {t("playground.voiceFailed")}:
+                      </span>{" "}
+                      {audioByEntry[entry.id]?.error}
+                    </p>
+                  ) : null}
+
+                  {entry.turn && entry.turn.tool_calls.length > 0 ? (
+                    <details className="rounded-md border border-line-subtle bg-surface-overlay px-2.5 py-1.5 text-[11px]">
+                      <summary className="cursor-pointer select-none font-medium text-ink-secondary">
+                        {t("playground.actions")} ({entry.turn.tool_calls.length})
+                      </summary>
+                      <ul className="mt-1.5 space-y-1.5">
+                        {entry.turn.tool_calls.map((call, index) => (
+                          <li key={`${call.name}-${index}`} className="flex flex-wrap items-start gap-2">
+                            <span className="font-mono font-medium text-ink-primary">{call.name}</span>
+                            <span
+                              className={
+                                call.ok
+                                  ? "rounded px-1.5 py-0.5 text-[10px] font-medium text-ok"
+                                  : "rounded px-1.5 py-0.5 text-[10px] font-medium text-danger"
+                              }
+                            >
+                              {call.ok ? t("playground.actionOk") : t("playground.actionFailed")}
+                            </span>
+                            {call.error ? (
+                              <span className="text-danger">{call.error}</span>
+                            ) : null}
+                            <span className="w-full break-all font-mono text-[10px] text-ink-muted">
+                              {JSON.stringify(call.arguments)}
+                            </span>
+                          </li>
+                        ))}
+                      </ul>
+                    </details>
+                  ) : null}
 
                   {correcting === entry.id ? (
                     <div className="space-y-2 rounded-lg border border-line-subtle bg-surface-overlay p-3">
@@ -676,6 +864,26 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
               </button>
             </div>
           </div>
+
+          {/* One shared element: only one reply ever plays, and Stop really stops. */}
+          {activeAudio ? (
+            <audio
+              key={activeAudio.src.slice(-64) + activeAudio.entryId}
+              ref={audioRef}
+              controls
+              preload="auto"
+              src={activeAudio.src}
+              onEnded={() => {
+                setAudioByEntry((prev) => {
+                  const current = prev[activeAudio.entryId];
+                  if (!current) return prev;
+                  return { ...prev, [activeAudio.entryId]: { ...current, status: "ready" } };
+                });
+                setActiveAudio(null);
+              }}
+              className="w-full"
+            />
+          ) : null}
         </CardBody>
       </Card>
     </div>

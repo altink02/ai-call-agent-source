@@ -19,6 +19,67 @@ import {
 
 export type { VoiceEngineState, VoiceTalkState } from "@/lib/voice-state";
 
+/** Response of POST /voice/speak — synthesis of one fixed reply, no model turn. */
+interface VoiceSpeakResponse {
+  audio_b64: string | null;
+  language: string;
+  engine: string | null;
+  voice: string | null;
+  available: boolean;
+  reason: string | null;
+  detail: string | null;
+  latency_ms: number | null;
+}
+
+export interface SpeakResult {
+  audioB64: string | null;
+  engine: string | null;
+  voice: string | null;
+  detail: string | null;
+  error: string | null;
+}
+
+/**
+ * Replay / read-aloud for ONE already-approved assistant reply.
+ *
+ * Calls POST /voice/speak, which runs no language model and no tools — so this
+ * can never resubmit the user request, duplicate a ticket or repeat a booking
+ * (V2 §6 Mode A). The exact synthesis failure is returned for display next to
+ * the reply that still stands as real text.
+ */
+export async function voiceSpeakAction(
+  text: string,
+  agentId: string,
+  language?: string,
+): Promise<SpeakResult> {
+  const ctx = await getActionContext();
+  if (!ctx) {
+    return { audioB64: null, engine: null, voice: null, detail: null, error: "Your session has expired. Sign in again." };
+  }
+  const body: Record<string, unknown> = { text, agent_id: agentId };
+  if (language) body.language = language;
+
+  const result = await apiPost<VoiceSpeakResponse>(
+    "/voice/speak",
+    { ...ctx, timeoutMs: 30000 },
+    body,
+  );
+  if (!result.ok) {
+    return { audioB64: null, engine: null, voice: null, detail: null, error: result.message };
+  }
+  const data = result.data;
+  if (!data.available || !data.audio_b64) {
+    return {
+      audioB64: null,
+      engine: data.engine,
+      voice: data.voice,
+      detail: data.detail,
+      error: data.reason ?? "Synthesis unavailable.",
+    };
+  }
+  return { audioB64: data.audio_b64, engine: data.engine, voice: data.voice, detail: data.detail, error: null };
+}
+
 interface VoiceTalkResponse {
   session_id: string;
   reply: string;

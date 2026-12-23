@@ -44,6 +44,38 @@ class VoiceEngineInfo(BaseModel):
     reason: str | None = None
 
 
+class VoiceSpeakRequest(BaseModel):
+    """Synthesise ONE already-approved reply — replay/read-aloud, never a new turn.
+
+    No session, no model, no tools: the response can only ever be audio of the
+    exact text sent, so replaying a reply can never re-run the language model or
+    duplicate a business action (V2 §6 Mode A).
+    """
+
+    text: str = Field(min_length=1, max_length=4000)
+    language: str | None = None
+    #: Resolve the agent's configured voice when given; otherwise the tenant default.
+    agent_id: uuid.UUID | None = None
+
+
+class VoiceSpeakResponse(BaseModel):
+    """Audio for one fixed text, with honest engine provenance."""
+
+    audio_b64: str | None = None
+    audio_mime: str = "audio/wav"
+    language: str = "de"
+    #: Provider name actually used (e.g. "piper"); None when unavailable.
+    engine: str | None = None
+    #: The configured voice_id that was synthesised.
+    voice: str | None = None
+    available: bool = False
+    #: Exact failure reason when available is False (never smoothed over).
+    reason: str | None = None
+    #: Provider detail (e.g. simulated stand-in wording) — honesty passthrough.
+    detail: str | None = None
+    latency_ms: float | None = None
+
+
 class VoiceTalkResponse(BaseModel):
     session_id: str
     reply: str
