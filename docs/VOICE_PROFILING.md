@@ -4,10 +4,16 @@ Reproducible procedure for measuring and improving time-to-first-audio on the
 owner's machine. **Targets:** median first audio 3–5 s, p95 < 8 s
 (WorkBuddy's last measured baseline: **18.6 s**).
 
-Everything below is measured — nothing is estimated. Server spans use
-`time.perf_counter()`; browser spans use `performance.now()` on the same clock
-as their own events. The two clocks are never mixed: server and client spans
-are reported side by side, never summed across the boundary.
+Server spans use `time.perf_counter()`; browser spans use `performance.now()`
+on the same clock as their own events. The two clocks are never mixed: server
+and client spans are reported side by side, never summed across the boundary.
+
+**Measured vs estimated.** Every server span and every browser span is a real
+timestamp of the thing it names — but the browser can only observe its OWN
+timeline. `playback_audible_ms` is the browser's *scheduled* AudioContext
+start: an **estimate** of when sound began, not a measurement of it. Physical
+speaker output (DAC, OS mixer, Bluetooth latency, the room) is measured by
+nothing in this system — see "What none of this measures" below.
 
 ## Span dictionary
 
@@ -29,13 +35,25 @@ are reported side by side, never summed across the boundary.
 | Audio transmission (server write of the first frame) | `first_audio_send_ms` | pipeline `_speak` | final `turn_metrics` |
 | First received audio (arrival → scheduled in the browser) | `playback_arrival_ms` | studio-voice `performance.now()` | echoed `playback_metrics`, metrics panel |
 | Browser buffering ahead of playback | `playback_queue_ms` | AudioContext `startAt - now` | echoed `playback_metrics`, metrics panel |
-| First audible playback (arrival → scheduled audible start) | `playback_audible_ms` | studio-voice timer at `startAt` | echoed `playback_started`, metrics panel |
+| First audible playback (arrival → scheduled audible start) — **estimated** | `playback_audible_ms` | studio-voice timer at `startAt` | echoed `playback_started`, metrics panel |
 | Whole turn (speech end → first audio ready) | `first_audio_ms` / `total_ms` | pipeline | `turn_metrics` |
 | Interruption stop latency | `interrupt_ms`, `audio_stop_ms` | pipeline `interrupt()` | `interrupt_metrics` |
 
 Distinct milestones, kept distinct on purpose: **ttft** (first token) →
-**first generated audio** (first synthesized chunk) → **first received audio**
-(browser arrival) → **first audible playback** (AudioContext start).
+**first generated audio** (first synthesized chunk) → **first transmitted**
+(server write) → **first received audio** (browser arrival) → **first
+scheduled playback** (AudioContext start chosen) → **estimated audible
+playback** (the scheduled start fired). The last step is an estimate: a
+browser timer proves the schedule was kept, not that a speaker moved air.
+
+## What none of this measures
+
+No span in this system observes physical sound. A browser timestamp is never
+proof of what a listener heard: buffer hardware, OS audio paths, Bluetooth
+and loudspeakers all sit outside the clock. **WorkBuddy's owner-machine
+acceptance decides audible quality**: run a profile capture while listening
+(or record the speaker output with a phone and compare against the span
+timeline). Treat `playback_audible_ms` as schedule truth only.
 
 ## Procedure
 

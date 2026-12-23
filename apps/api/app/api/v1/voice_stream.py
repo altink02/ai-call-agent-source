@@ -738,7 +738,8 @@ async def voice_stream(websocket: WebSocket) -> None:
                     )
                 elif kind == "playback_started":
                     # Browser timer fired at the scheduled AudioContext start —
-                    # the real "first audible playback" stamp for the profile.
+                    # an ESTIMATE of audible onset (schedule truth), never a
+                    # measurement of physical speaker output.
                     started_utt = int(control.get("utt") or 0)
                     audible_raw = control.get("audible_ms")
                     audible_ms = float(audible_raw) if audible_raw is not None else None
@@ -746,12 +747,14 @@ async def voice_stream(websocket: WebSocket) -> None:
                         "playback_started",
                         utt=started_utt,
                         audible_ms=audible_ms,
+                        estimated=True,
                     )
                     await send_json(
                         {
                             "type": "playback_started",
                             "utt": started_utt,
                             "audible_ms": audible_ms,
+                            "estimated": True,
                         }
                     )
                 elif kind == "ping":

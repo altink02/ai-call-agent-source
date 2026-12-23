@@ -74,7 +74,7 @@ type ServerEvent =
     }
   | { type: "interrupt_metrics"; utt: number; reason: string; audio_stop_ms: number }
   | { type: "playback_metrics"; utt: number; queue_ms: number; arrival_ms?: number | null }
-  | { type: "playback_started"; utt: number; audible_ms: number | null }
+  | { type: "playback_started"; utt: number; audible_ms: number | null; estimated?: boolean }
   | { type: "speech_start" }
   | { type: "speech_discarded"; duration_ms: number }
   | { type: "error"; stage: string; message: string; code?: string | null; actionable?: string | null };
@@ -354,8 +354,10 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
             }),
           );
         }
-        // Audible start: fire a timer at the scheduled AudioContext start so
-        // "first audible playback" is measured, not estimated.
+        // Scheduled audible start: fire a timer at the AudioContext startAt.
+        // This is an ESTIMATE of audible onset — it proves the schedule was
+        // kept, not that a speaker moved air (physical output is measured by
+        // nothing here; that stays on the owner's listening checklist).
         if (playbackStartTimerRef.current !== null) {
           window.clearTimeout(playbackStartTimerRef.current);
         }
@@ -367,7 +369,12 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
           const live = wsRef.current;
           if (audibleMs !== null && live && live.readyState === WebSocket.OPEN) {
             live.send(
-              JSON.stringify({ type: "playback_started", utt: meta.utt, audible_ms: audibleMs }),
+              JSON.stringify({
+                type: "playback_started",
+                utt: meta.utt,
+                audible_ms: audibleMs,
+                estimated: true,
+              }),
             );
           }
         }, audibleDelayMs);
@@ -946,7 +953,7 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
               <div><dt className="inline text-ink-muted">TTS startup (first phrase): </dt><dd className="inline">{metrics?.tts_startup_ms != null ? `${metrics.tts_startup_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Client playback queue: </dt><dd className="inline">{metrics?.playback_queue_ms != null ? `${metrics.playback_queue_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">First chunk received → scheduled: </dt><dd className="inline">{metrics?.playback_arrival_ms != null ? `${metrics.playback_arrival_ms} ms` : "—"}</dd></div>
-              <div><dt className="inline text-ink-muted">First audible playback: </dt><dd className="inline">{metrics?.playback_audible_ms != null ? `${metrics.playback_audible_ms} ms` : "—"}</dd></div>
+              <div><dt className="inline text-ink-muted">First audible playback (estimated): </dt><dd className="inline">{metrics?.playback_audible_ms != null ? `${metrics.playback_audible_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Interrupt → audio_stop: </dt><dd className="inline">{metrics?.interrupt_ms != null ? `${metrics.interrupt_ms} ms` : "—"}</dd></div>
               <div><dt className="inline text-ink-muted">Prompt / reply tokens: </dt><dd className="inline">{metrics?.usage_prompt_tokens != null ? `${metrics.usage_prompt_tokens} / ${metrics.usage_completion_tokens ?? "—"}` : "—"}</dd></div>
             </dl>

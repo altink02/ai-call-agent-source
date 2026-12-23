@@ -14,6 +14,8 @@ Usage:
 
 Prints count/p50/p95/max per span and a bottleneck ranking by p50. Every value
 comes from the capture; nothing is interpolated beyond percentile selection.
+`playback_audible_ms` is the browser's scheduled start — an ESTIMATE of
+audible onset; physical speaker output is never measured (owner acceptance).
 """
 
 from __future__ import annotations
@@ -111,6 +113,12 @@ def main() -> None:
     print("\nbottleneck ranking (by p50, ms):")
     for p50, key in sorted(ranking, reverse=True):
         print(f"  {p50:>9.1f}  {key}")
+
+    if "playback_audible_ms" in spans:
+        print(
+            "\nnote: playback_audible_ms is the browser's scheduled start "
+            "(estimated audible onset) — physical speaker output is not measured."
+        )
 
     first = spans.get("first_audio_ms") or spans.get("total_ms")
     if first:
