@@ -21,6 +21,7 @@ import shutil
 import subprocess
 import tempfile
 from pathlib import Path
+from typing import Any
 
 from fastapi import APIRouter
 from sqlalchemy import select
@@ -247,6 +248,56 @@ async def voice_talk(
     )
 
 
+async def _select_speak_voice(
+    db: DbSession,
+    tenant_id: Any,
+    agent: Agent | None,
+    language: str,
+    provider_name: str,
+) -> Voice | None:
+    """Pick the voice row for replay synthesis.
+
+    Priority: explicit agent voice -> tenant+language+active provider ->
+    language+active provider -> tenant+language -> language -> tenant+provider ->
+    provider -> any non-offline. Global seed voices must never shadow the
+    tenant's installed Piper voices just because they are older.
+    """
+    conditions = [
+        (Voice.tenant_id == tenant_id) | (Voice.tenant_id.is_(None)),
+        Voice.deleted_at.is_(None),
+    ]
+    if agent is not None and agent.voice_id:
+        row = (
+            await db.execute(
+                select(Voice).where(*conditions, Voice.voice_id == agent.voice_id).limit(1)
+            )
+        ).scalars().first()
+        if row is not None:
+            return row
+    tenant_only = Voice.tenant_id == tenant_id
+    tiers = [
+        [tenant_only, Voice.language == language, Voice.provider_type == provider_name],
+        [Voice.language == language, Voice.provider_type == provider_name],
+        [tenant_only, Voice.language == language],
+        [Voice.language == language],
+        [tenant_only, Voice.provider_type == provider_name],
+        [Voice.provider_type == provider_name],
+        [Voice.provider_type != "offline"],
+    ]
+    for extra in tiers:
+        row = (
+            await db.execute(
+                select(Voice)
+                .where(*conditions, *extra)
+                .order_by(Voice.created_at)
+                .limit(1)
+            )
+        ).scalars().first()
+        if row is not None:
+            return row
+    return None
+
+
 @router.post("/speak", response_model=VoiceSpeakResponse)
 async def voice_speak(
     payload: VoiceSpeakRequest,
@@ -279,56 +330,18 @@ async def voice_speak(
         agent = await _resolve_agent(db, principal.tenant_id, payload.agent_id)
     language = base_language or (agent.default_language if agent else None) or "de"
 
-    # Voice choice: the agent's configured voice, else a real (non-offline)
-    # tenant/global voice, else any voice. The string is what the provider
-    # resolves to a model file — same contract as the preview endpoint.
-    conditions = [
-        (Voice.tenant_id == principal.tenant_id) | (Voice.tenant_id.is_(None)),
-        Voice.deleted_at.is_(None),
-    ]
-    voice_row = None
-    if agent is not None and agent.voice_id:
-        voice_row = (
-            await db.execute(
-                select(Voice).where(*conditions, Voice.voice_id == agent.voice_id)
-            )
-        ).scalars().first()
-    if voice_row is None:
-        voice_row = (
-            await db.execute(
-                select(Voice)
-                .where(*conditions, Voice.provider_type != "offline")
-                .order_by(Voice.created_at)
-                .limit(1)
-            )
-        ).scalars().first()
-    if voice_row is None:
-        voice_row = (
-            await db.execute(
-                select(Voice).where(*conditions).order_by(Voice.created_at).limit(1)
-            )
-        ).scalars().first()
-    if voice_row is None:
-        return VoiceSpeakResponse(
-            language=language,
-            available=False,
-            reason="No voice is configured for this tenant — add one under AI & Voice settings.",
-        )
-
     try:
         built = await build_router_for_tenant(db, principal.tenant_id)
         tts = built.router.chain(ProviderKind.TTS)
     except Exception as exc:
         return VoiceSpeakResponse(
             language=language,
-            voice=voice_row.voice_id,
             available=False,
             reason=f"TTS provider could not be loaded: {exc}",
         )
     if not tts:
         return VoiceSpeakResponse(
             language=language,
-            voice=voice_row.voice_id,
             available=False,
             reason=(
                 "No TTS provider is configured. Install/configure Piper (isolated) "
@@ -338,6 +351,17 @@ async def voice_speak(
 
     provider = tts[0]
     info = provider.info()
+
+    voice_row = await _select_speak_voice(
+        db, principal.tenant_id, agent, language, info.name
+    )
+    if voice_row is None:
+        return VoiceSpeakResponse(
+            language=language,
+            available=False,
+            reason="No voice is configured for this tenant — add one under AI & Voice settings.",
+        )
+
     request = SynthesisRequest(
         text=payload.text,
         voice_id=voice_row.voice_id,

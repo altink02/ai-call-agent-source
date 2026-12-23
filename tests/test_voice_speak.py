@@ -65,3 +65,52 @@ async def test_speak_honours_language_override(
     )
     assert response.status_code == 200, response.text
     assert response.json()["language"] == "en"
+
+
+async def test_speak_voice_selection_prefers_installed_language_voice(
+    db_session: Any, tenant_id: str
+) -> None:
+    """Global seed voices (older sherpa/chatterbox rows) must not shadow the
+    tenant's installed Piper voices for the requested language."""
+    import uuid as _uuid
+
+    from app.api.v1.voice import _select_speak_voice
+    from app.models.provider import Voice
+
+    tenant = _uuid.UUID(tenant_id)
+    db_session.add_all(
+        [
+            Voice(
+                tenant_id=None,
+                provider_type="sherpa_onnx",
+                engine="sherpa-onnx",
+                voice_id="sq-al-sherpa-01",
+                name="Albanian seed",
+                language="sq",
+                enabled=True,
+            ),
+            Voice(
+                tenant_id=tenant,
+                provider_type="piper",
+                engine="piper-subprocess",
+                voice_id="de_DE-thorsten-medium",
+                name="German Thorsten",
+                language="de",
+                enabled=True,
+            ),
+            Voice(
+                tenant_id=tenant,
+                provider_type="piper",
+                engine="piper-subprocess",
+                voice_id="en_US-joe-medium",
+                name="English Joe",
+                language="en",
+                enabled=True,
+            ),
+        ]
+    )
+    await db_session.commit()
+    picked_de = await _select_speak_voice(db_session, tenant, None, "de", "piper")
+    picked_en = await _select_speak_voice(db_session, tenant, None, "en", "piper")
+    assert picked_de is not None and picked_de.voice_id == "de_DE-thorsten-medium"
+    assert picked_en is not None and picked_en.voice_id == "en_US-joe-medium"
