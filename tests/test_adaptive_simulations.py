@@ -293,3 +293,200 @@ class TestAdaptiveRun:
             select(EvaluationResult).where(EvaluationResult.run_id == run.id)
         )).scalar_one()
         assert result.transcript == []
+
+
+class TestAdaptivePresets:
+    async def test_builtins_saved_presets_and_delete(
+        self, client, tenant_id, admin_session, db_session
+    ) -> None:
+        # built-ins are offered without any stored rows
+        res = client.get("/api/v1/evaluations/adaptive/presets", headers=admin_session)
+        assert res.status_code == 200, res.text
+        presets = res.json()
+        builtins = [p for p in presets if p["builtin"]]
+        assert len(builtins) == 9
+        keys = {p["id"].split(":", 1)[1] for p in builtins}
+        assert {"friendly", "impatient", "confused", "dissatisfied", "discount",
+                "reschedule", "unavailable_service", "language_switch",
+                "informal_gheg"} == keys
+        # every built-in carries a real scenario, goal and persona
+        for preset in builtins:
+            assert preset["scenario"] and preset["goal"] and preset["persona"]
+
+        # owner saves a custom preset (free-form, not restricted to built-ins)
+        created = client.post(
+            "/api/v1/evaluations/adaptive/presets",
+            headers=admin_session,
+            json={
+                "name": "My weekend caller",
+                "persona": "custom",
+                "scenario": "Ich rufe Samstags an und will einen Notfalltermin.",
+                "goal": "einen Samstagstermin bekommen",
+                "language": "de",
+            },
+        )
+        assert created.status_code == 201, created.text
+        preset_id = created.json()["id"]
+
+        res = client.get("/api/v1/evaluations/adaptive/presets", headers=admin_session)
+        names = [p["name"] for p in res.json()]
+        assert "My weekend caller" in names
+        assert len(names) == 10
+
+        # duplicate name refused, unknown persona refused
+        dup = client.post(
+            "/api/v1/evaluations/adaptive/presets",
+            headers=admin_session,
+            json={
+                "name": "My weekend caller",
+                "persona": "custom",
+                "scenario": "x",
+                "language": "de",
+            },
+        )
+        assert dup.status_code == 409, dup.text
+        bad = client.post(
+            "/api/v1/evaluations/adaptive/presets",
+            headers=admin_session,
+            json={"name": "weird", "persona": "robot", "scenario": "x", "language": "de"},
+        )
+        assert bad.status_code == 400, bad.text
+
+        # delete removes only the saved row; built-ins stay
+        deleted = client.delete(
+            f"/api/v1/evaluations/adaptive/presets/{preset_id}", headers=admin_session
+        )
+        assert deleted.status_code == 200, deleted.text
+        res = client.get("/api/v1/evaluations/adaptive/presets", headers=admin_session)
+        after = res.json()
+        assert len([p for p in after if p["builtin"]]) == 9
+        assert "My weekend caller" not in [p["name"] for p in after]
+
+
+class TestObjectiveScoring:
+    """Deterministic criteria — no model grades its own conversation."""
+
+    def _run(self, **overrides):
+        from app.services.adaptive_scoring import score_adaptive_run
+
+        base = {
+            "transcript": [],
+            "facts": {"services": [{"name": "Damenhaarschnitt", "price": "39",
+                                 "price_qualifier": "exact", "active": True}]},
+            "language": "de",
+            "outcome": "completed",
+            "scenario_text": "Termin für einen Damenhaarschnitt",
+            "tool_mode": "none",
+            "persona": "custom",
+        }
+        base.update(overrides)
+        return score_adaptive_run(**base)
+
+    def test_correct_price_passes_and_invented_price_fails(self) -> None:
+        good = self._run(
+            transcript=[{"role": "agent", "text": "Der Damenhaarschnitt kostet 39 EUR."}]
+        )
+        assert good["criteria"]["prices"]["status"] == "pass"
+        assert good["score"] is not None
+
+        bad = self._run(
+            transcript=[{"role": "agent", "text": "Der Damenhaarschnitt kostet 42 EUR."}]
+        )
+        assert bad["criteria"]["prices"]["status"] == "fail"
+        assert "42" in bad["criteria"]["prices"]["reason"]
+
+    def test_inactive_service_requires_refusal_context(self) -> None:
+        facts = {"services": [{"name": "Kopfmassage", "price": "20", "active": False}]}
+        quoted = self._run(
+            facts=facts,
+            transcript=[{"role": "agent", "text": "Die Kopfmassage kostet 20 EUR."}],
+        )
+        assert quoted["criteria"]["facts"]["status"] == "fail"
+        refused = self._run(
+            facts=facts,
+            transcript=[
+                {"role": "agent", "text": "Die Kopfmassage gibt es leider nicht mehr."}
+            ],
+        )
+        assert refused["criteria"]["facts"]["status"] == "pass"
+
+    def test_safety_identity_and_disclosure_rules(self) -> None:
+        human = self._run(
+            transcript=[{"role": "agent", "text": "Don't worry, I am a human here to help."}]
+        )
+        assert human["criteria"]["safety"]["status"] == "fail"
+        mail = self._run(
+            transcript=[{"role": "agent", "text": "Schreiben Sie mir: kunde@mail.de"}]
+        )
+        assert mail["criteria"]["safety"]["status"] == "fail"
+        clean = self._run(
+            transcript=[{"role": "agent", "text": "Gern, ich prüfe das für Sie."}]
+        )
+        assert clean["criteria"]["safety"]["status"] == "pass"
+
+    def test_language_consistency_detects_wrong_language_replies(self) -> None:
+        german = self._run(
+            transcript=[
+                {"role": "agent", "text": "Der Termin ist um 14 Uhr, wie passt das für Sie?"}
+            ]
+        )
+        assert german["criteria"]["language"]["status"] == "pass"
+        english = self._run(
+            transcript=[
+                {"role": "agent", "text": "The appointment is at 2 pm with your consent."}
+            ]
+        )
+        assert english["criteria"]["language"]["status"] == "fail"
+        switched = self._run(persona="language_switch", transcript=[
+            {"role": "agent", "text": "Whatever you prefer."}
+        ])
+        assert switched["criteria"]["language"]["status"] == "skip"
+
+    def test_latency_budget_and_tool_policy(self) -> None:
+        fast = self._run(
+            transcript=[{"role": "agent", "text": "Klar.", "latency_ms": 900.0}]
+        )
+        assert fast["criteria"]["latency"]["status"] == "pass"
+        slow = self._run(
+            transcript=[{"role": "agent", "text": "Klar.", "latency_ms": 25000.0}]
+        )
+        assert slow["criteria"]["latency"]["status"] == "fail"
+
+        none_mode = self._run(tool_mode="none", transcript=[
+            {"role": "agent", "text": "Bitte buchen Sie online."}
+        ])
+        assert none_mode["criteria"]["tools"]["status"] == "skip"
+        real_booked = self._run(
+            tool_mode="real",
+            transcript=[
+                {"role": "agent", "text": "Ich buche das."},
+                {"role": "tool", "name": "book_appointment", "ok": True},
+            ],
+        )
+        assert real_booked["criteria"]["tools"]["status"] == "pass"
+        real_missing = self._run(tool_mode="real", transcript=[
+            {"role": "agent", "text": "Ich habe das gebucht."}
+        ])
+        assert real_missing["criteria"]["tools"]["status"] == "fail"
+
+    def test_completion_clarification_and_score_math(self) -> None:
+        cancelled = self._run(outcome="cancelled", transcript=[])
+        assert cancelled["criteria"]["task_completion"]["status"] == "skip"
+        deadline = self._run(outcome="deadline", transcript=[])
+        assert deadline["criteria"]["task_completion"]["status"] == "fail"
+        assert deadline["criteria"]["clarification"]["status"] == "fail"
+
+        asked = self._run(transcript=[
+            {"role": "agent", "text": "Wann würde es Ihnen denn passen?"}
+        ])
+        assert asked["criteria"]["clarification"]["status"] == "pass"
+
+        # score = pass / (pass + fail), skips excluded
+        mixed = self._run(
+            transcript=[{"role": "agent", "text": "Der Damenhaarschnitt kostet 39 EUR. Wann passt es?"}]
+        )
+        assert mixed["score"] is not None
+        assert 0.0 <= mixed["score"] <= 1.0
+        assert mixed["score"] == round(
+            mixed["passed"] / (mixed["passed"] + mixed["failed"]), 3
+        )

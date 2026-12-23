@@ -127,3 +127,61 @@ export async function startRunAction(payload: {
   const detail = await apiGet<RunSummary>(`/evaluations/runs/${result.data.id}`, ctx);
   return { ok: true, run: detail.ok && detail.data ? detail.data : result.data };
 }
+
+// ------------------------------------------------------------------------------------
+// Adaptive scenario presets (V2 §7)
+// ------------------------------------------------------------------------------------
+
+export interface AdaptivePreset {
+  id: string;
+  name: string;
+  persona: string;
+  scenario: string;
+  goal: string;
+  language: string;
+  builtin: boolean;
+}
+
+export async function listAdaptivePresetsAction(): Promise<
+  { ok: true; presets: AdaptivePreset[] } | { ok: false; error: string }
+> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: "Sign in to continue." };
+  const result = await apiGet<AdaptivePreset[]>("/evaluations/adaptive/presets", ctx);
+  if (!result.ok || !result.data) {
+    return { ok: false, error: msg(result) ?? "Could not load presets." };
+  }
+  return { ok: true, presets: result.data };
+}
+
+export async function saveAdaptivePresetAction(payload: {
+  name: string;
+  persona: string;
+  scenario: string;
+  goal: string;
+  language: string;
+}): Promise<{ ok: true; preset: AdaptivePreset } | { ok: false; error: string }> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: "Sign in to continue." };
+  const result = await apiPost<AdaptivePreset>(
+    "/evaluations/adaptive/presets",
+    ctx,
+    payload,
+  );
+  if (!result.ok || !result.data) {
+    return { ok: false, error: msg(result) ?? "Could not save the preset." };
+  }
+  return { ok: true, preset: result.data };
+}
+
+export async function deleteAdaptivePresetAction(
+  presetId: string,
+): Promise<{ ok: true } | { ok: false; error: string }> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: "Sign in to continue." };
+  const result = await apiDelete(`/evaluations/adaptive/presets/${presetId}`, ctx);
+  if (!result.ok) {
+    return { ok: false, error: msg(result) ?? "Could not delete the preset." };
+  }
+  return { ok: true };
+}

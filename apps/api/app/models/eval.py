@@ -108,6 +108,33 @@ class EvaluationRun(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     )
 
 
+class AdaptivePreset(UUIDPrimaryKeyMixin, TimestampMixin, Base):
+    """Owner-saved customer scenario for the adaptive roleplay runner (V2 §7).
+
+    Built-in presets live in code and are merged at read time; only
+    owner-created presets are persisted here, scoped to the tenant.
+    """
+
+    __tablename__ = "adaptive_presets"
+
+    tenant_id: Mapped[uuid.UUID] = mapped_column(
+        UUIDType,
+        ForeignKey("tenants.id", ondelete="CASCADE"),
+        nullable=False,
+        index=True,
+    )
+    name: Mapped[str] = mapped_column(String(200), nullable=False)
+    #: One of the known personas (friendly, impatient, …) or "custom".
+    persona: Mapped[str] = mapped_column(String(40), nullable=False, default="custom")
+    scenario: Mapped[str] = mapped_column(Text, nullable=False)
+    goal: Mapped[str] = mapped_column(String(500), nullable=False, default="")
+    language: Mapped[str] = mapped_column(String(8), nullable=False, default="de")
+
+    __table_args__ = (
+        UniqueConstraint("tenant_id", "name", name="uq_adaptive_preset_name"),
+    )
+
+
 class EvaluationResult(UUIDPrimaryKeyMixin, TimestampMixin, Base):
     __tablename__ = "evaluation_results"
 

@@ -348,7 +348,15 @@ class TestExistingDatabaseAlembicUpgrade:
             ).fetchall()
             assert ticket == [("Altbestand-Vorgang", "T-OLDCUST001")]
             version = con.execute("SELECT version_num FROM alembic_version").fetchone()
-            assert version and version[0] == "p31a0bfref01"
+            # The exact head moves with every new migration — read it from the
+            # script directory instead of pinning a revision string.
+            from alembic.config import Config as AlembicConfig
+            from alembic.script import ScriptDirectory
+
+            expected_head = ScriptDirectory.from_config(
+                AlembicConfig(str(REPO_ROOT / "alembic.ini"))
+            ).get_current_head()
+            assert version and version[0] == expected_head
         finally:
             con.close()
 

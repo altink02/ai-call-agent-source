@@ -233,6 +233,9 @@ class AdaptiveSimulationRequest(BaseModel):
     """
 
     agent_id: uuid.UUID
+    #: Optional persona key (friendly, impatient, …, custom) describing the
+    #: caller's own demeanour — never grading instructions.
+    persona: str = Field(default="custom", max_length=40)
     #: The customer's situation, in their own words (e.g. "my fringe is too long").
     scenario: str = Field(min_length=1, max_length=1000)
     #: What the customer wants from the call — again their words, not a rubric.
@@ -246,6 +249,24 @@ class AdaptiveSimulationRequest(BaseModel):
     use_published: bool = False
     #: Side-effect policy — "none" (default) keeps the agent read-only.
     tool_mode: str = Field(default="none", pattern="^(none|real)$")
+
+
+class AdaptivePresetPublic(BaseModel):
+    id: str
+    name: str
+    persona: str
+    scenario: str
+    goal: str
+    language: str
+    builtin: bool = False
+
+
+class AdaptivePresetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    persona: str = Field(default="custom", max_length=40)
+    scenario: str = Field(min_length=1, max_length=1000)
+    goal: str = Field(default="", max_length=500)
+    language: str = Field(default="de", pattern="^(de|en|sq)$")
 
 
 class EvaluationCaseCreate(BaseModel):

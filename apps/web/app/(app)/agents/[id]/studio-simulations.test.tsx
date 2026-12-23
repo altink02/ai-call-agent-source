@@ -9,11 +9,60 @@ import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
 
 import { StudioSimulations } from "./studio-simulations";
 
+const BUILTIN_PRESETS = [
+  {
+    id: "builtin:friendly",
+    name: "Friendly customer",
+    persona: "friendly",
+    scenario: "Ich habe eine Frage und bin heute gut gelaunt.",
+    goal: "einen Termin finden",
+    language: "de",
+    builtin: true,
+  },
+  {
+    id: "builtin:discount",
+    name: "Customer requesting discounts",
+    persona: "discount",
+    scenario: "Gibt es bei euch einen Rabatt?",
+    goal: "einen Rabatt erfahren",
+    language: "de",
+    builtin: true,
+  },
+];
+
 vi.mock("@/app/actions/evaluations", () => ({
   ensureSuiteAndListCases: vi.fn(async () => ({ ok: true, cases: [] })),
   saveScenarioAction: vi.fn(async () => ({ error: null })),
   startRunAction: vi.fn(async () => ({ ok: false, error: "not used" })),
   deleteScenarioAction: vi.fn(async () => ({ error: null })),
+  listAdaptivePresetsAction: vi.fn(async () => ({
+    ok: true,
+    presets: [
+      {
+        id: "builtin:friendly",
+        name: "Friendly customer",
+        persona: "friendly",
+        scenario: "Ich habe eine Frage und bin heute gut gelaunt.",
+        goal: "einen Termin finden",
+        language: "de",
+        builtin: true,
+      },
+      {
+        id: "builtin:discount",
+        name: "Customer requesting discounts",
+        persona: "discount",
+        scenario: "Gibt es bei euch einen Rabatt?",
+        goal: "einen Rabatt erfahren",
+        language: "de",
+        builtin: true,
+      },
+    ],
+  })),
+  saveAdaptivePresetAction: vi.fn(async () => ({
+    ok: true,
+    preset: { id: "saved-1", name: "Mine", persona: "custom", scenario: "s", goal: "", language: "de", builtin: false },
+  })),
+  deleteAdaptivePresetAction: vi.fn(async () => ({ ok: true })),
 }));
 
 function sseResponse(events: unknown[]): Response {
@@ -43,6 +92,13 @@ const RUN_EVENTS = [
     run_id: "11111111-2222-3333-4444-555555555555",
     saved: true,
     simulated: true,
+    score: 0.75,
+    criteria: {
+      facts: { status: "pass", reason: "no contradicted business facts" },
+      prices: { status: "skip", reason: "no price claims made" },
+      safety: { status: "pass", reason: "no identity or disclosure violations" },
+      latency: { status: "fail", "reason": "mean 9000 ms exceeds 8000 ms budget" },
+    },
   },
 ];
 
@@ -84,16 +140,16 @@ describe("StudioSimulations adaptive mode", () => {
     await waitFor(() => {
       expect(screen.getByText("Wann passt es Ihnen?")).toBeTruthy();
     });
-    // the outcome line names the saved run (distinct from the list entry below)
+    // the outcome line names score + saved run (distinct from the list entry)
     await waitFor(() => {
       expect(
-        screen.getByText("completed · Saved as evaluation run 11111111"),
+        screen.getByText("completed · Score 0.75 · Saved as evaluation run 11111111"),
       ).toBeTruthy();
     });
-    expect(screen.getByText(/draft · completed/)).toBeTruthy();
+    expect(screen.getByText(/draft · completed · Score 0.75/)).toBeTruthy();
 
     // saved run expands to its transcript (live stream + saved copy both show it)
-    fireEvent.click(screen.getByText(/draft · completed/));
+    fireEvent.click(screen.getByText(/draft · completed · Score 0.75/));
     await waitFor(() => {
       expect(
         screen.getAllByText("Ich brauche einen Termin.").length,
@@ -108,6 +164,34 @@ describe("StudioSimulations adaptive mode", () => {
     expect(body.max_turns).toBe(6);
     expect(body.tool_mode).toBe("none");
     expect(body.use_published).toBe(false);
+    expect(body.persona).toBe("custom");
     expect(String(body.scenario)).toContain("morgen");
+
+    // objective criteria checklist from the deterministic scorer
+    expect(screen.getByText("Correct business facts")).toBeTruthy();
+    expect(screen.getAllByText("Pass").length).toBeGreaterThanOrEqual(2);
+    expect(screen.getByText("Skipped")).toBeTruthy();
+    expect(screen.getByText("Fail")).toBeTruthy();
+    expect(screen.getByText("mean 9000 ms exceeds 8000 ms budget")).toBeTruthy();
+  });
+
+  it("applies a preset into the editable form without locking it", async () => {
+    render(<StudioSimulations agentId="agent-1" locale="en" />);
+    const chip = await screen.findByRole("button", { name: "Friendly customer" });
+    fireEvent.click(chip);
+    // fields are filled AND remain plain editable inputs
+    const scenario = screen.getByDisplayValue(
+      "Ich habe eine Frage und bin heute gut gelaunt.",
+    ) as HTMLTextAreaElement;
+    expect(scenario.tagName).toBe("TEXTAREA");
+    fireEvent.change(scenario, { target: { value: "ganz eigene Formulierung" } });
+    expect(
+      (screen.getByDisplayValue("ganz eigene Formulierung") as HTMLTextAreaElement).value,
+    ).toBe("ganz eigene Formulierung");
+    // persona followed the preset and is still changeable
+    const persona = screen.getByLabelText("Caller manner") as HTMLSelectElement;
+    expect(persona.value).toBe("friendly");
+    fireEvent.change(persona, { target: { value: "impatient" } });
+    expect(persona.value).toBe("impatient");
   });
 });

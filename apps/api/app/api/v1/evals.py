@@ -22,6 +22,7 @@ from app.core.logging import get_logger
 from app.models.agent import Agent
 from app.models.audit import AuditAction
 from app.models.eval import (
+    AdaptivePreset,
     EvaluationCase,
     EvaluationResult,
     EvaluationRun,
@@ -31,6 +32,8 @@ from app.models.eval import (
 )
 from app.schemas.common import Message, Page
 from app.schemas.integration import (
+    AdaptivePresetCreate,
+    AdaptivePresetPublic,
     AdaptiveSimulationRequest,
     EvaluationCaseCreate,
     EvaluationCasePublic,
@@ -41,6 +44,11 @@ from app.schemas.integration import (
     EvaluationSuitePublic,
 )
 from app.services import audit, evaluation
+from app.services.adaptive_scoring import (
+    ADAPTIVE_PERSONAS,
+    BUILTIN_PRESETS,
+    score_adaptive_run,
+)
 
 router = APIRouter(prefix="/evaluations", tags=["evaluations"])
 logger = get_logger(__name__)
@@ -679,9 +687,11 @@ async def adaptive_simulation(
         db, principal.tenant_id, timezone=config.timezone
     )
 
+    manner = ADAPTIVE_PERSONAS.get(payload.persona, "")
     customer_system = (
         "You are a customer calling a business by phone. "
-        f"Scenario: {payload.scenario.strip()} "
+        + (f"Manner: {manner} " if manner else "")
+        + f"Scenario: {payload.scenario.strip()} "
         + (f"Your goal: {payload.goal.strip()} " if payload.goal.strip() else "")
         + f"Speak naturally as a customer in this language ({payload.language}). "
         "Keep each reply short — one or two sentences, like a real phone call. "
@@ -739,7 +749,20 @@ async def adaptive_simulation(
 
         return f"data: {_json.dumps(event, ensure_ascii=False)}\n\n"
 
+    scoring_outcome: dict[str, Any] = {"criteria": {}, "score": None}
+
     async def save_run(final_outcome: str) -> uuid.UUID:
+        scoring = score_adaptive_run(
+            transcript=transcript,
+            facts=dict(agent.business_facts or {}),
+            language=payload.language,
+            outcome=final_outcome,
+            scenario_text=f"{payload.scenario} {payload.goal}",
+            tool_mode=payload.tool_mode,
+            persona=payload.persona,
+        )
+        scoring_outcome["criteria"] = scoring["criteria"]
+        scoring_outcome["score"] = scoring["score"]
         run = EvaluationRun(
             tenant_id=principal.tenant_id,
             agent_id=agent.id,
@@ -750,7 +773,7 @@ async def adaptive_simulation(
             passed=1 if final_outcome == "completed" else 0,
             failed=1 if final_outcome in ("deadline", "error") else 0,
             skipped=1 if final_outcome == "cancelled" else 0,
-            score=None,
+            score=scoring["score"],
             started_at=started,
             finished_at=datetime.now(UTC),
             environment={
@@ -779,6 +802,9 @@ async def adaptive_simulation(
                     "outcome": final_outcome,
                     "scenario": payload.scenario,
                     "config_source": config_source,
+                    "objective": scoring["criteria"],
+                    "score": scoring["score"],
+                    "grading": "deterministic rules — no model graded its own answer",
                 },
                 transcript=transcript,
                 tool_calls=[
@@ -847,9 +873,15 @@ async def adaptive_simulation(
 
                 turn = await session.respond(line, language=payload.language)
                 agent_replies += 1
-                transcript.append(
-                    {"turn": len(transcript), "role": "agent", "text": turn.reply}
-                )
+                entry: dict[str, Any] = {
+                    "turn": len(transcript),
+                    "role": "agent",
+                    "text": turn.reply,
+                }
+                total_ms = turn.latency.get("total_ms")
+                if total_ms is not None:
+                    entry["latency_ms"] = float(total_ms)
+                transcript.append(entry)
                 yield _sse(
                     {
                         "type": "turn",
@@ -859,6 +891,15 @@ async def adaptive_simulation(
                         "turn": agent_replies,
                     }
                 )
+                for execution in turn.tool_executions:
+                    transcript.append(
+                        {
+                            "turn": len(transcript),
+                            "role": "tool",
+                            "name": execution.name,
+                            "ok": execution.ok,
+                        }
+                    )
                 customer_history.append(ChatMessage.user(line))
                 customer_history.append(ChatMessage.assistant(turn.reply))
 
@@ -900,6 +941,8 @@ async def adaptive_simulation(
                         "run_id": str(run_id) if run_id else None,
                         "saved": run_id is not None,
                         "simulated": True,
+                        "criteria": scoring_outcome["criteria"],
+                        "score": scoring_outcome["score"],
                     }
                 )
             except Exception:
@@ -916,3 +959,127 @@ async def adaptive_simulation(
             "X-Accel-Buffering": "no",
         },
     )
+
+
+# --------------------------------------------------------------------------------------
+# Adaptive scenario presets (V2 §7)
+# --------------------------------------------------------------------------------------
+
+
+def _preset_public(row: AdaptivePreset) -> AdaptivePresetPublic:
+    return AdaptivePresetPublic(
+        id=str(row.id),
+        name=row.name,
+        persona=row.persona,
+        scenario=row.scenario,
+        goal=row.goal,
+        language=row.language,
+        builtin=False,
+    )
+
+
+@router.get("/adaptive/presets", response_model=list[AdaptivePresetPublic])
+async def list_adaptive_presets(
+    principal: TenantPrincipal, db: DbSession
+) -> list[AdaptivePresetPublic]:
+    """Built-in personas first, then the tenant's saved presets."""
+    if not principal.can("eval:run"):
+        raise Forbidden("missing permission eval:run")
+
+    builtins = [
+        AdaptivePresetPublic(
+            id=f"builtin:{item['key']}",
+            name=item["name"],
+            persona=item["persona"],
+            scenario=item["scenario"],
+            goal=item["goal"],
+            language=item["language"],
+            builtin=True,
+        )
+        for item in BUILTIN_PRESETS
+    ]
+    rows = (
+        (
+            await db.execute(
+                select(AdaptivePreset)
+                .where(AdaptivePreset.tenant_id == principal.tenant_id)
+                .order_by(AdaptivePreset.name)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    return builtins + [_preset_public(row) for row in rows]
+
+
+@router.post(
+    "/adaptive/presets", response_model=AdaptivePresetPublic, status_code=status.HTTP_201_CREATED
+)
+async def save_adaptive_preset(
+    payload: AdaptivePresetCreate, principal: TenantPrincipal, db: DbSession
+) -> AdaptivePresetPublic:
+    if not principal.can("eval:run"):
+        raise Forbidden("missing permission eval:run")
+    if payload.persona not in ADAPTIVE_PERSONAS:
+        raise BadRequest(f"unknown persona '{payload.persona}'")
+
+    existing = (
+        await db.execute(
+            select(AdaptivePreset).where(
+                AdaptivePreset.tenant_id == principal.tenant_id,
+                AdaptivePreset.name == payload.name,
+            )
+        )
+    ).scalar_one_or_none()
+    if existing is not None:
+        raise Conflict(f"a preset named '{payload.name}' already exists")
+
+    row = AdaptivePreset(tenant_id=principal.tenant_id, **payload.model_dump())
+    db.add(row)
+    await db.flush()
+    await audit.record(
+        db,
+        action=AuditAction.CREATE,
+        resource_type="adaptive_preset",
+        resource_id=row.id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description=f"saved adaptive preset '{row.name}'",
+        changes={"persona": row.persona, "language": row.language},
+    )
+    await db.commit()
+    return _preset_public(row)
+
+
+@router.delete("/adaptive/presets/{preset_id}", response_model=Message)
+async def delete_adaptive_preset(
+    preset_id: str, principal: TenantPrincipal, db: DbSession
+) -> Message:
+    if not principal.can("eval:run"):
+        raise Forbidden("missing permission eval:run")
+    try:
+        row_id = uuid.UUID(str(preset_id))
+    except ValueError as exc:
+        raise NotFound("preset not found") from exc
+    row = (
+        await db.execute(
+            select(AdaptivePreset).where(
+                AdaptivePreset.id == row_id,
+                AdaptivePreset.tenant_id == principal.tenant_id,
+            )
+        )
+    ).scalar_one_or_none()
+    if row is None:
+        raise NotFound("preset not found")
+    await db.delete(row)
+    await audit.record(
+        db,
+        action=AuditAction.DELETE,
+        resource_type="adaptive_preset",
+        resource_id=row_id,
+        tenant_id=principal.tenant_id,
+        actor_user_id=principal.user_id,
+        description="deleted adaptive preset",
+    )
+    await db.commit()
+    return Message(message="preset deleted")

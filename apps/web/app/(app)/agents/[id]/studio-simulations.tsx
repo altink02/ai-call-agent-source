@@ -3,10 +3,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
+  deleteAdaptivePresetAction,
   deleteScenarioAction,
   ensureSuiteAndListCases,
+  listAdaptivePresetsAction,
+  saveAdaptivePresetAction,
   saveScenarioAction,
   startRunAction,
+  type AdaptivePreset,
   type RunSummary,
   type ScenarioCase,
 } from "@/app/actions/evaluations";
@@ -77,10 +81,37 @@ export function StudioSimulations({ agentId, locale }: Props) {
   const [adOutcome, setAdOutcome] = useState<string | null>(null);
   const [adRunId, setAdRunId] = useState<string | null>(null);
   const [adSaved, setAdSaved] = useState<
-    { id: string; source: string; outcome: string; turns: { role: string; text: string }[] }[]
+    {
+      id: string;
+      source: string;
+      outcome: string;
+      score: number | null;
+      turns: { role: string; text: string }[];
+    }[]
   >([]);
   const [adExpanded, setAdExpanded] = useState<string | null>(null);
+  const [presets, setPresets] = useState<AdaptivePreset[]>([]);
+  const [adPersona, setAdPersona] = useState("custom");
+  const [adPresetName, setAdPresetName] = useState("");
+  const [adCompare, setAdCompare] = useState(false);
+  const [adCriteria, setAdCriteria] = useState<
+    Record<string, { status: string; reason: string }> | null
+  >(null);
+  const [adScore, setAdScore] = useState<number | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const PERSONAS = [
+    "friendly",
+    "impatient",
+    "confused",
+    "dissatisfied",
+    "discount",
+    "reschedule",
+    "unavailable",
+    "language_switch",
+    "informal_gheg",
+    "custom",
+  ] as const;
 
   const refresh = useCallback(async () => {
     const out = await ensureSuiteAndListCases();
@@ -95,6 +126,53 @@ export function StudioSimulations({ agentId, locale }: Props) {
   useEffect(() => {
     void refresh();
   }, [refresh]);
+
+  useEffect(() => {
+    void (async () => {
+      const out = await listAdaptivePresetsAction();
+      if (out.ok) setPresets(out.presets);
+    })();
+  }, []);
+
+  function applyPreset(preset: AdaptivePreset) {
+    setAdScenario(preset.scenario);
+    setAdGoal(preset.goal);
+    setAdPersona(preset.persona);
+    setAdLanguage(preset.language);
+    setAdPresetName(preset.builtin ? "" : preset.name);
+  }
+
+  async function onSavePreset() {
+    if (!adScenario.trim() || !adPresetName.trim()) {
+      setFormError(tr("sim.validationTitleScript"));
+      return;
+    }
+    setFormError(null);
+    const out = await saveAdaptivePresetAction({
+      name: adPresetName.trim(),
+      persona: adPersona,
+      scenario: adScenario.trim(),
+      goal: adGoal.trim(),
+      language: adLanguage,
+    });
+    if (!out.ok) {
+      setFormError(out.error);
+      return;
+    }
+    const list = await listAdaptivePresetsAction();
+    if (list.ok) setPresets(list.presets);
+    setAdPresetName("");
+  }
+
+  async function onDeletePreset(id: string) {
+    const out = await deleteAdaptivePresetAction(id);
+    if (!out.ok) {
+      setFormError(out.error);
+      return;
+    }
+    const list = await listAdaptivePresetsAction();
+    if (list.ok) setPresets(list.presets);
+  }
 
   async function onRun() {
     setRunning(true);
@@ -112,17 +190,9 @@ export function StudioSimulations({ agentId, locale }: Props) {
     }
   }
 
-  async function onAdaptiveStart() {
-    if (!adScenario.trim()) {
-      setFormError(tr("sim.validationTitleScript"));
-      return;
-    }
-    setFormError(null);
-    setAdRunning(true);
-    setAdTurns([]);
-    setAdTurnCount(0);
-    setAdOutcome(null);
-    setAdRunId(null);
+  async function runAdaptiveStream(
+    published: boolean,
+  ): Promise<{ outcome: string; turns: { role: string; text: string }[] } | null> {
     const local: { role: string; text: string }[] = [];
     const controller = new AbortController();
     abortRef.current = controller;
@@ -132,12 +202,13 @@ export function StudioSimulations({ agentId, locale }: Props) {
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           agent_id: agentId,
+          persona: adPersona,
           scenario: adScenario.trim(),
           goal: adGoal.trim(),
           language: adLanguage,
           max_turns: adMaxTurns,
           deadline_seconds: 120,
-          use_published: adPublished,
+          use_published: published,
           tool_mode: toolMode ? "real" : "none",
         }),
         signal: controller.signal,
@@ -147,11 +218,13 @@ export function StudioSimulations({ agentId, locale }: Props) {
           error?: { message?: string };
         } | null;
         setFormError(err?.error?.message ?? `HTTP ${res.status}`);
-        return;
+        return null;
       }
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buffer = "";
+      let outcome = "error";
+      let runId: string | null = null;
       for (;;) {
         const { done, value } = await reader.read();
         if (done) break;
@@ -170,6 +243,8 @@ export function StudioSimulations({ agentId, locale }: Props) {
             saved?: boolean;
             turns?: number;
             message?: string;
+            criteria?: Record<string, { status: string; reason: string }>;
+            score?: number | null;
           };
           if (event.type === "turn" && event.role && event.text) {
             const turn = { role: event.role, text: event.text };
@@ -177,14 +252,19 @@ export function StudioSimulations({ agentId, locale }: Props) {
             setAdTurns((prev) => [...prev, turn]);
             if (event.role === "agent") setAdTurnCount((c) => c + 1);
           } else if (event.type === "done") {
-            setAdOutcome(event.outcome ?? "error");
-            setAdRunId(event.run_id ?? null);
+            outcome = event.outcome ?? "error";
+            runId = event.run_id ?? null;
+            setAdOutcome(outcome);
+            setAdRunId(runId);
+            if (event.criteria) setAdCriteria(event.criteria);
+            if (event.score !== undefined) setAdScore(event.score);
             if (event.saved && event.run_id) {
               setAdSaved((prev) => [
                 {
                   id: event.run_id as string,
-                  source: adPublished ? "published" : "draft",
-                  outcome: event.outcome ?? "error",
+                  source: published ? "published" : "draft",
+                  outcome,
+                  score: event.score ?? null,
                   turns: [...local],
                 },
                 ...prev,
@@ -195,16 +275,48 @@ export function StudioSimulations({ agentId, locale }: Props) {
           }
         }
       }
+      return { outcome, turns: local };
     } catch (err) {
       if ((err as Error).name !== "AbortError") {
         setFormError(String(err));
         setAdOutcome("error");
-      } else {
-        setAdOutcome("cancelled");
+        return { outcome: "error", turns: local };
+      }
+      setAdOutcome("cancelled");
+      return { outcome: "cancelled", turns: local };
+    } finally {
+      abortRef.current = null;
+    }
+  }
+
+  async function onAdaptiveStart() {
+    if (!adScenario.trim()) {
+      setFormError(tr("sim.validationTitleScript"));
+      return;
+    }
+    setFormError(null);
+    setAdRunning(true);
+    setAdTurns([]);
+    setAdTurnCount(0);
+    setAdOutcome(null);
+    setAdRunId(null);
+    setAdCriteria(null);
+    setAdScore(null);
+    try {
+      const first = await runAdaptiveStream(false);
+      // Version comparison: same scenario replayed against the published
+      // snapshot so the two saved runs can be opened side by side.
+      if (adCompare && first && first.outcome === "completed") {
+        setAdTurns([]);
+        setAdTurnCount(0);
+        setAdOutcome(null);
+        setAdRunId(null);
+        setAdCriteria(null);
+        setAdScore(null);
+        await runAdaptiveStream(true);
       }
     } finally {
       setAdRunning(false);
-      abortRef.current = null;
     }
   }
 
@@ -296,6 +408,61 @@ export function StudioSimulations({ agentId, locale }: Props) {
           <h3 className="text-sm font-semibold text-ink-primary">{tr("sim.adaptiveTitle")}</h3>
           <span className="text-xs text-ink-muted">{tr("sim.adaptiveNote")}</span>
         </div>
+
+        {/* presets: starting points, every field stays editable */}
+        <div className="space-y-2">
+          <p className="text-xs font-medium text-ink-secondary">{tr("sim.adaptivePresets")}</p>
+          <div className="flex flex-wrap gap-2">
+            {presets
+              .filter((preset) => preset.builtin)
+              .map((preset) => (
+                <button
+                  key={preset.id}
+                  type="button"
+                  onClick={() => applyPreset(preset)}
+                  className="rounded-full border border-line-strong bg-surface-overlay px-2.5 py-1 text-xs text-ink-primary hover:border-accent"
+                >
+                  {preset.name}
+                </button>
+              ))}
+            {presets
+              .filter((preset) => !preset.builtin)
+              .map((preset) => (
+                <span
+                  key={preset.id}
+                  className="flex items-center gap-1 rounded-full border border-accent/50 bg-surface-overlay px-2.5 py-1 text-xs text-ink-primary"
+                >
+                  <button type="button" onClick={() => applyPreset(preset)} className="hover:underline">
+                    {preset.name}
+                  </button>
+                  <button
+                    type="button"
+                    aria-label={`${tr("sim.delete")} ${preset.name}`}
+                    onClick={() => void onDeletePreset(preset.id)}
+                    className="text-danger"
+                  >
+                    ✕
+                  </button>
+                </span>
+              ))}
+          </div>
+          <div className="flex flex-wrap items-center gap-2">
+            <input
+              value={adPresetName}
+              onChange={(e) => setAdPresetName(e.target.value)}
+              placeholder={tr("sim.adaptivePresetName")}
+              className={`${inputClass} max-w-56`}
+            />
+            <button
+              type="button"
+              onClick={() => void onSavePreset()}
+              className="rounded-md border border-line-strong px-3 py-1.5 text-xs font-medium text-ink-primary hover:border-accent"
+            >
+              {tr("sim.adaptiveSavePreset")}
+            </button>
+          </div>
+        </div>
+
         <div className="grid gap-3 sm:grid-cols-2">
           <label className="text-xs text-ink-muted">
             {tr("sim.adaptiveScenario")}
@@ -342,14 +509,28 @@ export function StudioSimulations({ agentId, locale }: Props) {
                 />
               </label>
             </div>
+            <label className="block text-xs text-ink-muted">
+              {tr("sim.adaptivePersona")}
+              <select
+                value={adPersona}
+                onChange={(e) => setAdPersona(e.target.value)}
+                className={`${inputClass} mt-1`}
+              >
+                {PERSONAS.map((persona) => (
+                  <option key={persona} value={persona}>
+                    {tr(`sim.persona.${persona}`)}
+                  </option>
+                ))}
+              </select>
+            </label>
             <label className="flex items-center gap-2 text-xs">
               <input
                 type="checkbox"
-                checked={adPublished}
-                onChange={(e) => setAdPublished(e.target.checked)}
+                checked={adCompare}
+                onChange={(e) => setAdCompare(e.target.checked)}
                 className="size-4 accent-accent"
               />
-              <span className="text-ink-muted">{tr("sim.adaptiveUsePublished")}</span>
+              <span className="text-ink-muted">{tr("sim.adaptiveCompare")}</span>
             </label>
           </div>
         </div>
@@ -373,6 +554,7 @@ export function StudioSimulations({ agentId, locale }: Props) {
           {adOutcome ? (
             <span className="text-xs text-ink-secondary">
               {adOutcome}
+              {adScore !== null ? ` · ${tr("sim.adaptiveScore")} ${adScore}` : ""}
               {adRunId ? ` · ${tr("sim.adaptiveSaved")} ${adRunId.slice(0, 8)}` : ""}
             </span>
           ) : null}
@@ -389,6 +571,26 @@ export function StudioSimulations({ agentId, locale }: Props) {
             ))}
           </ol>
         ) : null}
+
+        {/* objective criteria — deterministic rules, never model self-grading */}
+        {adCriteria ? (
+          <div className="space-y-1">
+            <p className="text-xs font-medium text-ink-secondary">{tr("sim.adaptiveCriteria")}</p>
+            <ul className="space-y-1">
+              {Object.entries(adCriteria).map(([name, criterion]) => (
+                <li key={name} className="flex flex-wrap items-baseline gap-2 text-xs">
+                  <span className="text-ink-primary">{tr(`sim.crit.${name}`)}</span>
+                  <StatusPill
+                    status={criterion.status}
+                    label={tr(`sim.critStatus.${criterion.status}`)}
+                  />
+                  <span className="text-ink-muted">{criterion.reason}</span>
+                </li>
+              ))}
+            </ul>
+          </div>
+        ) : null}
+
         {adSaved.length ? (
           <ul className="space-y-1">
             {adSaved.map((entry) => (
@@ -399,7 +601,9 @@ export function StudioSimulations({ agentId, locale }: Props) {
                   className="flex w-full items-center justify-between gap-2 rounded-md border border-line-subtle bg-surface-overlay px-2 py-1 text-left"
                 >
                   <span className="text-ink-primary">
-                    {entry.source} · {entry.outcome} · {entry.id.slice(0, 8)}
+                    {entry.source} · {entry.outcome}
+                    {entry.score !== null ? ` · ${tr("sim.adaptiveScore")} ${entry.score}` : ""} ·{" "}
+                    {entry.id.slice(0, 8)}
                   </span>
                   <span className="text-ink-muted">{entry.turns.length}</span>
                 </button>
