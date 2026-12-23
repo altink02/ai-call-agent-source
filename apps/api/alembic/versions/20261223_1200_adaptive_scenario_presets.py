@@ -24,6 +24,14 @@ depends_on = None
 
 
 def upgrade() -> None:
+    inspector = sa.inspect(op.get_bind())
+    if inspector.has_table("adaptive_presets"):
+        indexes = {i["name"] for i in inspector.get_indexes("adaptive_presets")}
+        if "ix_adaptive_presets_tenant_id" not in indexes:
+            op.create_index("ix_adaptive_presets_tenant_id", "adaptive_presets", ["tenant_id"])
+        if "ix_adaptive_presets_created_at" not in indexes:
+            op.create_index("ix_adaptive_presets_created_at", "adaptive_presets", ["created_at"])
+        return
     op.create_table(
         "adaptive_presets",
         sa.Column("id", sa.Uuid(), nullable=False),

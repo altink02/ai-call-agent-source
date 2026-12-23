@@ -17,7 +17,10 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("agents", sa.Column("business_facts", sa.JSON(), nullable=True))
+    inspector = sa.inspect(op.get_bind())
+    existing = {c["name"] for c in inspector.get_columns("agents")}
+    if "business_facts" not in existing:
+        op.add_column("agents", sa.Column("business_facts", sa.JSON(), nullable=True))
 
 
 def downgrade() -> None:

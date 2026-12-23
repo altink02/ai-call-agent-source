@@ -21,19 +21,25 @@ depends_on = None
 
 
 def upgrade() -> None:
-    op.add_column("callbacks", sa.Column("reference", sa.String(length=64), nullable=True))
-    op.create_index("ix_callbacks_reference", "callbacks", ["reference"])
+    inspector = sa.inspect(op.get_bind())
+    columns = {c["name"] for c in inspector.get_columns("callbacks")}
+    indexes = {i["name"] for i in inspector.get_indexes("callbacks")}
+    if "reference" not in columns:
+        op.add_column("callbacks", sa.Column("reference", sa.String(length=64), nullable=True))
+    if "ix_callbacks_reference" not in indexes:
+        op.create_index("ix_callbacks_reference", "callbacks", ["reference"])
     # Idempotency: one row per (tenant, reference). A retried submission that races
     # past the lookup hits the unique index instead of creating a duplicate; the
     # writer then re-reads the existing row. NULL references (legacy rows) stay
     # exempt — SQLite treats NULLs as distinct in unique indexes.
     # Unique INDEX (not a table constraint): SQLite cannot ALTER in a constraint.
-    op.create_index(
-        "uq_callbacks_tenant_reference",
-        "callbacks",
-        ["tenant_id", "reference"],
-        unique=True,
-    )
+    if "uq_callbacks_tenant_reference" not in indexes:
+        op.create_index(
+            "uq_callbacks_tenant_reference",
+            "callbacks",
+            ["tenant_id", "reference"],
+            unique=True,
+        )
 
 
 def downgrade() -> None:

@@ -173,3 +173,75 @@ def test_migration_matches_the_models(scratch_db: Path) -> None:
         "`alembic revision --autogenerate -m '<description>'`:\n"
         f"STDOUT:\n{check.stdout}\nSTDERR:\n{check.stderr}"
     )
+
+
+def test_upgrade_head_is_safe_on_existing_dev_lite_schema(scratch_db: Path) -> None:
+    """Owner databases were built by ``create_all`` before Alembic was stamped.
+
+    The owner SQLite file already contained the tables/columns/indexes of
+    e3b845b91a4f..p31a0bfref01 while alembic_version sat at 13d90e59be31.
+    Running ``alembic upgrade head`` there failed with "table call_permissions
+    already exists". Every revision must tolerate pre-existing objects.
+    """
+    import sqlite3
+
+    import sqlalchemy as sa
+
+    from app.models import Base
+
+    engine = sa.create_engine(f"sqlite:///{scratch_db.as_posix()}")
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+    con = sqlite3.connect(scratch_db)
+    try:
+        con.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        con.execute("INSERT INTO alembic_version (version_num) VALUES ('13d90e59be31')")
+        con.commit()
+    finally:
+        con.close()
+
+    result = _alembic("upgrade", "head", db_path=scratch_db)
+    assert result.returncode == 0, (
+        f"alembic upgrade head failed on an existing create_all schema:/n"
+        f"STDOUT:/n{result.stdout}/nSTDERR:/n{result.stderr}"
+    )
+    current = _alembic("current", db_path=scratch_db)
+    assert "adptvscn01" in (current.stdout + current.stderr)
+
+
+def test_upgrade_head_is_safe_on_existing_dev_lite_schema(scratch_db: Path) -> None:
+    """Owner databases were built by ``create_all`` before Alembic was stamped.
+
+    The owner SQLite file already contained the tables/columns/indexes of
+    e3b845b91a4f..p31a0bfref01 while alembic_version sat at 13d90e59be31.
+    Running ``alembic upgrade head`` there failed with "table call_permissions
+    already exists". Every revision must tolerate pre-existing objects.
+    """
+    import sqlite3
+
+    import sqlalchemy as sa
+
+    from app.models import Base
+
+    engine = sa.create_engine(f"sqlite:///{scratch_db.as_posix()}")
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+    con = sqlite3.connect(scratch_db)
+    try:
+        con.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        con.execute("INSERT INTO alembic_version (version_num) VALUES ('13d90e59be31')")
+        con.commit()
+    finally:
+        con.close()
+
+    result = _alembic("upgrade", "head", db_path=scratch_db)
+    assert result.returncode == 0, (
+        f"alembic upgrade head failed on an existing create_all schema:/n"
+        f"STDOUT:/n{result.stdout}/nSTDERR:/n{result.stderr}"
+    )
+    current = _alembic("current", db_path=scratch_db)
+    assert "adptvscn01" in (current.stdout + current.stderr)
