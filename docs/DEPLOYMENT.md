@@ -354,3 +354,52 @@ connected to**; TLS termination is documented but unverified; the dashboard does
 The compose file's image tags were resolved against live registries rather than guessed, and the
 configuration is written from the upstream documentation — but **the stack has not been run**. Treat
 §3 as a careful design, not a rehearsal.
+
+---
+
+## 9. Upgrade and rollback (V2 release contract)
+
+Every release is a git revision plus an alembic head. Upgrade and rollback
+are both rehearsed operations — never improvise one under pressure.
+
+### Upgrade (previous release → new release)
+
+1. **Stop writes.** Stop the app containers / dev servers so no migration
+   runs against live traffic.
+2. **Back up the database first** (Section 5 → Backups). For SQLite copy the
+   file while WAL-safe; for Postgres take a logical dump. Name it with the
+   OLD revision: `<db>.pre-<old-sha>`.
+3. **Fetch the new revision** and check out the release tag/SHA:
+   `git fetch origin && git checkout <new-sha>` — never force-push over a
+   release; never `git checkout` a dirty tree (commit or stash first).
+4. **Install dependencies** exactly as the release records them
+   (`uv sync` / `npm ci` — lockfiles are part of the release).
+5. **Run migrations:** `alembic upgrade head`. Read the migration list first
+   (`alembic history`) — migrations are additive; destructive ones require a
+   note in the release manifest.
+6. **Start the stack** and run the release gate:
+   `python scripts/release_check_v2.py --revision <new-sha> --suite tests`
+   (suites: `lint | types | targeted | tests | api`).
+7. **Smoke:** `/system/health` ok, login works, one agent opens in Studio,
+   one evaluation run lists.
+
+### Rollback (new → previous known-good)
+
+1. **Stop the app** (same as upgrade step 1).
+2. **Check out the previous revision:** `git checkout <old-sha>`.
+3. **Restore dependencies** for that revision (`uv sync` / `npm ci`).
+4. **Migrate DOWN only if the release shipped a downgrade script:**
+   `alembic downgrade -1` per step back to the old head. If a migration has
+   no `downgrade()` (data-destructive forward steps), do NOT run blind
+   downgrades — restore the pre-upgrade database backup from step 2 of the
+   upgrade instead. The backup is the guaranteed rollback path.
+5. **Start the stack**, rerun `release_check_v2.py --revision <old-sha>`.
+6. Record the incident: which revision, why, whether the DB was restored.
+
+### Rules
+
+* The **database backup is the only guaranteed data rollback**; alembic
+  downgrades are best-effort and must be listed in the release manifest.
+* Never mix revisions between API and web — they deploy as one unit.
+* Never run migrations from two releases at once (rolling deploys are out of
+  scope for this single-host product).
