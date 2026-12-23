@@ -152,7 +152,10 @@ class FasterWhisperSTT(STTProvider):
             segments, info = model.transcribe(
                 samples,
                 language=language or self.default_language,
-                beam_size=1,  # latency over marginal accuracy — this is a phone call
+                # Beam 5 instead of greedy 1: on the smallest Whisper model this
+                # is the cheapest accuracy gain for non-native/Bluetooth microphones
+                # (STT stays ~1-2 s for a short utterance on 4 CPU threads).
+                beam_size=5,
                 vad_filter=False,  # we already segmented with our own VAD
                 condition_on_previous_text=False,  # prevents runaway repetition
                 initial_prompt=prompt or (", ".join(hotwords) if hotwords else None),

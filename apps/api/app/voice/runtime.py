@@ -70,6 +70,25 @@ class PreparedVoiceSession:
     stt_language: str | None
     auto_language: bool
     streaming_allowed: bool = True
+    #: Domain/decoding hint for the speech recognizer (target-language words
+    #: only; never a cross-language prompt that could pull Whisper into the
+    #: wrong language).
+    stt_prompt: str = ""
+
+
+# Per-language decoding hints for faster-whisper. Generic customer-service
+# vocabulary only, written in the session language so the initial prompt
+# reinforces (never fights) the forced language and improves word/punctuation
+# accuracy on short telephony utterances.
+_STT_HINTS: dict[str, str] = {
+    "de": "Telefonischer Kundenservice. Begriffe: Termin, Rückruf, Support-Ticket, Öffnungszeiten, Preis, Beratung.",
+    "en": "Phone customer service. Terms: appointment, callback, support ticket, opening hours, price, booking.",
+    "sq": "Shërbim klientësh në telefon. Terma: termin, thirrje, biletë, orar, çmim, rezervim.",
+}
+
+
+def stt_prompt_for(language: str) -> str:
+    return _STT_HINTS.get(_base_language(language), "")
 
 
 def _base_language(value: str | None) -> str:
@@ -316,4 +335,5 @@ async def prepare_voice_session(
         stt_language=language if not ticket.auto_language else None,
         auto_language=bool(ticket.auto_language),
         streaming_allowed=streaming_allowed,
+        stt_prompt=stt_prompt_for(language),
     )

@@ -571,7 +571,12 @@ def _hooks_for(prepared: PreparedVoiceSession) -> VoiceHooks:
     voice_id = prepared.voice_id
 
     async def transcribe(pcm: bytes, language: str | None) -> Any:
-        return await stt.transcribe_segment(pcm, sample_rate=_STT_SAMPLE_RATE, language=language)
+        return await stt.transcribe_segment(
+            pcm,
+            sample_rate=_STT_SAMPLE_RATE,
+            language=language,
+            prompt=prepared.stt_prompt or None,
+        )
 
     async def respond(text: str, language: str, on_delta: Any) -> Any:
         return await prepared.session.respond(text, language=language, on_delta=on_delta)

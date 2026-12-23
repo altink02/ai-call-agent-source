@@ -41,7 +41,14 @@ UTTERANCE = tone(320) + silence(800)
 class FakeSTT:
     name = "fake-stt"
 
-    async def transcribe_segment(self, pcm: bytes, *, sample_rate: int = 16000, language: str | None = None) -> Any:
+    async def transcribe_segment(
+        self,
+        pcm: bytes,
+        *,
+        sample_rate: int = 16000,
+        language: str | None = None,
+        prompt: str | None = None,
+    ) -> Any:
         assert sample_rate == 16000
         return SimpleNamespace(text="Guten Tag, wann haben Sie offen?", language="de", confidence=0.9)
 
