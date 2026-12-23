@@ -8,18 +8,20 @@ process to keep alive on a machine that cannot run one.
 from __future__ import annotations
 
 import asyncio
+import base64
 import time
 import uuid
+from pathlib import Path
 from typing import Any
 
-from fastapi import APIRouter, Query, status
+from fastapi import APIRouter, File, Form, Query, Request, UploadFile, status
 from sqlalchemy import func, select
 from sqlalchemy.orm import selectinload
 
 from app.api.deps import DbSession, PaginationParams, TenantPrincipal
 from app.core.errors import BadRequest, Conflict, Forbidden, NotFound
 from app.core.logging import get_logger
-from app.models.agent import Agent
+from app.models.agent import Agent, AgentToolBinding
 from app.models.audit import AuditAction
 from app.models.eval import (
     AdaptivePreset,
@@ -49,6 +51,7 @@ from app.services.adaptive_scoring import (
     BUILTIN_PRESETS,
     score_adaptive_run,
 )
+from app.voice.audio_upload import AudioUploadError, decode_upload, pcm_to_wav
 
 router = APIRouter(prefix="/evaluations", tags=["evaluations"])
 logger = get_logger(__name__)
@@ -761,7 +764,7 @@ async def adaptive_simulation(
             tool_mode=payload.tool_mode,
             persona=payload.persona,
             allowed_tools=(
-                {str(b.name) for b in bindings} if payload.tool_mode == "real" else None
+                {str(b.tool_name) for b in bindings} if payload.tool_mode == "real" else None
             ),
         )
         scoring_outcome["criteria"] = scoring["criteria"]
@@ -1093,3 +1096,434 @@ async def delete_adaptive_preset(
     )
     await db.commit()
     return Message(message="preset deleted")
+
+
+# ── Local audio simulation (V2 review round 2, finding 1) ─────────────
+# Upload a recording → validate bounds → decode → the SAME STT provider the
+# phone session uses → the real agent → response audio when TTS is available
+# → honest timing + evaluation → saved result. Cancellation is honoured
+# between stages and every stage is bounded, so one upload can never become
+# an unbounded job. Physical microphone capture and subjective listening are
+# OUT OF SCOPE here and stay labelled NOT_RUN for the owner's checklist.
+
+_AUDIO_KINDS = {"synthetic", "prerecorded", "unknown"}
+_STAGE_BUDGET_S = 60.0
+_AUDIO_STATUS = {
+    **_ADAPTIVE_STATUS,
+    "blocked": RunStatus.FAILED,
+    "empty_transcript": RunStatus.SKIPPED,
+}
+
+
+@router.post("/audio-simulations")
+async def create_audio_simulation(
+    request: Request,
+    file: UploadFile = File(...),
+    agent_id: uuid.UUID = Form(...),
+    language: str | None = Form(None),
+    audio_kind: str = Form("synthetic"),
+    use_published: bool = Form(False),
+    tool_mode: str = Form("none"),
+    *,
+    principal: TenantPrincipal,
+    db: DbSession,
+) -> dict[str, Any]:
+    """Run ONE recorded utterance through the real local voice pipeline.
+
+    Every stage is bounded by ``asyncio.wait_for`` and checked for client
+    disconnects; the saved result records exactly what happened — including
+    the honest labels that the microphone was NOT used and that nobody has
+    subjectively listened to the audio yet.
+    """
+    from datetime import UTC, datetime
+
+    from app.voice.runtime import VoiceNotReady, VoiceTicket, prepare_voice_session
+
+    if not principal.can("eval:run"):
+        raise Forbidden("missing permission eval:run")
+
+    started = time.perf_counter()
+    kind = (audio_kind or "").strip().lower()
+    if kind not in _AUDIO_KINDS:
+        raise BadRequest(
+            "audio_kind must be one of: synthetic, prerecorded, unknown.",
+            code="invalid_audio_kind",
+        )
+    tool_mode_final = tool_mode if tool_mode in ("none", "real") else "none"
+    filename = Path(file.filename or "recording.wav").name
+
+    try:
+        data = await file.read()
+        pcm, audio_info = decode_upload(data)
+    except AudioUploadError as exc:
+        raise BadRequest(
+            exc.message,
+            code=exc.code,
+            status_code=exc.status,
+            detail={
+                "action": "Upload an uncompressed WAV recording, mono or stereo, "
+                "8/16-bit, up to 60 seconds and 5 MB."
+            },
+        ) from exc
+
+    agent = (
+        (
+            await db.execute(
+                select(Agent).where(
+                    Agent.id == agent_id,
+                    Agent.tenant_id == principal.tenant_id,
+                    Agent.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .first()
+    )
+    if agent is None:
+        raise NotFound("agent not found")
+    if agent.status == "archived":
+        raise Conflict("agent is disabled (archived) — restore it before an audio simulation")
+
+    bindings = (
+        (
+            await db.execute(
+                select(AgentToolBinding).where(
+                    AgentToolBinding.agent_id == agent_id,
+                    AgentToolBinding.enabled.is_(True),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+
+    ticket = VoiceTicket(
+        ticket=f"upload-{uuid.uuid4().hex}",
+        user_id=principal.user_id,  # type: ignore[arg-type]
+        tenant_id=principal.tenant_id,
+        permissions=frozenset(principal.permissions),
+        agent_id=agent_id,
+        language=(language or "").strip().lower() or None,
+        use_published=bool(use_published),
+        created_at=time.monotonic(),
+        expires_at=time.monotonic() + 300.0,
+    )
+
+    stt_out: dict[str, Any] | None = None
+    tts_out: dict[str, Any] = {"available": False, "reason": "not_attempted"}
+    reply_text = ""
+    turn_simulated = False
+    tool_entries: list[dict[str, Any]] = []
+    scoring_outcome: dict[str, Any] = {"criteria": {}, "score": None, "coverage": None}
+    prepared: Any = None
+    config_source: str | None = None
+    timings: dict[str, float] = {}
+
+    async def save_run(final_outcome: str) -> uuid.UUID:
+        if final_outcome == "empty_transcript":
+            scoring: dict[str, Any] = {"criteria": {}, "score": None, "coverage": None}
+        else:
+            transcript_for_score: list[dict[str, Any]] = []
+            if stt_out is not None and stt_out.get("text"):
+                transcript_for_score.append(
+                    {"role": "customer", "text": str(stt_out["text"])}
+                )
+            if reply_text:
+                transcript_for_score.append({"role": "agent", "text": reply_text})
+            transcript_for_score.extend(tool_entries)
+            scoring = score_adaptive_run(
+                transcript=transcript_for_score,
+                facts=dict(agent.business_facts or {}),
+                language=prepared.language if prepared is not None else (language or "de"),
+                outcome=final_outcome,
+                scenario_text=f"uploaded recording {filename} ({kind})",
+                tool_mode=tool_mode_final,
+                persona="neutral",
+                allowed_tools=(
+                    {str(b.tool_name) for b in bindings} if tool_mode_final == "real" else None
+                ),
+            )
+        scoring_outcome["criteria"] = scoring["criteria"]
+        scoring_outcome["score"] = scoring["score"]
+        scoring_outcome["coverage"] = scoring["coverage"]
+
+        run = EvaluationRun(
+            tenant_id=principal.tenant_id,
+            agent_id=agent.id,
+            agent_version_id=agent.current_version_id,
+            status=_AUDIO_STATUS.get(final_outcome, RunStatus.ERROR),
+            simulated=True,
+            total_cases=1,
+            passed=1 if final_outcome == "completed" else 0,
+            failed=1 if final_outcome in ("deadline", "error", "blocked") else 0,
+            skipped=1 if final_outcome in ("cancelled", "empty_transcript") else 0,
+            score=scoring["score"],
+            started_at=datetime.now(UTC),
+            finished_at=datetime.now(UTC),
+            environment={
+                "mode": "audio_upload",
+                "audio_kind": kind,
+                "audio_source": "uploaded_recording",
+                "audio_duration_ms": audio_info["duration_ms"],
+                "filename": filename,
+                "config_source": config_source,
+                "tool_mode": tool_mode_final,
+                "model_simulated": turn_simulated,
+                "microphone_captured": False,
+                "subjective_listening": "not_run",
+                "note": (
+                    "audio_kind is caller-declared (synthetic / prerecorded / unknown); "
+                    "only the owner's microphone checklist proves live capture, and "
+                    "listening quality needs the owner's ears."
+                ),
+            },
+        )
+        db.add(run)
+        await db.flush()
+        if final_outcome != "empty_transcript":
+            saved_stt = stt_out or {}
+            saved_transcript: list[dict[str, Any]] = []
+            if saved_stt.get("text"):
+                saved_transcript.append({"role": "customer", "text": saved_stt["text"]})
+            if reply_text:
+                saved_transcript.append({"role": "agent", "text": reply_text})
+            saved_transcript.extend(tool_entries)
+            db.add(
+                EvaluationResult(
+                    run_id=run.id,
+                    case_key="audio-upload",
+                    status=run.status,
+                    criteria={
+                        "outcome": final_outcome,
+                        "filename": filename,
+                        "audio_kind": kind,
+                        "config_source": config_source,
+                        "objective": scoring["criteria"],
+                        "score": scoring["score"],
+                        "coverage": scoring["coverage"],
+                        "grading": "deterministic rules — no model graded its own answer",
+                    },
+                    transcript=saved_transcript,
+                    tool_calls=[
+                        {"name": t.get("name")}
+                        for t in tool_entries
+                        if t.get("role") == "tool"
+                    ],
+                    latency=timings,
+                    duration_ms=(time.perf_counter() - started) * 1000.0,
+                )
+            )
+        await audit.record(
+            db,
+            action=AuditAction.UPDATE,
+            resource_type="evaluation_run",
+            resource_id=run.id,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=f"audio simulation for agent '{agent.name}' ({final_outcome})",
+            changes={"outcome": final_outcome, "audio_kind": kind, "filename": filename},
+        )
+        await db.commit()
+        return run.id
+
+    async def finish(outcome: str, *, error: dict[str, Any] | None = None) -> dict[str, Any]:
+        run_id: uuid.UUID | None = None
+        try:
+            run_id = await save_run(outcome)
+        except Exception:
+            logger.exception("audio simulation run not saved")
+        return {
+            "run_id": str(run_id) if run_id else None,
+            "saved": run_id is not None,
+            "outcome": outcome,
+            "error": error,
+            "stt": stt_out,
+            "reply": reply_text or None,
+            "simulated": turn_simulated,
+            "tts": tts_out,
+            "timings_ms": timings,
+            "criteria": scoring_outcome["criteria"],
+            "score": scoring_outcome["score"],
+            "coverage": scoring_outcome["coverage"],
+            "config_source": config_source,
+            "audio": {"filename": filename, "kind": kind, **audio_info},
+            "labels": {
+                "microphone_captured": False,
+                "subjective_listening": "not_run",
+                "note": "synthetic/prerecorded are caller labels; live-mic and "
+                "listening tests belong to the owner's checklist.",
+            },
+        }
+
+    async def gone(outcome: str) -> dict[str, Any]:
+        # Client aborted between stages: save the partial run honestly.
+        try:
+            return await finish(outcome)
+        except Exception:  # pragma: no cover — finish already guards saves
+            return {"outcome": outcome, "saved": False}
+
+    try:
+        if await request.is_disconnected():
+            return await gone("cancelled")
+
+        stage = time.perf_counter()
+        prepared = await asyncio.wait_for(
+            prepare_voice_session(db, ticket, require_tts=False),
+            timeout=_STAGE_BUDGET_S,
+        )
+        config_source = prepared.config_source
+
+        if await request.is_disconnected():
+            return await gone("cancelled")
+
+        stage = time.perf_counter()
+        transcription = await asyncio.wait_for(
+            prepared.stt.transcribe_segment(
+                pcm, sample_rate=16000, language=prepared.stt_language
+            ),
+            timeout=_STAGE_BUDGET_S,
+        )
+        timings["stt_ms"] = (time.perf_counter() - stage) * 1000.0
+        stt_out = {
+            "text": (transcription.text or "").strip(),
+            "language": transcription.language,
+            "language_probability": transcription.language_probability,
+            "confidence": transcription.confidence,
+            "provider": transcription.provider,
+            "model": transcription.model,
+            "latency_ms": transcription.latency_ms,
+        }
+        if not stt_out["text"]:
+            return await finish(
+                "empty_transcript",
+                error={
+                    "code": "no_speech_recognised",
+                    "message": "The recording produced no transcript — check the "
+                    "file contains audible speech.",
+                },
+            )
+
+        if await request.is_disconnected():
+            return await gone("cancelled")
+
+        stage = time.perf_counter()
+        turn = await asyncio.wait_for(
+            prepared.session.respond(stt_out["text"], language=prepared.language),
+            timeout=_STAGE_BUDGET_S,
+        )
+        timings["respond_ms"] = (time.perf_counter() - stage) * 1000.0
+        turn_simulated = bool(getattr(turn, "simulated", False))
+        reply_text = turn.reply
+
+        if getattr(turn, "blocked_reason", None):
+            return await finish(
+                "blocked",
+                error={
+                    "code": "blocked",
+                    "message": str(turn.blocked_reason),
+                },
+            )
+
+        for execution in turn.tool_executions:
+            tool_entries.append(
+                {
+                    "role": "tool",
+                    "name": execution.name,
+                    "ok": execution.ok,
+                    "arguments": dict(execution.arguments or {}),
+                    "result": dict(execution.result or {}),
+                }
+            )
+
+        if await request.is_disconnected():
+            return await gone("cancelled")
+
+        # Response audio — only from the REAL reply and only with a real TTS.
+        if prepared.tts is None:
+            tts_out = {
+                "available": False,
+                "reason": "tts_not_configured",
+                "message": "No local neural speech provider is configured — the "
+                "reply is text-only in this run.",
+            }
+        elif turn_simulated:
+            tts_out = {
+                "available": False,
+                "reason": "simulated_reply_not_spoken",
+                "message": "The reply came from the simulated model stand-in; "
+                "stand-ins are never spoken.",
+            }
+        else:
+            try:
+                from provider_sdk.tts import SynthesisRequest
+
+                stage = time.perf_counter()
+                synth_request = SynthesisRequest(
+                    text=reply_text,
+                    voice_id=prepared.voice_id,
+                    language=prepared.language,
+                )
+                pcm_parts: list[bytes] = []
+                tts_rate = 24000
+                async for chunk in prepared.tts.synthesize_stream(synth_request):
+                    pcm_parts.append(chunk.data)
+                    tts_rate = chunk.sample_rate or tts_rate
+                timings["tts_ms"] = (time.perf_counter() - stage) * 1000.0
+                raw = b"".join(pcm_parts)
+                wav = pcm_to_wav(raw, tts_rate)
+                tts_out = {
+                    "available": True,
+                    "voice_id": prepared.voice_id,
+                    "sample_rate": tts_rate,
+                    "duration_ms": int(len(raw) / 2 / tts_rate * 1000),
+                    "encoding": "wav",
+                    "audio_base64": base64.b64encode(wav).decode("ascii"),
+                }
+            except TimeoutError:
+                raise
+            except Exception as exc:  # TTS failure must not lose the run
+                logger.exception("audio simulation TTS failed")
+                tts_out = {
+                    "available": False,
+                    "reason": "tts_failed",
+                    "message": f"{type(exc).__name__}: {exc}",
+                }
+
+        timings["total_ms"] = (time.perf_counter() - started) * 1000.0
+        return await finish("completed")
+
+    except TimeoutError:
+        timings.setdefault("total_ms", (time.perf_counter() - started) * 1000.0)
+        return await finish(
+            "deadline",
+            error={
+                "code": "stage_timeout",
+                "message": "A pipeline stage exceeded its time budget — the run "
+                "was stopped and saved.",
+            },
+        )
+    except VoiceNotReady as exc:
+        return {
+            "run_id": None,
+            "saved": False,
+            "outcome": "not_ready",
+            "error": {"code": exc.code, "message": exc.message, "action": exc.actionable},
+            "stt": stt_out,
+            "reply": None,
+            "simulated": False,
+            "tts": tts_out,
+            "timings_ms": timings,
+            "criteria": {},
+            "score": None,
+            "coverage": None,
+            "config_source": config_source,
+            "audio": {"filename": filename, "kind": kind, **audio_info},
+            "labels": {"microphone_captured": False, "subjective_listening": "not_run"},
+        }
+    except Exception as exc:
+        logger.exception("audio simulation failed")
+        timings.setdefault("total_ms", (time.perf_counter() - started) * 1000.0)
+        return await finish(
+            "error",
+            error={"code": "simulation_failed", "message": f"{type(exc).__name__}: {exc}"},
+        )

@@ -198,8 +198,15 @@ async def _resolve_voice(tts: Any, requested: str | None, language: str) -> str:
     )
 
 
-async def prepare_voice_session(db: AsyncSession, ticket: VoiceTicket) -> PreparedVoiceSession:
-    """Load the agent (draft or published), the router and the STT/TTS providers."""
+async def prepare_voice_session(
+    db: AsyncSession, ticket: VoiceTicket, *, require_tts: bool = True
+) -> PreparedVoiceSession:
+    """Load the agent (draft or published), the router and the STT/TTS providers.
+
+    ``require_tts=False`` lets the one-shot audio simulation run when only STT
+    is configured: the result then reports TTS as honestly unavailable instead
+    of refusing the whole run.
+    """
     principal = VoicePrincipal(
         tenant_id=ticket.tenant_id, user_id=ticket.user_id, permissions=ticket.permissions
     )
@@ -255,14 +262,25 @@ async def prepare_voice_session(db: AsyncSession, ticket: VoiceTicket) -> Prepar
 
     built = await build_router_for_tenant(db, principal.tenant_id, include_scripted=False)
     stt = await _select_stt(built.router)
-    tts = await _select_tts(built.router)
+    tts: Any
+    if require_tts:
+        tts = await _select_tts(built.router)
+    else:
+        try:
+            tts = await _select_tts(built.router)
+        except VoiceNotReady:
+            tts = None
     # Only stream speech while the model writes when the router can serve a real LLM;
     # a stand-in (if one ever slipped through) is detected after the turn and never spoken.
     streaming_allowed = any(
         p.info().name not in {"scripted", "scripted-stt", "tone-tts"}
         for p in built.router.chain(ProviderKind.LLM)
     )
-    voice_id = await _resolve_voice(tts, ticket.voice_id, language)
+    voice_id = (
+        await _resolve_voice(tts, ticket.voice_id, language)
+        if tts is not None
+        else (ticket.voice_id or "").strip()
+    )
 
     registry = get_tool_registry()
     session = AgentSession(

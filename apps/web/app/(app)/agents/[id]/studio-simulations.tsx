@@ -40,6 +40,44 @@ interface Props {
  * Side effects are OFF by default (tool_mode=none): the agent cannot execute
  * any tool in a batch unless the owner explicitly switches it on for that run.
  */
+type AudioSimResult = {
+  run_id: string | null;
+  saved: boolean;
+  outcome: string;
+  error: { code: string; message: string; action?: string } | null;
+  stt: {
+    text: string;
+    language?: string | null;
+    confidence?: number | null;
+    provider?: string;
+    model?: string;
+    latency_ms?: number;
+  } | null;
+  reply: string | null;
+  simulated: boolean;
+  tts: {
+    available: boolean;
+    reason?: string;
+    message?: string;
+    audio_base64?: string;
+    voice_id?: string;
+    sample_rate?: number;
+    duration_ms?: number;
+  };
+  timings_ms: Record<string, number>;
+  criteria: Record<string, unknown>;
+  score: number | null;
+  coverage: {
+    verified: number;
+    total: number;
+    inconclusive: number;
+    skipped: number;
+  } | null;
+  config_source?: string | null;
+  audio: { filename: string; kind: string; duration_ms: number };
+  labels?: { microphone_captured: boolean; subjective_listening: string; note?: string };
+};
+
 export function StudioSimulations({ agentId, locale }: Props) {
   const t = translator(locale);
   const tr = (key: string): string => {
@@ -104,7 +142,84 @@ export function StudioSimulations({ agentId, locale }: Props) {
     inconclusive: number;
     skipped: number;
   } | null>(null);
+  // ---- local audio simulation (V2 review round 2) ------------------------
+  const [auFile, setAuFile] = useState<File | null>(null);
+  const [auKind, setAuKind] = useState("synthetic");
+  const [auRunning, setAuRunning] = useState(false);
+  const [auResult, setAuResult] = useState<AudioSimResult | null>(null);
+  const [auError, setAuError] = useState<string | null>(null);
+  const [auPreviewUrl, setAuPreviewUrl] = useState<string | null>(null);
+  const auAbortRef = useRef<AbortController | null>(null);
   const abortRef = useRef<AbortController | null>(null);
+
+  const onAudioFile = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const f = e.target.files?.[0] ?? null;
+    auAbortRef.current?.abort();
+    if (auPreviewUrl) URL.revokeObjectURL(auPreviewUrl);
+    setAuPreviewUrl(null);
+    setAuResult(null);
+    setAuError(null);
+    if (!f) {
+      setAuFile(null);
+      return;
+    }
+    if (!f.name.toLowerCase().endsWith(".wav")) {
+      setAuFile(null);
+      setAuError(tr("sim.audioWavOnly"));
+      return;
+    }
+    if (f.size > 5 * 1024 * 1024) {
+      setAuFile(null);
+      setAuError(tr("sim.audioTooLarge"));
+      return;
+    }
+    setAuFile(f);
+    setAuPreviewUrl(URL.createObjectURL(f));
+  };
+
+  const onAudioUpload = async () => {
+    if (!auFile || auRunning) return;
+    setAuError(null);
+    setAuResult(null);
+    const fd = new FormData();
+    fd.append("file", auFile);
+    fd.append("agent_id", agentId);
+    fd.append("language", language);
+    fd.append("audio_kind", auKind);
+    fd.append("tool_mode", toolMode ? "real" : "none");
+    const ctrl = new AbortController();
+    auAbortRef.current = ctrl;
+    setAuRunning(true);
+    try {
+      const res = await fetch("/api/evaluations/audio-simulations", {
+        method: "POST",
+        body: fd,
+        signal: ctrl.signal,
+      });
+      const body = (await res.json().catch(() => ({}))) as AudioSimResult & {
+        detail?: { message?: string };
+        error?: { message?: string };
+      };
+      if (!res.ok && !body.outcome) {
+        setAuError(
+          body.detail?.message ?? body.error?.message ?? `Upload failed (${res.status})`,
+        );
+        return;
+      }
+      setAuResult(body);
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        setAuError((err as Error).message || "Upload failed");
+      }
+    } finally {
+      setAuRunning(false);
+      auAbortRef.current = null;
+    }
+  };
+
+  const onAudioCancel = () => {
+    auAbortRef.current?.abort();
+  };
 
   const PERSONAS = [
     "friendly",
@@ -408,7 +523,7 @@ export function StudioSimulations({ agentId, locale }: Props) {
         <ModeCard
           title={tr("sim.modeAudio")}
           body={tr("sim.modeAudioBody")}
-          state="unavailable"
+          state="available"
         />
         <ModeCard title={tr("sim.modeUnit")} body={tr("sim.modeUnitBody")} state="reference" />
       </section>
@@ -646,6 +761,141 @@ export function StudioSimulations({ agentId, locale }: Props) {
         ) : (
           <p className="text-xs text-ink-muted">{tr("sim.adaptiveNoRuns")}</p>
         )}
+      </section>
+
+      {/* ------------------------------------- local audio simulation (§7) */}
+      <section
+        aria-label={tr("sim.audioTitle")}
+        className="rounded-lg border border-line-subtle bg-surface-raised p-4 space-y-3"
+        data-testid="audio-simulation"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-ink-primary">{tr("sim.audioTitle")}</h3>
+          <span className="text-xs text-ink-muted">{tr("sim.audioNote")}</span>
+        </div>
+
+        <div className="flex flex-wrap items-end gap-3">
+          <label className="text-xs text-ink-muted">
+            {tr("sim.audioChooseFile")}
+            <input
+              type="file"
+              accept=".wav,audio/wav"
+              onChange={onAudioFile}
+              className="block mt-1 text-xs"
+              data-testid="audio-file-input"
+            />
+          </label>
+          <label className="text-xs text-ink-muted">
+            {tr("sim.audioKind")}
+            <select
+              value={auKind}
+              onChange={(e) => setAuKind(e.target.value)}
+              className={`${inputClass} mt-1`}
+            >
+              <option value="synthetic">{tr("sim.audioKindSynthetic")}</option>
+              <option value="prerecorded">{tr("sim.audioKindPrerecorded")}</option>
+              <option value="unknown">{tr("sim.audioKindUnknown")}</option>
+            </select>
+          </label>
+          <button
+            type="button"
+            onClick={() => void onAudioUpload()}
+            disabled={!auFile || auRunning}
+            className="rounded-md bg-accent px-4 py-2 text-sm font-semibold text-white hover:bg-accent/90 disabled:opacity-50"
+            data-testid="audio-run"
+          >
+            {auRunning ? tr("sim.audioUploading") : tr("sim.audioUpload")}
+          </button>
+          {auRunning ? (
+            <button
+              type="button"
+              onClick={onAudioCancel}
+              className="rounded-md border border-line-strong px-3 py-2 text-sm text-ink-primary hover:border-accent"
+            >
+              {tr("sim.audioCancel")}
+            </button>
+          ) : null}
+        </div>
+
+        {auPreviewUrl ? (
+          <audio
+            controls
+            src={auPreviewUrl}
+            className="w-full max-w-md"
+            data-testid="audio-preview"
+          />
+        ) : null}
+        {auError ? (
+          <p className="text-sm text-danger" data-testid="audio-error">
+            {auError}
+          </p>
+        ) : null}
+
+        {auResult ? (
+          <div
+            className="space-y-2 rounded-md border border-line-subtle bg-surface-overlay p-3"
+            data-testid="audio-result"
+          >
+            <p className="text-xs font-medium text-ink-secondary">
+              {tr("sim.results")}: {auResult.outcome}
+              {auResult.run_id ? ` · ${auResult.run_id.slice(0, 8)}` : ""}
+              {auResult.coverage
+                ? ` · ${tr("sim.adaptiveCoverage")} ${auResult.coverage.verified}/${auResult.coverage.total}` +
+                  ` (${auResult.coverage.inconclusive} inc · ${auResult.coverage.skipped} skip)`
+                : ""}
+              {typeof auResult.score === "number"
+                ? ` · ${tr("sim.score")} ${Math.round(auResult.score * 100)}%`
+                : ""}
+            </p>
+            {auResult.error ? (
+              <p className="text-xs text-danger">{auResult.error.message}</p>
+            ) : null}
+            {auResult.stt?.text ? (
+              <div>
+                <p className="text-xs font-medium text-ink-secondary">
+                  {tr("sim.audioStt")}
+                </p>
+                <p className="text-sm text-ink-primary">{auResult.stt.text}</p>
+              </div>
+            ) : null}
+            {auResult.reply ? (
+              <div>
+                <p className="text-xs font-medium text-ink-secondary">
+                  {tr("sim.audioReply")}
+                </p>
+                <p className="text-sm text-ink-primary">{auResult.reply}</p>
+              </div>
+            ) : null}
+            <p className="text-xs text-ink-muted">
+              {tr("sim.audioTimings")}: STT{" "}
+              {Math.round(auResult.timings_ms.stt_ms ?? 0)} ms · respond{" "}
+              {Math.round(auResult.timings_ms.respond_ms ?? 0)} ms · TTS{" "}
+              {Math.round(auResult.timings_ms.tts_ms ?? 0)} ms · total{" "}
+              {Math.round(auResult.timings_ms.total_ms ?? 0)} ms
+            </p>
+            {auResult.tts.available && auResult.tts.audio_base64 ? (
+              <div className="space-y-1">
+                <p className="text-xs font-medium text-ink-secondary">
+                  {tr("sim.audioTts")}
+                  {auResult.tts.voice_id ? ` — ${auResult.tts.voice_id}` : ""}
+                </p>
+                <audio
+                  controls
+                  src={`data:audio/wav;base64,${auResult.tts.audio_base64}`}
+                  className="w-full max-w-md"
+                  data-testid="audio-reply-player"
+                />
+              </div>
+            ) : (
+              <p className="text-xs text-ink-muted" data-testid="audio-tts-unavailable">
+                {tr("sim.audioTtsUnavailable")}
+                {auResult.tts.message ? ` — ${auResult.tts.message}` : ""}
+              </p>
+            )}
+          </div>
+        ) : null}
+
+        <p className="text-xs text-ink-muted">{tr("sim.audioMicrophoneNote")}</p>
       </section>
 
       {/* ------------------------------------------------------ run controls */}

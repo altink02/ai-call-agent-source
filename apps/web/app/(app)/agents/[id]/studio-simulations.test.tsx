@@ -195,3 +195,92 @@ describe("StudioSimulations adaptive mode", () => {
     expect(persona.value).toBe("impatient");
   });
 });
+
+describe("StudioSimulations local audio simulation", () => {
+  afterEach(() => {
+    vi.unstubAllGlobals();
+  });
+
+  it("lists the audio mode as available with the upload note", () => {
+    render(<StudioSimulations agentId="agent-1" locale="en" />);
+    const articles = document.querySelectorAll("article[data-mode-state]");
+    const audio = Array.from(articles).find((a) =>
+      a.textContent?.includes("Audio replay"),
+    );
+    expect(audio?.getAttribute("data-mode-state")).toBe("available");
+    expect(audio?.textContent).toContain("upload a WAV");
+    expect(screen.getByTestId("audio-simulation")).toBeInTheDocument();
+    expect(screen.getByTestId("audio-simulation").textContent).toContain(
+      "never uses a microphone",
+    );
+  });
+
+  it("rejects a non-WAV file with an honest client-side error", () => {
+    render(<StudioSimulations agentId="agent-1" locale="en" />);
+    const input = screen.getByTestId("audio-file-input");
+    const file = new File(["hello"], "notes.txt", { type: "text/plain" });
+    fireEvent.change(input, { target: { files: [file] } });
+    expect(screen.getByTestId("audio-error").textContent).toContain("Only WAV");
+    expect(screen.getByTestId("audio-run")).toBeDisabled();
+  });
+
+  it("runs a WAV through the pipeline and renders transcript, reply and players", async () => {
+    const AUDIO_RESULT = {
+      run_id: "22222222-3333-4444-5555-666666666666",
+      saved: true,
+      outcome: "completed",
+      error: null,
+      stt: { text: "Ich brauche einen Termin.", language: "de", confidence: 0.9 },
+      reply: "Klar, wann passt es Ihnen?",
+      simulated: false,
+      tts: {
+        available: true,
+        audio_base64: "UklGRg==",
+        voice_id: "test-voice",
+        sample_rate: 16000,
+        duration_ms: 100,
+      },
+      timings_ms: { stt_ms: 40, respond_ms: 5, tts_ms: 30, total_ms: 90 },
+      criteria: {},
+      score: 0.9,
+      coverage: { verified: 5, total: 6, inconclusive: 1, skipped: 0 },
+      config_source: "draft",
+      audio: { filename: "sample.wav", kind: "synthetic", duration_ms: 500 },
+      labels: { microphone_captured: false, subjective_listening: "not_run" },
+    };
+    vi.stubGlobal(
+      "fetch",
+      vi.fn(async () =>
+        new Response(JSON.stringify(AUDIO_RESULT), {
+          status: 200,
+          headers: { "content-type": "application/json" },
+        }),
+      ),
+    );
+    const urlAny = URL as unknown as Record<string, unknown>;
+    const hadCreate = "createObjectURL" in URL;
+    const hadRevoke = "revokeObjectURL" in URL;
+    urlAny.createObjectURL = vi.fn(() => "blob:preview");
+    urlAny.revokeObjectURL = vi.fn();
+    try {
+      render(<StudioSimulations agentId="agent-1" locale="en" />);
+      const file = new File([new Uint8Array([1, 2, 3])], "sample.wav", {
+        type: "audio/wav",
+      });
+      fireEvent.change(screen.getByTestId("audio-file-input"), {
+        target: { files: [file] },
+      });
+      fireEvent.click(screen.getByTestId("audio-run"));
+      const result = await screen.findByTestId("audio-result");
+      expect(result.textContent).toContain("completed");
+      expect(result.textContent).toContain("Ich brauche einen Termin.");
+      expect(result.textContent).toContain("Klar, wann passt es Ihnen?");
+      expect(result.textContent).toContain("Coverage 5/6");
+      expect(screen.getByTestId("audio-reply-player")).toBeInTheDocument();
+      expect(screen.getByTestId("audio-preview")).toBeInTheDocument();
+    } finally {
+      if (!hadCreate) delete urlAny.createObjectURL;
+      if (!hadRevoke) delete urlAny.revokeObjectURL;
+    }
+  });
+});
