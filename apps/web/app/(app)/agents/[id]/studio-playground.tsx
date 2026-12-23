@@ -307,7 +307,9 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
   const audioRef = useRef<HTMLAudioElement | null>(null);
   const nextId = useRef(1);
 
-  const language = agent.default_language;
+  const [language, setLanguage] = useState<string>(agent.default_language);
+  const languages =
+    agent.supported_languages.length > 0 ? agent.supported_languages : [agent.default_language];
 
   const send = async (message: string) => {
     const trimmed = message.trim();
@@ -565,12 +567,22 @@ export function PlaygroundPanel({ agent, locale }: StudioProps) {
         />
         <CardBody className="space-y-4">
           <div className="flex flex-wrap items-center gap-3 text-[11px] text-ink-muted">
-            <span>
-              {t("playground.language")}:{" "}
-              <span className="font-medium text-ink-secondary">
-                {language.toUpperCase()}
-              </span>
-            </span>
+            <label className="flex items-center gap-1.5">
+              <span>{t("playground.language")}:</span>
+              <select
+                id="playground-language"
+                aria-label={t("playground.language")}
+                value={language}
+                onChange={(event) => setLanguage(event.target.value)}
+                className="rounded border border-line-strong bg-surface-overlay px-1.5 py-0.5 text-[11px] font-medium text-ink-secondary"
+              >
+                {languages.map((code) => (
+                  <option key={code} value={code}>
+                    {code.toUpperCase()}
+                  </option>
+                ))}
+              </select>
+            </label>
             <span>
               {t("playground.config")}:{" "}
               <span className="font-medium text-ink-secondary">
