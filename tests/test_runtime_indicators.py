@@ -9,6 +9,7 @@ with the UI's data source.
 
 from __future__ import annotations
 
+import sys
 import uuid
 from pathlib import Path
 from typing import Any
@@ -156,7 +157,7 @@ class TestReadinessTruthfulness:
             kind="tts",
             enabled=True,
             is_local=True,
-            extra={"executable": "/bin/true", "voices_dir": str(tmp_path)},
+            extra={"executable": sys.executable, "voices_dir": str(tmp_path)},
         )
         try:
             res = client.get("/api/v1/voice/readiness", headers=admin_session)
@@ -205,7 +206,7 @@ class TestReadinessTruthfulness:
             kind="tts",
             enabled=True,
             is_local=True,
-            extra={"executable": "/bin/true", "voices_dir": str(tmp_path)},
+            extra={"executable": sys.executable, "voices_dir": str(tmp_path)},
         )
         try:
             res = client.get("/api/v1/voice/readiness", headers=admin_session)
@@ -256,7 +257,7 @@ class TestReadinessTruthfulness:
             kind="tts",
             enabled=True,
             is_local=True,
-            extra={"executable": "/bin/true", "voices_dir": str(tmp_path)},
+            extra={"executable": sys.executable, "voices_dir": str(tmp_path)},
         )
         try:
             res = client.get("/api/v1/voice/readiness", headers=admin_session)
@@ -286,7 +287,7 @@ class TestReadinessTruthfulness:
             kind="tts",
             enabled=True,
             is_local=True,
-            extra={"executable": "/bin/true", "voices_dir": str(tmp_path)},
+            extra={"executable": sys.executable, "voices_dir": str(tmp_path)},
         )
         agent = await db_session.get(Agent, uuid.UUID(agent_id))
         assert agent is not None
@@ -325,7 +326,7 @@ class TestReadinessTruthfulness:
             kind="tts",
             enabled=True,
             is_local=True,
-            extra={"executable": "/bin/true", "voices_dir": str(tmp_path)},
+            extra={"executable": sys.executable, "voices_dir": str(tmp_path)},
         )
         agent = await db_session.get(Agent, uuid.UUID(agent_id))
         assert agent is not None

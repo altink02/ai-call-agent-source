@@ -755,15 +755,10 @@ class TestLegacyRollback:
 
 class TestReadinessDiagnostics:
     async def test_readiness_reports_speech_worker_item(
-        self, client: Any, admin_session: dict[str, str], db_session: Any, monkeypatch: Any
+        self, client: Any, admin_session: dict[str, str], db_session: Any
     ) -> None:
-        from app.core.config import settings
         from app.models.provider import ProviderConfig, ProviderKindEnum
         from app.models.tenant import Tenant
-
-        # The test asserts the built-in default; a developer's local .env
-        # (PIPER_TTS_MODE=persistent) must not change the default it checks.
-        monkeypatch.setattr(settings, "piper_tts_mode", "legacy")
 
         tenant = (await db_session.execute(select(Tenant).limit(1))).scalars().first()
         assert tenant is not None
