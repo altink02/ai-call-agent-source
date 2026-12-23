@@ -20,6 +20,7 @@ import { useEffect, useState, useTransition } from "react";
 
 import { DeleteForm, PublishForm } from "./agent-actions";
 import { ExamplesPanel, PlaygroundPanel } from "./studio-playground";
+import { StudioSimulations } from "./studio-simulations";
 import { VoicePlaygroundPanel } from "./studio-voice";
 import { BusinessFactsCard } from "./business-facts";
 import {
@@ -85,6 +86,7 @@ const SECTION_LABEL_KEY: Record<SectionKey, string> = {
 const VOICE_MODE_LABEL_KEY: Record<VoiceTestMode, string> = {
   chat: "studio.modeChat",
   live: "studio.modeLive",
+  simulations: "studio.modeSimulations",
 };
 
 /**
@@ -140,7 +142,7 @@ const PLAYBOOK_FIELDS: Array<{ key: string; label: string }> = [
 ];
 
 export type SectionKey = "configure" | "voice_test" | "activity";
-export type VoiceTestMode = "chat" | "live";
+export type VoiceTestMode = "chat" | "live" | "simulations";
 
 export interface StudioProps {
   agent: AgentDetail;
@@ -272,7 +274,7 @@ export function AgentStudio(props: StudioProps) {
             aria-label={t("studio.sectionVoiceTest")}
             className="flex flex-wrap gap-1 border-b border-line-subtle pb-px"
           >
-            {(["chat", "live"] as VoiceTestMode[]).map((key) => (
+            {(["chat", "live", "simulations"] as VoiceTestMode[]).map((key) => (
               <button
                 key={key}
                 type="button"
@@ -292,6 +294,9 @@ export function AgentStudio(props: StudioProps) {
 
           {voiceMode === "chat" ? <PlaygroundPanel {...props} /> : null}
           {voiceMode === "live" ? <VoicePlaygroundPanel agent={props.agent} /> : null}
+          {voiceMode === "simulations" ? (
+            <StudioSimulations agentId={props.agent.id} locale={props.locale} />
+          ) : null}
         </div>
       ) : null}
 

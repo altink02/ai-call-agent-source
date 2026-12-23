@@ -729,6 +729,9 @@ export interface BusinessSettings {
   transcript_retention_days: number;
   disclosure_required: boolean;
   pii_redaction_enabled: boolean;
+  /** Availability config: mon..sun -> {open, close} "HH:MM"; holidays = ISO dates. */
+  business_hours: Record<string, { open: string; close: string } | null>;
+  holidays: string[];
 }
 
 /** Secret fields are write-only projections — never the value itself. */

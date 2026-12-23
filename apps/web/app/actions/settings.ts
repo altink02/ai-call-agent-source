@@ -127,6 +127,8 @@ export async function patchBusinessAction(
       | "transcript_retention_days"
       | "disclosure_required"
       | "pii_redaction_enabled"
+      | "business_hours"
+      | "holidays"
     >
   >,
 ): Promise<SettingsActionState> {
