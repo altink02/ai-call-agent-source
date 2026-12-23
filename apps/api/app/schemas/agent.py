@@ -5,7 +5,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models.agent import AgentDirection, UseCaseTemplate
 from app.schemas.common import ORMModel
@@ -344,9 +344,18 @@ class BusinessService(BaseModel):
     name: str = Field(min_length=1, max_length=200)
     price: str | None = Field(default=None, max_length=64)
     currency: str = Field(default="EUR", max_length=8)
-    #: "exact" = the price IS the price; "from" = starting-from price ("ab …").
+    #: "exact" = the price IS the price; "from" = starting-from price ("ab …");
+    #: "estimate" = the owner's rough figure, never presented as fixed.
     #: The FactGuard refuses a from-price stated as an exact price and vice versa.
-    price_qualifier: str = Field(default="exact", max_length=16)
+    price_qualifier: str = Field(default="exact", max_length=16, pattern="^(exact|from|estimate)$")
+    #: Typical duration in minutes — shown to the agent and used as the default
+    #: booking duration for this service (scheduling integration).
+    duration_minutes: int | None = Field(default=None, ge=5, le=600)
+    #: Active status: an inactive service is never quoted and never bookable.
+    active: bool = True
+    #: Booking eligibility: inactive services may exist for reference but are not
+    #: bookable; bookable=False blocks the agent's book tool server-side.
+    bookable: bool = True
     #: Optional unit as the owner phrases it ("pro Person", "per cut"). Spoken
     #: verbatim next to the price when set — never derived or recomputed.
     unit: str = Field(default="", max_length=64)
@@ -391,3 +400,41 @@ class BusinessFacts(BaseModel):
     #: Owner-approved discount rules. FactGuard refuses invented discounts AND
     #: false "we have no discounts" denials while records exist.
     discounts: list[BusinessDiscount] = Field(default_factory=list, max_length=50)
+
+    @model_validator(mode="after")
+    def _no_contradictory_services(self) -> BusinessFacts:
+        """Two services with the same name, or an alias that points at two
+        different services, are contradictory facts: entity matching would have
+        to guess which record a price belongs to. Reject them at save time."""
+        def norm(value: str) -> str:
+            return " ".join(value.casefold().split())
+
+        names: dict[str, str] = {}
+        for service in self.services:
+            key = norm(service.name)
+            if not key:
+                continue
+            if key in names:
+                raise ValueError(
+                    f"duplicate service name '{service.name}' — remove one before saving"
+                )
+            names[key] = service.name
+        aliases: dict[str, str] = {}
+        for service in self.services:
+            owner = norm(service.name)
+            for alias in service.aliases:
+                key = norm(alias)
+                if not key or key == owner:
+                    continue
+                if key in names and names[key] != service.name:
+                    raise ValueError(
+                        f"alias '{alias}' of '{service.name}' is already the name of "
+                        f"another service — it would be ambiguous"
+                    )
+                if key in aliases and aliases[key] != service.name:
+                    raise ValueError(
+                        f"alias '{alias}' is used by both '{aliases[key]}' and "
+                        f"'{service.name}' — it would be ambiguous"
+                    )
+                aliases[key] = service.name
+        return self

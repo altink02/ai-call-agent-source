@@ -300,6 +300,12 @@ export interface BusinessService {
   notes?: string;
   /** Alternative names in any language — bound by FactGuard to this service. */
   aliases?: string[];
+  /** Typical duration in minutes — default booking duration for this service. */
+  duration_minutes?: number | null;
+  /** Active status: inactive services are never quoted and never bookable. */
+  active?: boolean;
+  /** Booking eligibility: false lets the owner keep a service for reference only. */
+  bookable?: boolean;
 }
 
 /** One owner-approved discount rule (verbatim, never computed). */

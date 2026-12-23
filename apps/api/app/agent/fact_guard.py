@@ -55,10 +55,15 @@ class ServiceFact:
     name: str
     price: str | None
     currency: str
-    qualifier: str  # "exact" | "from"
+    qualifier: str  # "exact" | "from" | "estimate"
     unit: str
     #: alternative names in any language (normalised), bound like parentheticals
     aliases: tuple[str, ...] = ()
+    #: owner-maintained lifecycle (V2 §3): inactive services are never quoted,
+    #: non-bookable services are refused by the booking path server-side.
+    duration_minutes: int | None = None
+    active: bool = True
+    bookable: bool = True
 
 
 @dataclass(frozen=True)
@@ -116,15 +121,27 @@ class FactIndex:
                 alias = str(entry).strip()
                 if alias and _norm(alias) and _norm(alias) != _norm(name):
                     alias_values.append(alias)
+            raw_duration = raw.get("duration_minutes")
+            try:
+                duration = int(raw_duration) if raw_duration not in (None, "") else None
+            except (TypeError, ValueError):
+                duration = None
+            if duration is not None and not (5 <= duration <= 600):
+                duration = None
+            if qualifier not in ("from", "estimate"):
+                qualifier = "exact"
             services.append(
                 ServiceFact(
                     key=_norm(name).replace(" ", "-"),
                     name=name,
                     price=price_text,
                     currency=str(raw.get("currency") or "").strip(),
-                    qualifier="from" if qualifier == "from" else "exact",
+                    qualifier=qualifier,
                     unit=str(raw.get("unit") or "").strip(),
                     aliases=tuple(alias_values),
+                    duration_minutes=duration,
+                    active=bool(raw.get("active", True)),
+                    bookable=bool(raw.get("bookable", True)),
                 )
             )
         hours = {
@@ -197,6 +214,39 @@ class FactIndex:
             ):
                 hits.append(service)
         return hits
+
+
+def match_service(index: FactIndex, name: str) -> ServiceFact | None:
+    """The single service a free-text label refers to; None when unknown or ambiguous."""
+    hits = index.services_mentioned(name or "")
+    if len(hits) == 1:
+        return hits[0]
+    return None
+
+
+def service_duration(index: FactIndex, name: str) -> int | None:
+    """Owner-maintained duration for an active service (scheduling integration)."""
+    service = match_service(index, name)
+    if service is not None and service.active and service.duration_minutes:
+        return service.duration_minutes
+    return None
+
+
+def booking_refusal(index: FactIndex, name: str, language: str) -> str | None:
+    """Server-side booking eligibility (V2 §3): refuse an inactive or
+    non-bookable service with an honest sentence; None = booking may proceed.
+    Ambiguous labels are never refused here — guessing would be worse."""
+    service = match_service(index, name)
+    if service is None or (service.active and service.bookable):
+        return None
+    if not service.active:
+        return render_discontinued(service, language)
+    lang = _lang_of(language)
+    if lang == "en":
+        return f"Please call us to book {service.name} — it can't be booked online."
+    if lang == "sq":
+        return f"Ju lutemi telefononi për {service.name} — nuk rezervohet online."
+    return f"Bitte rufen Sie an, um {service.name} zu buchen — online nicht buchbar."
 
 
 # --------------------------------------------------------------------------------------
@@ -474,19 +524,36 @@ _DAY_NAMES = {
 }
 
 
+def _price_prefix(qualifier: str, lang: str) -> str:
+    """Starting-from and estimate prices are never rendered as exact ones."""
+    if qualifier == "from":
+        return {"en": "from ", "sq": "nga "}.get(lang, "ab ")
+    if qualifier == "estimate":
+        return {"en": "approx. ", "sq": "rreth "}.get(lang, "ca. ")
+    return ""
+
+
 def render_price(service: ServiceFact, language: str) -> str:
     lang = _lang_of(language)
     price = service.price or ""
     currency = service.currency
     unit = f" {service.unit.rstrip(' .')}" if service.unit else ""
+    prefix = _price_prefix(service.qualifier, lang)
     if lang == "en":
-        prefix = "from " if service.qualifier == "from" else ""
         return f"{service.name} costs {prefix}{price} {currency}{unit}.".replace("  ", " ")
     if lang == "sq":
-        prefix = "nga " if service.qualifier == "from" else ""
         return f"{service.name} kushton {prefix}{price} {currency}{unit}."
-    prefix = "ab " if service.qualifier == "from" else ""
     return f"{service.name} kostet {prefix}{price} {currency}{unit}."
+
+
+def render_discontinued(service: ServiceFact, language: str) -> str:
+    """Canonical sentence for an inactive service — honest, never a price."""
+    lang = _lang_of(language)
+    if lang == "en":
+        return f"{service.name} is currently not offered."
+    if lang == "sq":
+        return f"{service.name} nuk ofrohet aktualisht."
+    return f"{service.name} wird aktuell nicht angeboten."
 
 
 def render_hours(day_key: str, raw: str, language: str) -> str:
@@ -913,6 +980,25 @@ class TurnGuard:
             if not services:
                 self._record("price_unbound", "price", stripped, service=None)
                 return neutral(self.language)
+            inactive = [svc for svc in services if not svc.active]
+            if inactive:
+                # An inactive service is never quoted. Mixed mentions get the
+                # honest combination: canonical prices for the active ones plus
+                # the discontinuation sentence for the rest.
+                active = [svc for svc in services if svc.active]
+                self._record(
+                    "service_inactive",
+                    "price",
+                    stripped,
+                    service=inactive[0].key,
+                )
+                parts: list[str] = []
+                if active:
+                    parts.append(render_price_join(active, self.language))
+                parts.extend(
+                    render_discontinued(svc, self.language) for svc in inactive
+                )
+                return " ".join(parts).strip()
             if len(services) == 1:
                 service = services[0]
                 if service.price is None:

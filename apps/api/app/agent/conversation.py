@@ -46,7 +46,14 @@ from provider_sdk import (
 )
 from tool_sdk import ToolContext, ToolRegistry, ToolResult
 
-from app.agent.fact_guard import FactIndex, TurnGuard, evidence_from_executions, render_confirmation
+from app.agent.fact_guard import (
+    FactIndex,
+    TurnGuard,
+    booking_refusal,
+    evidence_from_executions,
+    render_confirmation,
+    service_duration,
+)
 from app.agent.prompt import (
     PromptInputs,
     build_messages,
@@ -1334,27 +1341,54 @@ class AgentSession:
                 duration_ms=0.0,
             )
 
+        # V2 §3 scheduling integration: the owner's service record — not the
+        # model — decides the booking duration, and inactive/non-bookable
+        # services are refused here, before any confirmation or execution.
+        arguments = dict(call.arguments)
+        if call.name == "book_appointment":
+            raw_service = arguments.get("service")
+            if isinstance(raw_service, str) and raw_service.strip():
+                index = FactIndex.from_facts(self.config.business_facts)
+                refusal = booking_refusal(index, raw_service, self.language)
+                if refusal:
+                    self.machine.to(
+                        CallState.THINKING, reason="service not bookable", force=True
+                    )
+                    return ToolExecution(
+                        name=call.name,
+                        arguments=arguments,
+                        ok=False,
+                        result={},
+                        error="service_not_bookable",
+                        duration_ms=0.0,
+                        spoken=refusal,
+                    )
+                if "duration_minutes" not in arguments:
+                    duration = service_duration(index, raw_service)
+                    if duration:
+                        arguments["duration_minutes"] = duration
+
         confirmed = False
         if definition.requires_confirmation:
             if approved:
                 confirmed = True
             else:
                 # Validate BEFORE asking: an invalid proposal never becomes pending.
-                validation_error = self.tools.validate_arguments(call.name, call.arguments)
+                validation_error = self.tools.validate_arguments(call.name, arguments)
                 if validation_error is not None:
                     return ToolExecution(
                         name=call.name,
-                        arguments=call.arguments,
+                        arguments=arguments,
                         ok=False,
                         result={},
                         error=validation_error,
                         duration_ms=0.0,
                     )
-                fingerprint = self._action_fingerprint(call.name, call.arguments)
-                question = _confirmation_question(call.name, call.arguments, self.language)
+                fingerprint = self._action_fingerprint(call.name, arguments)
+                question = _confirmation_question(call.name, arguments, self.language)
                 self._pending_action = _PendingAction(
                     action=call.name,
-                    arguments=dict(call.arguments),
+                    arguments=dict(arguments),
                     fingerprint=fingerprint,
                     question=question,
                     created_turn=self.turn_index,
@@ -1362,7 +1396,7 @@ class AgentSession:
                 self.machine.to(CallState.THINKING, reason="awaiting caller confirmation", force=True)
                 return ToolExecution(
                     name=call.name,
-                    arguments=call.arguments,
+                    arguments=arguments,
                     ok=False,
                     result={"pending_confirmation": True, "action": call.name, "question": question},
                     error="confirmation_required",
@@ -1382,17 +1416,17 @@ class AgentSession:
             services={**self.tool_services, **self._derived_services},
         )
         try:
-            result: ToolResult = await self.tools.execute(call.name, call.arguments, context)
+            result: ToolResult = await self.tools.execute(call.name, arguments, context)
         except Exception as exc:
             logger.exception("tool execution raised", extra={"tool": call.name})
             result = ToolResult(ok=False, error=f"{type(exc).__name__}: {exc}")
 
-        await self._record_tool_invocation(context, call.name, call.arguments, result)
+        await self._record_tool_invocation(context, call.name, arguments, result)
 
         self.machine.to(CallState.THINKING, reason="tool finished", force=True)
         return ToolExecution(
             name=call.name,
-            arguments=call.arguments,
+            arguments=arguments,
             ok=result.ok,
             result=result.data,
             error=result.error,

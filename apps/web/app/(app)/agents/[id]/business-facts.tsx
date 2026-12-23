@@ -23,10 +23,13 @@ type Service = {
   name: string;
   price: string;
   currency: string;
-  price_qualifier: "exact" | "from";
+  price_qualifier: "exact" | "from" | "estimate";
   unit: string;
   notes: string;
   aliases: string;
+  duration_minutes: string;
+  active: boolean;
+  bookable: boolean;
 };
 type Exception = { date: string; label: string; closed: boolean; hours: string };
 type Discount = { description: string; conditions: string };
@@ -44,10 +47,16 @@ function toState(facts: BusinessFacts | null | undefined): {
       name: s.name ?? "",
       price: s.price ?? "",
       currency: s.currency ?? "EUR",
-      price_qualifier: s.price_qualifier === "from" ? "from" : "exact",
+      price_qualifier:
+        s.price_qualifier === "from" || s.price_qualifier === "estimate"
+          ? s.price_qualifier
+          : "exact",
       unit: s.unit ?? "",
       notes: s.notes ?? "",
       aliases: (s.aliases ?? []).join(", "),
+      duration_minutes: s.duration_minutes == null ? "" : String(s.duration_minutes),
+      active: s.active ?? true,
+      bookable: s.bookable ?? true,
     })),
     hours: { ...(facts?.opening_hours ?? {}) },
     exceptions: (facts?.exceptions ?? []).map((e) => ({
@@ -70,6 +79,7 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
   const [note, setNote] = useState<{ ok: boolean; text: string } | null>(null);
   const initial = toState(agent.business_facts);
   const [services, setServices] = useState<Service[]>(initial.services);
+  const [serviceQuery, setServiceQuery] = useState("");
   const [hours, setHours] = useState<Record<string, string>>(initial.hours);
   const [exceptions, setExceptions] = useState<Exception[]>(initial.exceptions);
   const [discounts, setDiscounts] = useState<Discount[]>(initial.discounts);
@@ -84,13 +94,21 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             name: s.name.trim(),
             price: s.price.trim() || null,
             currency: s.currency.trim() || "EUR",
-            price_qualifier: s.price_qualifier === "from" ? "from" : "exact",
+            price_qualifier:
+              s.price_qualifier === "from" || s.price_qualifier === "estimate"
+                ? s.price_qualifier
+                : "exact",
             unit: s.unit.trim(),
             notes: s.notes.trim(),
             aliases: s.aliases
               .split(",")
               .map((a) => a.trim())
               .filter(Boolean),
+            duration_minutes: s.duration_minutes.trim()
+              ? Number.parseInt(s.duration_minutes.trim(), 10)
+              : null,
+            active: s.active,
+            bookable: s.bookable,
           })),
         discounts: discounts
           .filter((d) => d.description.trim())
@@ -131,11 +149,29 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
       <CardBody className="space-y-5">
         {/* Services + exact prices */}
         <div className="space-y-2">
-          <div className="text-xs font-medium text-ink-secondary">{t("studio.bfServices")}</div>
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <div className="text-xs font-medium text-ink-secondary">{t("studio.bfServices")}</div>
+            <input
+              className={`${inputClass} max-w-56`}
+              placeholder={t("studio.bfSearch")}
+              aria-label={t("studio.bfSearch")}
+              value={serviceQuery}
+              onChange={(e) => setServiceQuery(e.target.value)}
+            />
+          </div>
           {services.length === 0 ? (
             <p className="text-xs text-ink-muted">{t("studio.bfNoServices")}</p>
           ) : null}
-          {services.map((service, idx) => (
+          {services
+            .map((service, idx) => ({ service, idx }))
+            .filter(
+              ({ service }) =>
+                !serviceQuery.trim() ||
+                `${service.name} ${service.aliases}`
+                  .toLowerCase()
+                  .includes(serviceQuery.trim().toLowerCase()),
+            )
+            .map(({ service, idx }) => (
             <div key={idx} className="space-y-1">
             <div className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_1fr_0.8fr_0.7fr_1fr_1.6fr_auto]">
               <input
@@ -168,7 +204,10 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
                       i === idx
                         ? {
                             ...s,
-                            price_qualifier: e.target.value === "from" ? "from" : "exact",
+                            price_qualifier:
+                              e.target.value === "from" || e.target.value === "estimate"
+                                ? (e.target.value as Service["price_qualifier"])
+                                : "exact",
                           }
                         : s,
                     ),
@@ -177,6 +216,7 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
               >
                 <option value="exact">{t("studio.bfExact")}</option>
                 <option value="from">{t("studio.bfFrom")}</option>
+                <option value="estimate">{t("studio.bfEstimate")}</option>
               </select>
               <input
                 className={inputClass}
@@ -227,6 +267,54 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
                 )
               }
             />
+            <div className="flex flex-wrap items-center gap-4">
+              <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                {t("studio.bfDuration")}
+                <input
+                  type="number"
+                  min={5}
+                  max={600}
+                  className={`${inputClass} w-20`}
+                  value={service.duration_minutes}
+                  onChange={(e) =>
+                    setServices((list) =>
+                      list.map((s, i) =>
+                        i === idx ? { ...s, duration_minutes: e.target.value } : s,
+                      ),
+                    )
+                  }
+                />
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                <input
+                  type="checkbox"
+                  checked={service.active}
+                  onChange={(e) =>
+                    setServices((list) =>
+                      list.map((s, i) =>
+                        i === idx ? { ...s, active: e.target.checked } : s,
+                      ),
+                    )
+                  }
+                />
+                {t("studio.bfActive")}
+              </label>
+              <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
+                <input
+                  type="checkbox"
+                  checked={service.bookable}
+                  disabled={!service.active}
+                  onChange={(e) =>
+                    setServices((list) =>
+                      list.map((s, i) =>
+                        i === idx ? { ...s, bookable: e.target.checked } : s,
+                      ),
+                    )
+                  }
+                />
+                {t("studio.bfBookable")}
+              </label>
+            </div>
             </div>
           ))}
           <button
@@ -235,7 +323,7 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             onClick={() =>
               setServices((list) => [
                 ...list,
-                { name: "", price: "", currency: "EUR", price_qualifier: "exact", unit: "", notes: "", aliases: "" },
+                { name: "", price: "", currency: "EUR", price_qualifier: "exact", unit: "", notes: "", aliases: "", duration_minutes: "", active: true, bookable: true },
               ])
             }
           >

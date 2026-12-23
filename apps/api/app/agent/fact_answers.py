@@ -30,6 +30,7 @@ from app.agent.fact_guard import (
     _lang_of,
     _sentence_date,
     _sentence_days,
+    render_discontinued,
     render_exception,
     render_hours,
     render_price,
@@ -100,14 +101,17 @@ def _price_answer(text: str, index: FactIndex, language: str) -> str | None:
     services = index.services_mentioned(text)
     if not services:
         return None
-    priced = [s for s in services if s.price]
-    if not priced:
-        return None
-    # One canonical sentence per priced service, in the order mentioned.
+    # Inactive services are never quoted — the discontinuation sentence instead.
+    inactive = [s for s in services if not s.active]
+    priced = [s for s in services if s.price and s.active]
     parts: list[str] = []
     for service in priced:
         sentence = render_price(service, language)
         if sentence and sentence not in parts:
+            parts.append(sentence)
+    for service in inactive:
+        sentence = render_discontinued(service, language)
+        if sentence not in parts:
             parts.append(sentence)
     if not parts:
         return None

@@ -257,7 +257,11 @@ def business_facts_block(facts: dict | None) -> str:
             # starting price, never as an exact one (and the FactGuard enforces it).
             qualifier = str(service.get("price_qualifier") or "exact").strip().lower()
             unit = str(service.get("unit") or "").strip()
-            prefix = "ab " if price and qualifier == "from" else ""
+            prefix = ""
+            if price and qualifier == "from":
+                prefix = "ab "
+            elif price and qualifier == "estimate":
+                prefix = "ca. "
             unit_suffix = f" {unit}" if price and unit else ""
             entry = (
                 f"- {name}: {prefix}{price} {currency}{unit_suffix}".strip()
@@ -267,6 +271,19 @@ def business_facts_block(facts: dict | None) -> str:
             notes = str(service.get("notes") or "").strip()
             if notes:
                 entry += f" ({notes})"
+            # Lifecycle (V2 §3): the model must see duration for bookings and
+            # must never quote or book an inactive/non-bookable service.
+            duration = service.get("duration_minutes")
+            try:
+                duration_int = int(duration) if duration not in (None, "") else None
+            except (TypeError, ValueError):
+                duration_int = None
+            if duration_int:
+                entry += f" (~{duration_int} min)"
+            if service.get("active") is False:
+                entry += " [NOT OFFERED — never quote a price, never book]"
+            elif service.get("bookable") is False:
+                entry += " [not bookable online — offer a phone call]"
             aliases = [str(a).strip() for a in (service.get("aliases") or []) if str(a).strip()]
             if aliases:
                 entry += f" — also called: {', '.join(aliases[:8])}"
