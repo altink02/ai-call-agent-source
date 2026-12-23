@@ -253,6 +253,27 @@ class TestCallbackPersistence:
         assert "noch kein Rückrufzeitpunkt bestätigt" in spoken
 
     @pytest.mark.asyncio
+    async def test_placeholder_phone_is_rejected_without_storing(
+        self, tenant: uuid.UUID, db_session: Any
+    ) -> None:
+        # Observed on the final candidate: the model called request_callback with
+        # phone "XXX" and a callback row with an unreachable number was stored.
+        tenant_id = tenant
+        registry = get_tool_registry()
+        result = await registry.execute(
+            "request_callback",
+            {"phone": "XXX", "reason": "V2 Final Termin unklar"},
+            _ctx(_services(db_session, tenant_id), tenant_id=tenant_id),
+        )
+        assert not result.ok
+        assert result.error == "invalid callback number"
+        assert "Nummer" in (result.spoken or "")
+        rows = (
+            await db_session.execute(select(Callback).where(Callback.reason == "V2 Final Termin unklar"))
+        ).scalars().all()
+        assert rows == []
+
+    @pytest.mark.asyncio
     async def test_callback_in_english_uses_english_pending_wording(self, tenant: uuid.UUID, db_session: Any) -> None:
         tenant_id = tenant
         registry = get_tool_registry()

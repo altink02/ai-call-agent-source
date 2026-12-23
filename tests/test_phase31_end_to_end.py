@@ -516,6 +516,24 @@ class TestConfirmationsSurviveGuard:
             g = TurnGuard(index=FactIndex.from_facts(_facts()), language=lang, timezone="Europe/Berlin")
             assert g.approve(sentence, []) == neutral(lang), (sentence, g.approve(sentence, []))
 
+    def test_callback_request_paraphrase_and_contact_promise_are_replaced(self) -> None:
+        # Real 1.7B wording observed on the final candidate: the callback row
+        # existed but the reply promised contact without a reference.
+        claim = "Ich habe den Rückruf angefragt. Bitte warten Sie, bis ich Sie kontaktiere."
+        g = TurnGuard(
+            index=FactIndex.from_facts(_facts()), language="de", timezone="Europe/Berlin"
+        )
+        out = g.approve(claim, [Evidence("callback_requested", "id", "R-ABCDEF1234", "pending")])
+        assert "R-ABCDEF1234" in out, out
+        assert "vorgemerkt" in out.lower(), out
+        assert "kontaktiere" not in out.lower(), out
+        assert "warten sie" not in out.lower(), out
+        # Without saved evidence the promise must be replaced by neutral text.
+        g2 = TurnGuard(
+            index=FactIndex.from_facts(_facts()), language="de", timezone="Europe/Berlin"
+        )
+        assert g2.approve(claim, []) == neutral("de")
+
     def test_negative_cases_never_confirm(self) -> None:
         # failed write: no evidence
         g = TurnGuard(index=FactIndex.from_facts(_facts()), language="de", timezone="Europe/Berlin")

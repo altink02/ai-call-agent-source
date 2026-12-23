@@ -192,10 +192,13 @@ def _register_call_control(registry: ToolRegistry) -> None:
         # guaranteed. The spoken wording states exactly that stored status, and only
         # after the row exists. The timeline event is an audit trail, not the record.
         phone = arguments.get("phone") or context.caller_number
-        if not phone:
+        digits = re.sub(r"\D", "", str(phone or ""))
+        if not phone or len(digits) < 5:
+            # Reject placeholders like "XXX" — a callback row with no reachable
+            # number is worse than asking the caller again.
             return ToolResult(
                 ok=False,
-                error="no callback number available",
+                error="no callback number available" if not phone else "invalid callback number",
                 spoken=_say(context.language, {
                     "de": "Unter welcher Nummer erreichen wir Sie am besten?",
                     "en": "What number can we reach you on?",

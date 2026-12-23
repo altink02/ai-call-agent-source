@@ -470,7 +470,30 @@ _ACTION_SUBJECTS: dict[str, dict[str, str]] = {
 }
 
 
-def _confirmation_question(action: str, arguments: dict[str, Any], language: str) -> str:
+def _display_local_start(start: str, timezone: str | None) -> str:
+    """Render a proposed start time in the business timezone.
+
+    The model may send an ISO datetime with the wrong UTC offset (observed:
+    "2026-12-29T10:00:00+02:00" in December for a Berlin salon). Showing the
+    raw string made the caller confirm 10:00 while the server stored 09:00;
+    the question must show the instant that will actually be saved.
+    """
+    try:
+        from datetime import datetime
+        from zoneinfo import ZoneInfo
+
+        parsed = datetime.fromisoformat(start)
+        tz = ZoneInfo(timezone or "UTC")
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=tz)
+        return parsed.astimezone(tz).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return start[:16]
+
+
+def _confirmation_question(
+    action: str, arguments: dict[str, Any], language: str, timezone: str | None = None
+) -> str:
     """Localized confirmation question for a proposed action (server-owned wording)."""
     lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
     subject = str(arguments.get("subject") or "").strip()[:120]
@@ -492,7 +515,8 @@ def _confirmation_question(action: str, arguments: dict[str, Any], language: str
         service = str(arguments.get("service") or "").strip()
         detail = ""
         if start:
-            detail = f"“{start[:16]}”" if not service else f"“{service}” {start[:16]}"
+            shown = _display_local_start(start, timezone)
+            detail = f"“{shown}”" if not service else f"“{service}” {shown}"
         elif service:
             detail = f"“{service}”"
         detail = detail or ""
@@ -1395,7 +1419,9 @@ class AgentSession:
                         duration_ms=0.0,
                     )
                 fingerprint = self._action_fingerprint(call.name, arguments)
-                question = _confirmation_question(call.name, arguments, self.language)
+                question = _confirmation_question(
+                    call.name, arguments, self.language, self.config.timezone
+                )
                 self._pending_action = _PendingAction(
                     action=call.name,
                     arguments=dict(arguments),

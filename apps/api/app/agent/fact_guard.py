@@ -326,8 +326,16 @@ _MONTHS = {
     "november": 11, "nëntor": 11, "nentor": 11,
     "december": 12, "dezember": 12, "dhjetor": 12,
 }
+_MONTHS_ALT = "|".join(sorted(_MONTHS, key=len, reverse=True))
 _MONTH_NAME = re.compile(
-    r"\b(\d{1,2})\.?\s+(" + "|".join(sorted(_MONTHS, key=len, reverse=True)) + r")",
+    r"\b(\d{1,2})(?:st|nd|rd|th)?\.?\s+(" + _MONTHS_ALT + r")",
+    re.IGNORECASE,
+)
+#: English puts the month first ("December 24th", "December 31"); German and
+#: Albanian put the day first. Without this pattern an English holiday question
+#: fell through to the generic weekly-hours summary.
+_MONTH_FIRST = re.compile(
+    r"\b(" + _MONTHS_ALT + r")\s+(\d{1,2})(?:st|nd|rd|th)?\b",
     re.IGNORECASE,
 )
 
@@ -375,6 +383,17 @@ _CLAIM_PATTERNS: dict[str, list[re.Pattern[str]]] = {
         re.compile(r"(?:thirrja|k[eë]rkesa(?:\s+\w+){0,3}\s+p[eë]r\s+thirrje)\b[^.]{0,50}"
                    r"(?:ruajt\w*|regjistruar|u\s+sh[eë]nua|n[eë]\s+pritje)", re.I),
         re.compile(r"(?:do\s+tu\s+ju|do\s+ju)\s+[^.]{0,30}telefon[^.]{0,30}", re.I),
+        # "Ich habe den Rückruf angefragt. Bitte warten Sie, bis ich Sie kontaktiere."
+        re.compile(r"(?:r[üu]ckruf\w*|callback\w*)[^.]{0,40}"
+                   r"(?:angefragt|angefordert|beantragt|veranlasst)", re.I),
+        re.compile(r"(?:warten\s+sie|bitte\s+warten)[^.]{0,40}"
+                   r"(?:kontaktier\w*|melde\w*|anruf\w*|zur[üu]ck)", re.I),
+        re.compile(r"(?:ich|wir)\s+(?:kontaktiere|melde|rufe)\w*\s+(?:sie|mich|uns)"
+                   r"[^.]{0,30}", re.I),
+        re.compile(r"(?:ich|wir)\s+(?:melde|melden)\s+(?:mich|uns)[^.]{0,30}", re.I),
+        re.compile(r"(?:i|we)\s*(?:will|'ll|am\s+going\s+to|are\s+going\s+to)?\s*"
+                   r"(?:contact|call|get\s+back\s+to|reach\s+out\s+to)\s+you", re.I),
+        re.compile(r"wait\s+(?:for|until)\s+(?:my|our)\s+(?:call|contact)", re.I),
     ],
     "appointment_booked": [
         re.compile(r"(?:termin|appointment|reservierung|booking|rendez-vous)\b[^.]{0,60}"
@@ -479,6 +498,12 @@ def _sentence_date(sentence: str) -> tuple[int, int, int | None] | None:
     if m:
         day = int(m.group(1))
         month_no = _MONTHS.get(m.group(2).lower())
+        if month_no and 1 <= day <= 31:
+            return day, month_no, None
+    m = _MONTH_FIRST.search(sentence)
+    if m:
+        month_no = _MONTHS.get(m.group(1).lower())
+        day = int(m.group(2))
         if month_no and 1 <= day <= 31:
             return day, month_no, None
     return None

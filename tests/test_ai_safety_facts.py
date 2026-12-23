@@ -381,6 +381,16 @@ class TestHoursAndHolidays:
         assert "closed" in answer.lower()
 
     @pytest.mark.asyncio
+    async def test_holiday_in_english_month_name_with_ordinal(self) -> None:
+        # Regression: "December 24th" (month first + ordinal) fell through to
+        # the generic weekly-hours summary instead of the holiday exception.
+        for question in ("Are you open on December 24th?", "Are you open on December 24?"):
+            answer = answer_from_facts(question, FactIndex.from_facts(_salon()), "en", NOW)
+            assert answer is not None, question
+            assert "closed" in answer.lower(), (question, answer)
+            assert "Monday" not in answer, (question, answer)
+
+    @pytest.mark.asyncio
     async def test_unknown_date_stays_unknown(self) -> None:
         # No record for 25.12 — the deterministic layer must NOT invent an answer.
         router = _RecordingRouter("We're closed on the 25th, I think.")
