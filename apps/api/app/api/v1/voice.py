@@ -16,10 +16,12 @@ One endpoint combines the two halves the operator cares about:
 from __future__ import annotations
 
 import base64
+import io
 import os
 import shutil
 import subprocess
 import tempfile
+import wave
 from pathlib import Path
 from typing import Any
 
@@ -248,6 +250,17 @@ async def voice_talk(
     )
 
 
+def _pcm_to_wav(pcm: bytes, sample_rate: int = 22050, channels: int = 1, width: int = 2) -> bytes:
+    """Wrap raw 16-bit PCM in a RIFF/WAVE container for browser playback."""
+    buf = io.BytesIO()
+    with wave.open(buf, "wb") as wav:
+        wav.setnchannels(channels)
+        wav.setsampwidth(width)
+        wav.setframerate(sample_rate)
+        wav.writeframes(pcm)
+    return buf.getvalue()
+
+
 async def _select_speak_voice(
     db: DbSession,
     tenant_id: Any,
@@ -370,7 +383,13 @@ async def voice_speak(
     )
     started = _time.perf_counter()
     try:
-        audio = await provider.synthesize(request)
+        buffer = bytearray()
+        sample_rate = 22050
+        async for chunk in provider.synthesize_stream(request):
+            buffer.extend(chunk.data)
+            if getattr(chunk, "sample_rate", None):
+                sample_rate = int(chunk.sample_rate)
+        audio = bytes(buffer)
     except Exception as exc:
         return VoiceSpeakResponse(
             language=language,
@@ -389,8 +408,10 @@ async def voice_speak(
             reason="the provider returned no audio bytes",
             latency_ms=elapsed_ms,
         )
+    # TTS providers stream raw PCM; browsers need a container for <audio>/Replay.
+    wav_bytes = audio if audio[:4] == b"RIFF" else _pcm_to_wav(audio, sample_rate)
     return VoiceSpeakResponse(
-        audio_b64=base64.b64encode(audio).decode("ascii"),
+        audio_b64=base64.b64encode(wav_bytes).decode("ascii"),
         language=language,
         engine=info.name,
         voice=voice_row.voice_id,

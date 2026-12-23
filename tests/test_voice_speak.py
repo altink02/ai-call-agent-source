@@ -114,3 +114,20 @@ async def test_speak_voice_selection_prefers_installed_language_voice(
     picked_en = await _select_speak_voice(db_session, tenant, None, "en", "piper")
     assert picked_de is not None and picked_de.voice_id == "de_DE-thorsten-medium"
     assert picked_en is not None and picked_en.voice_id == "en_US-joe-medium"
+
+
+def test_pcm_to_wav_produces_browser_playable_container() -> None:
+    """Piper streams raw PCM; /voice/speak must return RIFF/WAVE for <audio>."""
+    from app.api.v1.voice import _pcm_to_wav
+
+    pcm = b"\x00\x01" * 1000  # 1000 mono 16-bit samples
+    wav = _pcm_to_wav(pcm, 22050)
+    assert wav[:4] == b"RIFF" and wav[8:12] == b"WAVE"
+    import io
+    import wave as _wave
+
+    with _wave.open(io.BytesIO(wav), "rb") as handle:
+        assert handle.getnchannels() == 1
+        assert handle.getsampwidth() == 2
+        assert handle.getframerate() == 22050
+        assert handle.getnframes() == 1000
