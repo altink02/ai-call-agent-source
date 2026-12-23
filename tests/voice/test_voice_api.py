@@ -35,7 +35,7 @@ def silence(ms: int) -> bytes:
     return b"\x00\x00" * (SR * ms // 1000)
 
 
-UTTERANCE = tone(320) + silence(800)
+UTTERANCE = tone(320) + silence(1200)
 
 
 class FakeSTT:

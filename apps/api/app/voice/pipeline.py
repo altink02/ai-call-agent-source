@@ -82,7 +82,10 @@ class VoicePipeline:
         self.speed = speed
         self.stt_language = stt_language
         self.auto_language = auto_language
-        self.vad = vad or EnergyVad(VadConfig(sample_rate=sample_rate))
+        # 1.0 s end-of-turn silence (was 0.65 s): callers who pause briefly between
+        # words were being cut into 1-3 s fragments, which the recognizer transcribes
+        # far worse than a full sentence.
+        self.vad = vad or EnergyVad(VadConfig(sample_rate=sample_rate, silence_ms=1000))
         self.chunker_factory = chunker_factory
         #: When False (no verified real LLM provider), deltas are buffered and speech only
         #: starts after the turn is confirmed non-simulated — a scripted stand-in can never

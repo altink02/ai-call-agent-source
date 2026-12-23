@@ -599,7 +599,9 @@ export function VoicePlaygroundPanel({ agent }: { agent: AgentDetail }) {
           audio: {
             ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
             echoCancellation: true,
-            noiseSuppression: true,
+            // Browser noise suppression degrades accented/quiet speech for the
+            // recognizer; keep echo cancellation and gain control only.
+            noiseSuppression: false,
             autoGainControl: true,
             channelCount: 1,
           },

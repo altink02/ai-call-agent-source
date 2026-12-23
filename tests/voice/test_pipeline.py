@@ -115,7 +115,7 @@ class Harness:
     async def start(self) -> None:
         await self.pipeline.start()
 
-    async def speak(self, text: str = "hallo", *, tail_ms: int = 800) -> None:
+    async def speak(self, text: str = "hallo", *, tail_ms: int = 1200) -> None:
         await self.pipeline.feed_audio(tone(320) + silence(tail_ms))
 
     async def wait_idle(self, timeout: float = 3.0) -> None:
@@ -201,7 +201,7 @@ async def test_barge_in_stops_audio_and_blocks_stale_chunks() -> None:
 
     # The new utterance becomes the next user turn.
     h.stt_text = "Und samstags?"
-    await h.pipeline.feed_audio(silence(800))
+    await h.pipeline.feed_audio(silence(1200))
     await h.wait_idle()
     assistant = [e for e in h.kinds("transcript") if e["role"] == "assistant"]
     assert assistant[-1]["text"] == h.reply

@@ -87,8 +87,26 @@ _STT_HINTS: dict[str, str] = {
 }
 
 
-def stt_prompt_for(language: str) -> str:
-    return _STT_HINTS.get(_base_language(language), "")
+def stt_prompt_for(language: str, agent: Any | None = None) -> str:
+    """Decoding hint: target-language service words + the agent's service names.
+
+    Service names are the business vocabulary callers actually say; listing them
+    in the prompt steers Whisper's spelling of those words without pulling it
+    into another language (the language itself is forced separately).
+    """
+    base = _STT_HINTS.get(_base_language(language), "")
+    names: list[str] = []
+    facts = getattr(agent, "business_facts", None) or {}
+    services = facts.get("services") if isinstance(facts, dict) else None
+    if isinstance(services, list):
+        for item in services[:10]:
+            if isinstance(item, dict):
+                name = str(item.get("name") or "").strip()
+                if name:
+                    names.append(name.split("(")[0].strip())
+    if names:
+        return f"{base} {' , '.join(names)}".replace(" , ", ", ")[:300]
+    return base
 
 
 def _base_language(value: str | None) -> str:
@@ -335,5 +353,5 @@ async def prepare_voice_session(
         stt_language=language if not ticket.auto_language else None,
         auto_language=bool(ticket.auto_language),
         streaming_allowed=streaming_allowed,
-        stt_prompt=stt_prompt_for(language),
+        stt_prompt=stt_prompt_for(language, agent),
     )
