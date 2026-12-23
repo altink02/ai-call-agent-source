@@ -85,7 +85,11 @@ class ProviderTestResult(BaseModel):
     provider: str
     latency_ms: float | None = None
     detail: str = ""
+    #: The model the configuration ASKS for (saved setting — not proof it loaded).
     model: str | None = None
+    #: Always the configured request, so clients can compare it with whatever
+    #: the provider reports as actually loaded (see ``detail``, e.g. "small loaded").
+    requested_model: str | None = None
     sample: str | None = None
 
 

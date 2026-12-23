@@ -519,6 +519,7 @@ async def test_provider(
             latency_ms=round(latency_ms, 2),
             detail=detail,
             model=row.default_model,
+            requested_model=row.default_model,
         )
     except Exception as exc:
         latency_ms = (time.perf_counter() - started) * 1000
