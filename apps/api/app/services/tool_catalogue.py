@@ -1471,8 +1471,8 @@ def _register_calendar(registry: ToolRegistry) -> None:
                 spoken=_say(
                     context.language,
                     {
-                        "de": "Dieser Termin ist bereits belegt — ich nüchne ihn nicht als "
-                        "gebucht und suche Ihnen stattdessen eine andere Zeit.",
+                        "de": "Dieser Termin ist nicht verfügbar — ich buche ihn nicht "
+                        "und suche Ihnen stattdessen eine andere Zeit.",
                         "en": "That time is already booked — I won't claim it as booked and "
                         "will look for another time instead.",
                         "sq": "Ky orar është i zënë — nuk e deklaroj si të rezervuar dhe "
@@ -1486,15 +1486,24 @@ def _register_calendar(registry: ToolRegistry) -> None:
             logger.warning("appointment write failed: %s", exc)
             return ToolResult(ok=False, error=f"booking failed: {type(exc).__name__}")
         stored_start = str(created.get("start_at") or raw_start)
+        # Evidence fields for the output guard: a successful booking must be
+        # provable from the STORED row, never from the model's own claim.
+        data = {
+            **created,
+            "action": "appointment_booked",
+            "record_id": str(created.get("id") or ""),
+            "reference": stored_start,
+            "status": created.get("status"),
+        }
         return ToolResult(
             ok=bool(created.get("id")),
-            data=created,
+            data=data,
             spoken=_say(
                 context.language,
                 {
-                    "de": f"Termin gebucht für {stored_start}.",
-                    "en": f"Appointment booked for {stored_start}.",
-                    "sq": f"Termini u rezervua për {stored_start}.",
+                    "de": f"Der Termin ist gebucht für {stored_start}.",
+                    "en": f"Your appointment is booked for {stored_start}.",
+                    "sq": f"Termini është rezervuar për {stored_start}.",
                 },
             ),
         )

@@ -583,6 +583,12 @@ def render_confirmation(
         if lang == "sq":
             return f"Kërkesa juaj është ruajtur. Referenca {reference}, statusi: {st}."
         return f"Ihr Anliegen ist gespeichert. Vorgangsnummer {reference}, Status: {st}."
+    if action == "appointment_booked":
+        if lang == "en":
+            return f"Your appointment is booked for {reference}."
+        if lang == "sq":
+            return f"Termini juaj është rezervuar për {reference}."
+        return f"Der Termin ist gebucht für {reference}."
     if action == "callback_requested":
         if lang == "en":
             return (

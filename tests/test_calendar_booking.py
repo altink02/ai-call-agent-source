@@ -375,3 +375,55 @@ async def test_booking_refuses_holidays_outside_hours_and_past(
     finally:
         tenant.settings = original
         await db_session.commit()
+
+
+async def test_booking_tool_returns_guard_evidence(
+    db_session: Any, tenant_id: str, _business_hours: Any
+) -> None:
+    """A stored booking produces Evidence(action, record_id, reference, status)
+    so the output guard can speak the canonical confirmation (never a false
+    'nothing saved' or an unverified claim)."""
+    import uuid as _uuid
+    from types import SimpleNamespace
+
+    from app.agent.fact_guard import FactIndex, TurnGuard, evidence_from_executions
+    from app.services.tool_catalogue import get_tool_registry
+    from app.services.tool_services import build_tool_services
+    from tool_sdk import ToolContext
+
+    tenant = _uuid.UUID(tenant_id)
+    day = datetime.now(UTC).date() + timedelta(days=6)
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    start = datetime(day.year, day.month, day.day, 11, 0, tzinfo=UTC)
+    ctx = ToolContext(
+        tenant_id=tenant_id,
+        language="de",
+        permissions=frozenset({"*"}),
+        confirmed=True,
+        services=build_tool_services(db_session, tenant),
+    )
+    result = await get_tool_registry().execute(
+        "book_appointment",
+        {"start_at": start.isoformat(), "service": "cal-book-test"},
+        ctx,
+    )
+    assert result.ok, result.error
+    assert result.data["action"] == "appointment_booked"
+    assert result.data["record_id"]
+    assert result.data["reference"] == result.data["start_at"]
+    assert result.data["status"] == "scheduled"
+    execution = SimpleNamespace(
+        ok=True, simulated=False, name="book_appointment", result=result.data
+    )
+    evidence = evidence_from_executions([execution])
+    assert any(e.action == "appointment_booked" and e.reference for e in evidence)
+    guard = TurnGuard(
+        index=FactIndex.from_facts({"services": [], "opening_hours": {}, "exceptions": []}),
+        language="de",
+        timezone="Europe/Berlin",
+    )
+    out = guard.approve("Der Termin ist gebucht.", evidence)
+    assert "gebucht" in out and result.data["reference"] in out
+    # cleanup the stored row
+    await appointments.cancel(db_session, tenant, _uuid.UUID(result.data["id"]))
