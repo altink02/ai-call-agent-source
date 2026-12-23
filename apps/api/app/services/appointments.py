@@ -159,7 +159,7 @@ async def list_slots(
     existing = await _existing_intervals(
         db, tenant_id, horizon_from=horizon_from, horizon_to=horizon_to
     )
-    return slots_between(
+    slots = slots_between(
         tz=config["timezone"],
         hours=config["hours"],
         holidays=config["holidays"],
@@ -168,6 +168,9 @@ async def list_slots(
         duration_minutes=duration_minutes,
         existing=existing,
     )
+    # Today's already-elapsed times must never be offered as bookable slots.
+    now = datetime.now(ZoneInfo(config["timezone"]))
+    return [slot for slot in slots if slot > now]
 
 
 async def book(

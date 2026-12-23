@@ -60,7 +60,7 @@ const en = {
   "calendar.emptyHint": "Appointments appear here when a conversation books one.",
   "calendar.availabilityTitle": "Availability not configured yet",
   "calendar.availabilityNote":
-    "Weekly hours, services and holidays are not part of this release. Bookings come from agent conversations with server-side confirmation — opening hours alone are not bookable slots.",
+    "Configure weekly business hours, holidays and services under Settings → Business & Timezone. Opening hours alone do not prove appointment availability.",
   "calendar.upcoming": "Upcoming",
   "calendar.service": "Service",
   "calendar.when": "When",
@@ -868,7 +868,7 @@ const de: Dictionary = {
   "calendar.emptyHint": "Termine erscheinen hier, wenn ein Gespräch einen bucht.",
   "calendar.availabilityTitle": "Verfügbarkeit noch nicht konfiguriert",
   "calendar.availabilityNote":
-    "Wochenzeiten, Leistungen und Feiertage gehören nicht zu diesem Release. Buchungen entstehen aus Agenten-Gesprächen mit serverseitiger Bestätigung — Öffnungszeiten allein sind keine buchbaren Slots.",
+    "Konfigurieren Sie wöchentliche Geschäftszeiten, Feiertage und Leistungen unter Einstellungen → Geschäft & Zeitzone. Öffnungszeiten allein belegen keine Terminverfügbarkeit.",
   "calendar.upcoming": "Demnächst",
   "calendar.service": "Leistung",
   "calendar.when": "Wann",
@@ -1683,7 +1683,7 @@ const sq: Dictionary = {
   "calendar.emptyHint": "Terminet shfaqen këtu kur një bisedë e rezervon një.",
   "calendar.availabilityTitle": "Disponueshmëria ende e pakonfiguruar",
   "calendar.availabilityNote":
-    "Oraret javore, shërbimet dhe festat nuk janë pjesë e kësaj versioni. Rezervimet vijnë nga bisedat e agjentëve me konfirmim në server — vetëm orari i punës nuk është slot i rezervueshëm.",
+    "Konfiguroni oraret javore, festat dhe shërbimet te Cilësimet → Biznesi & Zonja kohore. Oraret e hapjes nuk vërtetojnë vetë disponueshmërinë e termineve.",
   "calendar.upcoming": "Në vijim",
   "calendar.service": "Shërbimi",
   "calendar.when": "Kur",

@@ -41,11 +41,17 @@ export default async function CalendarPage() {
     <div className="space-y-6">
       <PageHeader title={t("calendar.title")} subtitle={t("calendar.subtitle")} />
 
-      <HonestyBanner
-        title={t("calendar.availabilityTitle")}
-        reasons={[t("calendar.availabilityNote")]}
-        tone="warn"
-      />
+      {!slotsResult.ok || !slotsResult.data.configured ? (
+        <HonestyBanner
+          title={t("calendar.availabilityTitle")}
+          reasons={[
+            slotsResult.ok && slotsResult.data.detail
+              ? slotsResult.data.detail
+              : t("calendar.availabilityNote"),
+          ]}
+          tone="warn"
+        />
+      ) : null}
 
       <CalendarManager
         appointments={appointments.ok ? appointments.data.items : []}

@@ -109,6 +109,9 @@ async def test_slots_come_from_configured_hours(
     assert body["configured"] is True, body["detail"]
     assert body["slots"], "weekdays inside configured hours must yield slots"
     assert body["timezone"]
+    now = datetime.now(UTC)
+    for raw in body["slots"]:
+        assert datetime.fromisoformat(raw) > now, raw
 
 
 async def test_slots_report_missing_configuration_honestly(
