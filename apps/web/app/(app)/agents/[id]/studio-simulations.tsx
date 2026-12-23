@@ -1,6 +1,6 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 
 import {
   deleteScenarioAction,
@@ -24,8 +24,10 @@ interface Props {
  * Four modes are VISIBLY distinguished; only what this deployment can actually
  * run is enabled:
  *   1. Deterministic scripted customer × REAL agent  — available (below);
- *   2. Adaptive AI customer × REAL agent             — unavailable (needs a
- *      second local model configured as the customer — not silently bought);
+ *   2. Adaptive AI customer × REAL agent             — available (below):
+ *      the customer role is sequential inference on the SAME local model —
+ *      one resident model, never two, never a paid service — with hard
+ *      turn/deadline bounds, a Stop control and a saved run per conversation;
  *   3. Audio replay × REAL pipeline                  — unavailable (needs
  *      recorded audio fixtures + audio hardware);
  *   4. Mocked unit tests                             — the repository's
@@ -63,6 +65,23 @@ export function StudioSimulations({ agentId, locale }: Props) {
   });
   const [saving, setSaving] = useState(false);
 
+  // ---- adaptive mode (V2 §7) ------------------------------------------------------
+  const [adScenario, setAdScenario] = useState("");
+  const [adGoal, setAdGoal] = useState("");
+  const [adLanguage, setAdLanguage] = useState("de");
+  const [adMaxTurns, setAdMaxTurns] = useState(6);
+  const [adPublished, setAdPublished] = useState(false);
+  const [adRunning, setAdRunning] = useState(false);
+  const [adTurns, setAdTurns] = useState<{ role: string; text: string }[]>([]);
+  const [adTurnCount, setAdTurnCount] = useState(0);
+  const [adOutcome, setAdOutcome] = useState<string | null>(null);
+  const [adRunId, setAdRunId] = useState<string | null>(null);
+  const [adSaved, setAdSaved] = useState<
+    { id: string; source: string; outcome: string; turns: { role: string; text: string }[] }[]
+  >([]);
+  const [adExpanded, setAdExpanded] = useState<string | null>(null);
+  const abortRef = useRef<AbortController | null>(null);
+
   const refresh = useCallback(async () => {
     const out = await ensureSuiteAndListCases();
     if (out.ok) {
@@ -91,6 +110,106 @@ export function StudioSimulations({ agentId, locale }: Props) {
     } finally {
       setRunning(false);
     }
+  }
+
+  async function onAdaptiveStart() {
+    if (!adScenario.trim()) {
+      setFormError(tr("sim.validationTitleScript"));
+      return;
+    }
+    setFormError(null);
+    setAdRunning(true);
+    setAdTurns([]);
+    setAdTurnCount(0);
+    setAdOutcome(null);
+    setAdRunId(null);
+    const local: { role: string; text: string }[] = [];
+    const controller = new AbortController();
+    abortRef.current = controller;
+    try {
+      const res = await fetch("/api/evaluations/adaptive", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          agent_id: agentId,
+          scenario: adScenario.trim(),
+          goal: adGoal.trim(),
+          language: adLanguage,
+          max_turns: adMaxTurns,
+          deadline_seconds: 120,
+          use_published: adPublished,
+          tool_mode: toolMode ? "real" : "none",
+        }),
+        signal: controller.signal,
+      });
+      if (!res.ok || !res.body) {
+        const err = (await res.json().catch(() => null)) as {
+          error?: { message?: string };
+        } | null;
+        setFormError(err?.error?.message ?? `HTTP ${res.status}`);
+        return;
+      }
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      for (;;) {
+        const { done, value } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop() ?? "";
+        for (const part of parts) {
+          const line = part.split("\n").find((l) => l.startsWith("data: "));
+          if (!line) continue;
+          const event = JSON.parse(line.slice(6)) as {
+            type: string;
+            role?: string;
+            text?: string;
+            outcome?: string;
+            run_id?: string | null;
+            saved?: boolean;
+            turns?: number;
+            message?: string;
+          };
+          if (event.type === "turn" && event.role && event.text) {
+            const turn = { role: event.role, text: event.text };
+            local.push(turn);
+            setAdTurns((prev) => [...prev, turn]);
+            if (event.role === "agent") setAdTurnCount((c) => c + 1);
+          } else if (event.type === "done") {
+            setAdOutcome(event.outcome ?? "error");
+            setAdRunId(event.run_id ?? null);
+            if (event.saved && event.run_id) {
+              setAdSaved((prev) => [
+                {
+                  id: event.run_id as string,
+                  source: adPublished ? "published" : "draft",
+                  outcome: event.outcome ?? "error",
+                  turns: [...local],
+                },
+                ...prev,
+              ]);
+            }
+          } else if (event.type === "error") {
+            setFormError(event.message ?? "Run failed.");
+          }
+        }
+      }
+    } catch (err) {
+      if ((err as Error).name !== "AbortError") {
+        setFormError(String(err));
+        setAdOutcome("error");
+      } else {
+        setAdOutcome("cancelled");
+      }
+    } finally {
+      setAdRunning(false);
+      abortRef.current = null;
+    }
+  }
+
+  function onAdaptiveStop() {
+    abortRef.current?.abort();
   }
 
   async function onSave() {
@@ -158,7 +277,7 @@ export function StudioSimulations({ agentId, locale }: Props) {
         <ModeCard
           title={tr("sim.modeAdaptive")}
           body={tr("sim.modeAdaptiveBody")}
-          state="unavailable"
+          state="available"
         />
         <ModeCard
           title={tr("sim.modeAudio")}
@@ -166,6 +285,145 @@ export function StudioSimulations({ agentId, locale }: Props) {
           state="unavailable"
         />
         <ModeCard title={tr("sim.modeUnit")} body={tr("sim.modeUnitBody")} state="reference" />
+      </section>
+
+      {/* ------------------------------------------- adaptive conversation (§7) */}
+      <section
+        aria-label={tr("sim.adaptiveTitle")}
+        className="rounded-lg border border-line-subtle bg-surface-raised p-4 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <h3 className="text-sm font-semibold text-ink-primary">{tr("sim.adaptiveTitle")}</h3>
+          <span className="text-xs text-ink-muted">{tr("sim.adaptiveNote")}</span>
+        </div>
+        <div className="grid gap-3 sm:grid-cols-2">
+          <label className="text-xs text-ink-muted">
+            {tr("sim.adaptiveScenario")}
+            <textarea
+              value={adScenario}
+              onChange={(e) => setAdScenario(e.target.value)}
+              rows={2}
+              placeholder={tr("sim.adaptiveScenarioHint")}
+              className={`${inputClass} mt-1`}
+            />
+          </label>
+          <div className="space-y-3">
+            <label className="block text-xs text-ink-muted">
+              {tr("sim.adaptiveGoal")}
+              <input
+                value={adGoal}
+                onChange={(e) => setAdGoal(e.target.value)}
+                placeholder={tr("sim.adaptiveGoalHint")}
+                className={`${inputClass} mt-1`}
+              />
+            </label>
+            <div className="grid grid-cols-2 gap-3">
+              <label className="text-xs text-ink-muted">
+                {tr("sim.language")}
+                <select
+                  value={adLanguage}
+                  onChange={(e) => setAdLanguage(e.target.value)}
+                  className={`${inputClass} mt-1`}
+                >
+                  <option value="de">German</option>
+                  <option value="en">English (US)</option>
+                  <option value="sq">Albanian</option>
+                </select>
+              </label>
+              <label className="text-xs text-ink-muted">
+                {tr("sim.maxTurns")}
+                <input
+                  type="number"
+                  min={1}
+                  max={12}
+                  value={adMaxTurns}
+                  onChange={(e) => setAdMaxTurns(Number(e.target.value))}
+                  className={`${inputClass} mt-1`}
+                />
+              </label>
+            </div>
+            <label className="flex items-center gap-2 text-xs">
+              <input
+                type="checkbox"
+                checked={adPublished}
+                onChange={(e) => setAdPublished(e.target.checked)}
+                className="size-4 accent-accent"
+              />
+              <span className="text-ink-muted">{tr("sim.adaptiveUsePublished")}</span>
+            </label>
+          </div>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            type="button"
+            onClick={adRunning ? onAdaptiveStop : onAdaptiveStart}
+            className={`rounded-md px-4 py-2 text-sm font-semibold text-white ${
+              adRunning
+                ? "bg-danger hover:bg-danger/90"
+                : "bg-accent hover:bg-accent/90"
+            }`}
+          >
+            {adRunning ? tr("sim.adaptiveStop") : tr("sim.adaptiveStart")}
+          </button>
+          {adRunning ? (
+            <span className="text-xs text-ink-muted" role="status">
+              {tr("sim.adaptiveRunning")} {tr("sim.adaptiveProgress")} {adTurnCount}/{adMaxTurns}
+            </span>
+          ) : null}
+          {adOutcome ? (
+            <span className="text-xs text-ink-secondary">
+              {adOutcome}
+              {adRunId ? ` · ${tr("sim.adaptiveSaved")} ${adRunId.slice(0, 8)}` : ""}
+            </span>
+          ) : null}
+        </div>
+        {adTurns.length ? (
+          <ol className="space-y-1 rounded-md bg-surface-overlay p-3">
+            {adTurns.map((turn, index) => (
+              <li key={index} className="text-xs">
+                <span className="font-semibold text-ink-secondary">
+                  {turn.role === "customer" ? tr("sim.speakerCaller") : tr("sim.speakerAgent")}:
+                </span>{" "}
+                <span className="text-ink-primary">{turn.text}</span>
+              </li>
+            ))}
+          </ol>
+        ) : null}
+        {adSaved.length ? (
+          <ul className="space-y-1">
+            {adSaved.map((entry) => (
+              <li key={entry.id} className="text-xs">
+                <button
+                  type="button"
+                  onClick={() => setAdExpanded(adExpanded === entry.id ? null : entry.id)}
+                  className="flex w-full items-center justify-between gap-2 rounded-md border border-line-subtle bg-surface-overlay px-2 py-1 text-left"
+                >
+                  <span className="text-ink-primary">
+                    {entry.source} · {entry.outcome} · {entry.id.slice(0, 8)}
+                  </span>
+                  <span className="text-ink-muted">{entry.turns.length}</span>
+                </button>
+                {adExpanded === entry.id ? (
+                  <ol className="mt-1 space-y-1 pl-3">
+                    {entry.turns.map((turn, index) => (
+                      <li key={index}>
+                        <span className="font-semibold text-ink-secondary">
+                          {turn.role === "customer"
+                            ? tr("sim.speakerCaller")
+                            : tr("sim.speakerAgent")}
+                          :
+                        </span>{" "}
+                        <span className="text-ink-primary">{turn.text}</span>
+                      </li>
+                    ))}
+                  </ol>
+                ) : null}
+              </li>
+            ))}
+          </ul>
+        ) : (
+          <p className="text-xs text-ink-muted">{tr("sim.adaptiveNoRuns")}</p>
+        )}
       </section>
 
       {/* ------------------------------------------------------ run controls */}
