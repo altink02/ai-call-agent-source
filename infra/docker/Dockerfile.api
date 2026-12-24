@@ -65,8 +65,10 @@ COPY --chown=app:app alembic.ini /app/alembic.ini
 COPY --chown=app:app scripts /app/scripts
 
 # Writable locations. The application must never need to write to its own source tree.
-RUN mkdir -p /app/data/uploads /app/data/recordings \
-    && chown -R app:app /app/data
+# /models is the mount point for the `model-data` volume (compose) — pre-owning it
+# means a fresh named volume inherits app ownership instead of landing root-owned.
+RUN mkdir -p /app/data/uploads /app/data/recordings /models \
+    && chown -R app:app /app/data /models
 
 USER app
 

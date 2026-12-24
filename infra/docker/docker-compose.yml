@@ -188,6 +188,21 @@ services:
       # Migrations are run explicitly (`docker compose run --rm api alembic upgrade head`), never
       # automatically at boot: two replicas starting at once would race on the same migration.
       RUN_MIGRATIONS: "false"
+      # Model files live on a named volume so STT/TTS weights survive rebuilds and
+      # are visible to the host (V2.2 Phase F). Nothing downloads into it: the
+      # owner copies whisper/piper weights in — see docs/CLOUD_DEPLOYMENT.md §4.
+      MODEL_DIR: /models
+      PIPER_VOICES_DIR: /models/piper
+    volumes:
+      - model-data:/models
+    # Resource ceilings (compose-spec deploy.resources — honored by `docker compose`).
+    # Defaults assume a 16 GB host running api+worker+web+postgres+ollama-cpu;
+    # tune in place, they are limits not reservations.
+    deploy:
+      resources:
+        limits:
+          cpus: "2"
+          memory: 3g
     # A host-run llama.cpp / Ollama on Windows or macOS is reachable as host.docker.internal
     # (register a provider with base_url http://host.docker.internal:8080/v1 or :11434/v1).
     extra_hosts:
@@ -226,6 +241,15 @@ services:
       VALKEY_URL: redis://valkey:6379/0
       ENVIRONMENT: production
       RUN_MIGRATIONS: "false"
+      MODEL_DIR: /models
+      PIPER_VOICES_DIR: /models/piper
+    volumes:
+      - model-data:/models
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
     extra_hosts:
       - "host.docker.internal:host-gateway"
     command: ["python", "-m", "app.worker"]
@@ -261,6 +285,11 @@ services:
     depends_on:
       api:
         condition: service_started
+    deploy:
+      resources:
+        limits:
+          cpus: "1"
+          memory: 1g
     logging: *default-logging
 
   # ------------------------------------------------------------------------------------
@@ -308,3 +337,5 @@ volumes:
   postgres-data:
   valkey-data:
   ollama-models:
+  # Whisper/Piper/Silero weights for api+worker — see docs/CLOUD_DEPLOYMENT.md §4.
+  model-data:

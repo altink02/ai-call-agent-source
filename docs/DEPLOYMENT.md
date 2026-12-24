@@ -3,6 +3,11 @@
 How to run this platform for real. Two paths: the **dev-lite** profile (no containers, no models)
 and the **container stack** (PostgreSQL, LiveKit, SIP, the app).
 
+> **V2.2 Phase F:** the end-to-end owner workflow (Ubuntu install, firewall,
+> backup scheduling, Windows↔Linux migration, honest NOT_RUN matrix) lives in
+> [`CLOUD_DEPLOYMENT.md`](CLOUD_DEPLOYMENT.md) — this document remains the
+> deep-dive reference it points to.
+
 Read [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) §1 first. If you are deploying on a machine without a
 CUDA GPU, you are deploying a **text-mode platform** — the voice stack will not run at
 conversational latency, and no amount of configuration changes that.
