@@ -85,12 +85,19 @@ class FasterWhisperSTT(STTProvider):
         compute_type: str = "int8",
         download_root: str | None = None,
         language: str | None = None,
+        beam_size: int = 5,
+        cpu_threads: int = 0,
     ) -> None:
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self.download_root = download_root
         self.default_language = language
+        #: V2.2 Phase B: configurable decoding beam (heuristic — see Settings
+        #: ``stt_beam_size``). 1 = greedy, the historical default elsewhere.
+        self.beam_size = max(1, int(beam_size))
+        #: V2.2 Phase B: CTranslate2 CPU threads (0 = library default).
+        self.cpu_threads = max(0, int(cpu_threads))
         self._model: Any = None
         self._load_error: str | None = None
 
@@ -139,11 +146,15 @@ class FasterWhisperSTT(STTProvider):
             raise ProviderUnavailable(self._load_error, provider=self.name) from exc
 
         try:
+            kwargs: dict[str, Any] = {}
+            if self.cpu_threads > 0 and self.device == "cpu":
+                kwargs["cpu_threads"] = self.cpu_threads
             model = WhisperModel(
                 self.model_size,
                 device=self.device,
                 compute_type=self.compute_type,
                 download_root=self.download_root,
+                **kwargs,
             )
         except Exception as exc:
             # Never cache a load failure: it can be transient (e.g. temporary
@@ -173,10 +184,11 @@ class FasterWhisperSTT(STTProvider):
             segments, info = model.transcribe(
                 samples,
                 language=language or self.default_language,
-                # Beam 5 instead of greedy 1: on the smallest Whisper model this
-                # is the cheapest accuracy gain for non-native/Bluetooth microphones
-                # (STT stays ~1-2 s for a short utterance on 4 CPU threads).
-                beam_size=5,
+                # Configurable beam (default 5): on the smallest Whisper model
+                # this is the cheapest accuracy gain for non-native/Bluetooth
+                # microphones (STT stays ~1-2 s for a short utterance on 4 CPU
+                # threads). See Settings `stt_beam_size`.
+                beam_size=self.beam_size,
                 vad_filter=False,  # we already segmented with our own VAD
                 condition_on_previous_text=False,  # prevents runaway repetition
                 initial_prompt=prompt or (", ".join(hotwords) if hotwords else None),
@@ -218,6 +230,12 @@ class FasterWhisperSTT(STTProvider):
             provider=self.name,
             model=f"whisper-{self.model_size}",
         )
+
+    async def warmup(self) -> None:
+        """V2.2 Phase B optional preload: load the model (and its CTranslate2
+        graph) before the first utterance. Never downloads — if the model file
+        is absent this raises exactly like the first transcription would."""
+        self._ensure_model()
 
     async def health(self) -> HealthReport:
         try:

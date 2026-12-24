@@ -148,6 +148,12 @@ def apply_app_provider_defaults(provider_type: str, config: dict[str, Any]) -> N
     path (router rows, provider test, preview). An explicit value in the row's
     ``extra`` config still wins (setdefault semantics).
     """
+    if provider_type == "faster_whisper":
+        # V2.2 Phase B: deployment-level decoding knobs (Settings), injected
+        # the same way as the Piper switches — an explicit row value wins.
+        config.setdefault("beam_size", settings.stt_beam_size)
+        config.setdefault("cpu_threads", settings.stt_cpu_threads)
+        return
     if provider_type != "piper":
         return
     config.setdefault("mode", settings.piper_tts_mode)

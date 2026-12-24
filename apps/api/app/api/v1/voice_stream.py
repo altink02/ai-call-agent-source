@@ -264,6 +264,26 @@ async def voice_readiness(
                 detail=f"Model: {stt_ready[1]}",
             )
         )
+        # V2.2 Phase B: the ACTIVE speech runtime knobs (heuristics — the
+        # owner sees exactly what the session will use; per-turn transcript
+        # confidence + latency travel with each `transcript` WS event).
+        items.append(
+            VoiceReadinessItem(
+                key="stt_runtime",
+                label="Speech runtime settings",
+                status="ready",
+                detail=(
+                    f"beam={settings.stt_beam_size}, cpu_threads="
+                    f"{settings.stt_cpu_threads or 'default'}, warmup="
+                    f"{'on' if settings.stt_warmup_enabled else 'off'}, "
+                    f"low_confidence_threshold="
+                    f"{settings.stt_low_confidence_threshold}, "
+                    f"echo_guard="
+                    f"{'on' if settings.stt_echo_guard_enabled else 'off'}, "
+                    f"endpoint_silence_ms={settings.vad_endpoint_silence_ms}"
+                ),
+            )
+        )
     else:
         items.append(
             VoiceReadinessItem(
@@ -692,7 +712,13 @@ async def voice_stream(websocket: WebSocket) -> None:
             # caller is still granting the microphone, not inside the first
             # answer. Best-effort: a warm-up failure surfaces as a real error on
             # the first turn, never as a fake success here.
-            warm_task = asyncio.create_task(_warm_engines(prepared))
+            # V2.2 Phase B: the preload is optional (Settings
+            # `stt_warmup_enabled`) for machines that prefer to defer the load.
+            warm_task = (
+                asyncio.create_task(_warm_engines(prepared))
+                if settings.stt_warmup_enabled
+                else None
+            )
 
             while True:
                 message = await websocket.receive()

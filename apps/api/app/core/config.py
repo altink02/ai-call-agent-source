@@ -99,6 +99,29 @@ class Settings(BaseSettings):
     stt_model: str = "small"
     stt_device: str = "cpu"
     stt_compute_type: str = "int8"
+    # -- V2.2 Phase B: speech runtime knobs -------------------------------------
+    # All of these are HEURISTICS tuned for CPU telephony on modest hardware —
+    # they are deployment settings, never accuracy claims, and they are shown
+    # in the voice readiness diagnostics so an owner can see what is active.
+    #: Beam width for faster-whisper decoding (1 = greedy; higher = slower and
+    #: often better on non-native speech). Applied at model construction.
+    stt_beam_size: int = 5
+    #: CTranslate2 CPU threads for Whisper (0 = library default). Raise when
+    #: the machine has spare cores; lower to leave headroom for the LLM.
+    stt_cpu_threads: int = 0
+    #: Optional preload of STT+TTS before the first caller turn (the model load
+    #: cost is paid at session start instead of the first utterance).
+    stt_warmup_enabled: bool = True
+    #: Transcript confidence below this (0-1, from avg_logprob — a heuristic,
+    #: not a calibrated probability) triggers a localized clarification
+    #: instead of driving the agent. Unknown confidence never blocks.
+    stt_low_confidence_threshold: float = 0.55
+    #: End-of-turn silence in ms for the energy VAD. Higher = fewer
+    #: interruptions, slower turns.
+    vad_endpoint_silence_ms: int = 1000
+    #: Echo/repetition guard: the same transcript twice in a row gets a
+    #: localized clarification instead of being executed again.
+    stt_echo_guard_enabled: bool = True
     tts_engine: str = "sherpa-onnx"
     piper_voices_dir: Path = REPO_ROOT / "models" / "piper"
     #: "persistent" = one long-lived worker reused across phrases — the default

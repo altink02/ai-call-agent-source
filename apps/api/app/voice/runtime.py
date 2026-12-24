@@ -88,13 +88,21 @@ _STT_HINTS: dict[str, str] = {
 
 
 def stt_prompt_for(language: str, agent: Any | None = None) -> str:
-    """Decoding hint: target-language service words + the agent's service names.
+    """Decoding hint: the target-language service vocabulary.
 
-    Service names are the business vocabulary callers actually say; listing them
-    in the prompt steers Whisper's spelling of those words without pulling it
-    into another language (the language itself is forced separately).
+    V2.2 Phase B: the agent's service names are appended ONLY for German
+    sessions. Owner service names are usually German (``Damenhaarschnitt``);
+    listing them in an English or Albanian hint steered Whisper toward German
+    spellings for en/sq callers (the V2.1 acceptance finding). The session
+    language itself is forced separately — this prompt is only a spelling
+    hint, never a language switch.
     """
-    base = _STT_HINTS.get(_base_language(language), "")
+    hint_lang = _base_language(language)
+    if hint_lang == "gheg":
+        hint_lang = "sq"  # Kosovo-Gheg sessions decode against the Albanian hint
+    base = _STT_HINTS.get(hint_lang, "")
+    if hint_lang != "de":
+        return base
     names: list[str] = []
     facts = getattr(agent, "business_facts", None) or {}
     services = facts.get("services") if isinstance(facts, dict) else None

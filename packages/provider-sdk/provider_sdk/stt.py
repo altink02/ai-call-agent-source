@@ -83,3 +83,9 @@ class STTProvider(abc.ABC):
 
     async def aclose(self) -> None:
         return None
+
+    async def warmup(self) -> None:
+        """Optional preload (V2.2 Phase B): load the model before the first
+        utterance so the first caller doesn't pay the load cost. Providers
+        without a load step keep the no-op default."""
+        return None

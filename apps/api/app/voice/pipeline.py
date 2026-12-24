@@ -54,6 +54,36 @@ IDLE_SENSITIVITY = 1.0
 
 BUSY_STATES = {"understanding", "thinking", "speaking"}
 
+#: V2.2 Phase B: localized clarifications for transcripts the quality gate
+#: refused (heuristics — see Settings `stt_low_confidence_threshold` and
+#: `stt_echo_guard_enabled`). Gheg renders the Albanian wording.
+_CLARIFICATIONS: dict[str, dict[str, str]] = {
+    "low_confidence": {
+        "de": "Entschuldigung, ich habe Sie nicht ganz verstanden — "
+        "können Sie das bitte wiederholen?",
+        "en": "Sorry, I didn't quite catch that — could you please repeat it?",
+        "sq": "Më vjen keq, nuk ju kuptova mirë — a mund të përsëritni?",
+    },
+    "echo": {
+        "de": "Es klingt, als ob sich mein eigenes Gespräch zu Ihnen "
+        "gespiegelt hat — bitte sagen Sie Ihren Satz noch einmal mit "
+        "Ihren eigenen Worten.",
+        "en": "It sounds like my own voice echoed back to me — please say "
+        "that again in your own words.",
+        "sq": "Duket si jehuna e zërit tim — ju lutem thuhet sërish me "
+        "fjalët tuaja.",
+    },
+}
+
+
+def clarification_for(language: str, reason: str) -> str:
+    """The localized repeat-request for a refused transcript (never silent)."""
+    variants = _CLARIFICATIONS.get(reason) or _CLARIFICATIONS["low_confidence"]
+    lang = (language or "de").split("-")[0].lower()
+    if lang == "gheg":
+        lang = "sq"
+    return variants.get(lang, variants["de"])
+
 
 class VoicePipeline:
     def __init__(
@@ -72,6 +102,9 @@ class VoicePipeline:
         chunker_factory: Callable[[], SentenceChunker] = SentenceChunker,
         sample_rate: int = 16000,
         streaming_allowed: bool = True,
+        endpoint_silence_ms: int | None = None,
+        low_confidence_threshold: float | None = None,
+        echo_guard: bool | None = None,
     ) -> None:
         self.recorder = recorder
         self.hooks = hooks
@@ -82,10 +115,29 @@ class VoicePipeline:
         self.speed = speed
         self.stt_language = stt_language
         self.auto_language = auto_language
-        # 1.0 s end-of-turn silence (was 0.65 s): callers who pause briefly between
-        # words were being cut into 1-3 s fragments, which the recognizer transcribes
-        # far worse than a full sentence.
-        self.vad = vad or EnergyVad(VadConfig(sample_rate=sample_rate, silence_ms=1000))
+        from app.core.config import get_settings
+
+        _settings = get_settings()
+        # End-of-turn silence (default 1.0 s, was 0.65 s): callers who pause
+        # briefly between words were being cut into 1-3 s fragments, which the
+        # recognizer transcribes far worse than a full sentence. Configurable
+        # via Settings `vad_endpoint_silence_ms` (V2.2 Phase B).
+        silence_ms = (
+            endpoint_silence_ms
+            if endpoint_silence_ms is not None
+            else int(_settings.vad_endpoint_silence_ms)
+        )
+        self.vad = vad or EnergyVad(VadConfig(sample_rate=sample_rate, silence_ms=silence_ms))
+        #: V2.2 Phase B transcript-quality heuristics (see Settings).
+        self._low_confidence_threshold = (
+            low_confidence_threshold
+            if low_confidence_threshold is not None
+            else float(_settings.stt_low_confidence_threshold)
+        )
+        self._echo_guard = (
+            echo_guard if echo_guard is not None else bool(_settings.stt_echo_guard_enabled)
+        )
+        self._last_user_text = ""
         self.chunker_factory = chunker_factory
         #: When False (no verified real LLM provider), deltas are buffered and speech only
         #: starts after the turn is confirmed non-simulated — a scripted stand-in can never
@@ -275,6 +327,38 @@ class VoicePipeline:
             if utt != self._utt:
                 return
 
+            # V2.2 Phase B: transcript quality gate (HEURISTICS). A transcript
+            # that is too uncertain — or an exact echo of the previous one —
+            # gets a localized clarification instead of driving the agent, so
+            # no business action can start from an unreliable transcript.
+            verdict = self._transcript_verdict(text, confidence)
+            if verdict != "ok":
+                self.recorder.add(
+                    "transcript_clarification",
+                    utt=utt,
+                    reason=verdict,
+                    confidence=confidence,
+                )
+                await self._send_json(
+                    {
+                        "type": "transcript_clarification",
+                        "utt": utt,
+                        "reason": verdict,
+                        "confidence": confidence,
+                    }
+                )
+                await self._set_state("thinking")
+                clarify_queue: asyncio.Queue[str | None] = asyncio.Queue()
+                clarify_queue.put_nowait(clarification_for(language, verdict))
+                clarify_queue.put_nowait(None)
+                self._tts_task = asyncio.create_task(
+                    self._speak(utt, clarify_queue, language)
+                )
+                await self._tts_task
+                if not self._closed:
+                    await self._set_state("listening")
+                return
+
             await self._set_state("thinking")
             queue: asyncio.Queue[str | None] = asyncio.Queue()
             chunker = self.chunker_factory()
@@ -382,6 +466,33 @@ class VoicePipeline:
             await self._error("pipeline", f"Voice pipeline error: {exc}", utt)
             if not self._closed:
                 await self._set_state("listening")
+
+    def _transcript_verdict(self, text: str, confidence: float | None) -> str:
+        """``"ok"``, ``"low_confidence"`` or ``"echo"`` (V2.2 Phase B).
+
+        * echo — the normalized text equals the previous user transcript
+          (repetition loop / speaker echo of the assistant's own words). The
+          marker is cleared so a deliberate rephrase gets one free attempt.
+        * low_confidence — confidence is known AND below the configured
+          heuristic threshold. ``None`` (unknown) never blocks: refusing every
+          transcript from a provider that reports no score would break voice
+          entirely.
+        """
+        normalized = " ".join(str(text or "").casefold().split())
+        if (
+            self._echo_guard
+            and normalized
+            and normalized == self._last_user_text
+        ):
+            self._last_user_text = ""
+            return "echo"
+        self._last_user_text = normalized
+        if (
+            confidence is not None
+            and confidence < self._low_confidence_threshold
+        ):
+            return "low_confidence"
+        return "ok"
 
     def _abort_tts(self, queue: asyncio.Queue[str | None] | None) -> None:
         if queue is not None:

@@ -125,6 +125,40 @@ Rules that stay non-negotiable while optimizing: never stream unvalidated
 factual claims (the guard runs before any consumer sees text), never fall
 back to a simulated reply in voice, never buy a hosted service for speed.
 
+## Speech runtime settings (V2.2 Phase B)
+
+Deployment knobs for the local speech path. Every value below is a
+**heuristic** tuned for CPU telephony on modest hardware — none of them is
+an accuracy guarantee, and none is validated against real microphone input
+in this repository (human mic/listening evidence stays NOT_RUN until
+WorkBuddy measures it).
+
+| Setting (Settings/.env) | Default | What it does |
+| --- | --- | --- |
+| `STT_BEAM_SIZE` | `5` | faster-whisper decoding beam (1 = greedy). Higher often helps non-native speech, costs latency. |
+| `STT_CPU_THREADS` | `0` (library default) | CTranslate2 threads for Whisper. Raise on machines with spare cores; lower to leave headroom for the LLM. |
+| `STT_WARMUP_ENABLED` | `true` | Optional preload of STT+TTS at session start so the first caller doesn't pay the model-load cost. |
+| `STT_LOW_CONFIDENCE_THRESHOLD` | `0.55` | Transcript confidence (from `avg_logprob`, a heuristic — NOT a calibrated probability) below this triggers a localized clarification instead of driving the agent. Unknown confidence (`None`) never blocks. |
+| `VAD_ENDPOINT_SILENCE_MS` | `1000` | End-of-turn silence for the energy VAD. Higher = fewer interruptions, slower turns. |
+| `STT_ECHO_GUARD_ENABLED` | `true` | The same transcript twice in a row gets a localized echo clarification instead of being executed again; the marker clears so a deliberate rephrase is heard once. |
+
+Behaviour the settings govern:
+
+* **Hints are per-language.** German service names are appended to the
+  decoding prompt for German sessions only — EN/SQ/Gheg hints carry the
+  target-language vocabulary alone (V2.1 acceptance: German names in en/sq
+  hints steered Whisper toward German spellings).
+* **The session language is forced** into transcription; the prompt is a
+  spelling hint, never a language switch.
+* **Refused transcripts never reach the agent.** A `transcript_clarification`
+  WS event (reason + confidence) plus a localized spoken repeat-request are
+  emitted instead; the raw transcript is still shown in the UI.
+* **Diagnostics.** `GET /api/v1/voice/readiness` carries the active runtime
+  settings (`stt_runtime` item); every `transcript` event carries `confidence`
+  and `stt_ms`.
+* **No downloads.** Warm-up loads an already-installed model file only; a
+  missing model fails exactly like the first transcription would.
+
 ## Honesty labels
 
 - Panel numbers on a live call with a local model = **real-model evidence**.
