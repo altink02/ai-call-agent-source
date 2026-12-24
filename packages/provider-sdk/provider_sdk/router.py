@@ -135,11 +135,21 @@ class ProviderRouter:
 
     # -- chain resolution ---------------------------------------------------------------
 
-    def chain(self, kind: ProviderKind) -> list[Any]:
-        """Ordered, licence-filtered list of providers to try for ``kind``."""
-        routes = sorted(
+    def routes_for(self, kind: ProviderKind) -> list[ProviderRoute]:
+        """Enabled routes for ``kind`` in execution order (public since V2.2).
+
+        Primary routes first (priority ascending), ``is_fallback`` routes
+        last — the same order :meth:`chain` executes. Exposed so the model
+        manifest and admin surfaces can show the real fallback chain instead
+        of guessing at it.
+        """
+        return sorted(
             (r for r in self._routes.get(kind, []) if r.enabled), key=lambda r: r.sort_key()
         )
+
+    def chain(self, kind: ProviderKind) -> list[Any]:
+        """Ordered, licence-filtered list of providers to try for ``kind``."""
+        routes = self.routes_for(kind)
         chain: list[Any] = []
         for route in routes:
             provider = self._providers.get(route.name)

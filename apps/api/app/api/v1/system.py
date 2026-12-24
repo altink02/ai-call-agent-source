@@ -819,6 +819,31 @@ async def list_feature_flags(principal: TenantPrincipal, db: DbSession) -> list[
 # --------------------------------------------------------------------------------------
 
 
+@router.get("/model-manifest")
+async def model_manifest(
+    principal: SuperadminPrincipal, db: DbSession, checksums: bool = False
+) -> dict[str, Any]:
+    """Owner-facing model & runtime manifest (V2.2 Phase E).
+
+    Answers configured-vs-available for every model-bearing route, with
+    upstream/licence provenance, a plain-language data-flow disclosure and
+    the configured-vs-effective runtime profile (docs/MODEL_RUNTIME_PROFILES.md).
+
+    Probes attach no credentials, nothing is downloaded, and no conversation
+    data is involved. ``checksums=true`` adds sha256 digests for file-backed
+    models up to 512 MB (larger files report size identity and say so).
+    """
+    from app.services.model_manifest import build_model_manifest
+
+    tenant_id = principal.tenant.id if principal.tenant is not None else None
+    if tenant_id is None:
+        tenant = (await db.execute(select(Tenant).limit(1))).scalars().first()
+        if tenant is None:
+            raise NotFound("no tenant exists yet")
+        tenant_id = tenant.id
+    return await build_model_manifest(db, tenant_id, include_checksums=checksums)
+
+
 @router.get("/superadmin/tenants", response_model=Page[TenantPublic])
 async def list_all_tenants(
     principal: SuperadminPrincipal, db: DbSession, pagination: PaginationParams

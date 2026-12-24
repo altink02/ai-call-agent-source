@@ -1014,6 +1014,25 @@ const en = {
   "backups.openLabel": "Backups",
   "backups.error": "Something went wrong. See the message above.",
 
+  "manifest.title": "Model manifest",
+  "manifest.hint": "Configured vs available, data flow and fallback order — documented in docs/MODEL_RUNTIME_PROFILES.md.",
+  "manifest.profile": "Runtime profile",
+  "manifest.configured": "Configured",
+  "manifest.effective": "Effective",
+  "manifest.dataFlow": "Data flow",
+  "manifest.flowLocal": "Local",
+  "manifest.flowBlocked": "Remote — blocked",
+  "manifest.flowAuthorized": "Remote — authorized",
+  "manifest.availability": "Availability",
+  "manifest.availUp": "Reachable",
+  "manifest.availDown": "Unreachable",
+  "manifest.availFiles": "Files present",
+  "manifest.availMissing": "Files missing",
+  "manifest.availNone": "Not probed",
+  "manifest.chain": "LLM fallback chain",
+  "manifest.warnings": "Manifest warnings",
+  "manifest.generated": "Generated",
+
 } as const;
 
 export type TranslationKey = keyof typeof en;
@@ -2013,6 +2032,25 @@ const de: Dictionary = {
   "backups.openLabel": "Sicherungen",
   "backups.error": "Etwas ist schiefgelaufen. Siehe Meldung oben.",
 
+  "manifest.title": "Modell-Manifest",
+  "manifest.hint": "Konfiguriert vs. verf\u00fcgbar, Datenfluss und Fallback-Reihenfolge \u2014 dokumentiert in docs/MODEL_RUNTIME_PROFILES.md.",
+  "manifest.profile": "Laufzeitprofil",
+  "manifest.configured": "Konfiguriert",
+  "manifest.effective": "Effektiv",
+  "manifest.dataFlow": "Datenfluss",
+  "manifest.flowLocal": "Lokal",
+  "manifest.flowBlocked": "Remote \u2014 blockiert",
+  "manifest.flowAuthorized": "Remote \u2014 autorisiert",
+  "manifest.availability": "Verf\u00fcgbarkeit",
+  "manifest.availUp": "Erreichbar",
+  "manifest.availDown": "Nicht erreichbar",
+  "manifest.availFiles": "Dateien vorhanden",
+  "manifest.availMissing": "Dateien fehlen",
+  "manifest.availNone": "Nicht gepr\u00fcft",
+  "manifest.chain": "LLM-Fallback-Kette",
+  "manifest.warnings": "Manifest-Warnungen",
+  "manifest.generated": "Erstellt",
+
 };
 
 const sq: Dictionary = {
@@ -3008,6 +3046,25 @@ const sq: Dictionary = {
   "backups.exportFailed": "Eksporti d\u00ebshtoi",
   "backups.openLabel": "Rezervimet",
   "backups.error": "Diçka shkoi keq. Shih mesazhin sip\u00ebr.",
+
+  "manifest.title": "Manifesti i modeleve",
+  "manifest.hint": "E konfiguruar vs. e disponueshme, rrjedha e të dhënave dhe rendi i fallback-it — i dokumentuar në docs/MODEL_RUNTIME_PROFILES.md.",
+  "manifest.profile": "Profili i runtime-it",
+  "manifest.configured": "E konfiguruar",
+  "manifest.effective": "Efektive",
+  "manifest.dataFlow": "Rrjedha e të dhënave",
+  "manifest.flowLocal": "Lokale",
+  "manifest.flowBlocked": "Remote — e bllokuar",
+  "manifest.flowAuthorized": "Remote — e autorizuar",
+  "manifest.availability": "Disponueshmëria",
+  "manifest.availUp": "I arritshëm",
+  "manifest.availDown": "I paarritshëm",
+  "manifest.availFiles": "Skedarët ekzistojnë",
+  "manifest.availMissing": "Skedarët mungojnë",
+  "manifest.availNone": "S'u provua",
+  "manifest.chain": "Zinxhiri fallback LLM",
+  "manifest.warnings": "Paralajmërime manifesti",
+  "manifest.generated": "Gjeneruar",
 
 };
 

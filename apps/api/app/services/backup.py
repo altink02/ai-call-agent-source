@@ -235,7 +235,13 @@ def _model_manifest() -> dict[str, Any]:
             "piper_mode": settings.piper_tts_mode,
         },
         "llm": {
-            "base_url": settings.openai_base_url if hasattr(settings, "openai_base_url") else None,
+            # Machine-local endpoints — the target instance remaps these
+            # (see docs/MODEL_RUNTIME_PROFILES.md, path remapping).
+            "base_urls": {
+                "llama_cpp": settings.llama_cpp_base_url,
+                "ollama": settings.ollama_base_url,
+                "vllm": settings.vllm_base_url,
+            },
             "note": "Provider credentials are ciphertext rows in the snapshot; "
             "they decrypt only with the same SECRETS_ENCRYPTION_KEY.",
         },

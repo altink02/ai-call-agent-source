@@ -135,6 +135,21 @@ class Settings(BaseSettings):
     #: a network/LucidLink drive). Only this application's files are ever cleaned.
     piper_worker_temp_dir: str = ""
 
+    # -- V2.2 Phase E: runtime profile ------------------------------------------------
+    #: Declared deployment profile for model/runtime manifests and docs
+    #: (docs/MODEL_RUNTIME_PROFILES.md). "auto" means "derive it from this
+    #: host"; an explicit value is recorded as the *configured* profile and
+    #: compared against what the hardware probes actually show — a mismatch
+    #: is reported as a manifest warning, never silently ignored.
+    runtime_profile: Literal[
+        "auto",
+        "windows-cpu",
+        "linux-cpu",
+        "local-cuda",
+        "remote-inference",
+        "full-cloud",
+    ] = "auto"
+
     # -- optional paid fallbacks (never required) ------------------------------------
     deepseek_api_key: str = ""
     openai_api_key: str = ""
