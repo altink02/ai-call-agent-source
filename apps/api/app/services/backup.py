@@ -713,12 +713,15 @@ def restore_backup(
         finally:
             target_conn.close()
 
-    # DB txn committed — now apply knowledge/recording files (idempotent copies)
-    applied = 0
-    for src, dest in files_to_apply:
-        dest.parent.mkdir(parents=True, exist_ok=True)
-        shutil.copy2(src, dest)
-        applied += 1
+        # DB txn committed — apply knowledge/recording files now, WHILE the
+        # extraction temp dir still exists (it is deleted when this `with`
+        # block exits; copying afterwards would read already-removed paths).
+        # Copies are idempotent and happen only after the DB verified clean.
+        applied = 0
+        for src, dest in files_to_apply:
+            dest.parent.mkdir(parents=True, exist_ok=True)
+            shutil.copy2(src, dest)
+            applied += 1
 
     logger.info(
         "backup restored",
