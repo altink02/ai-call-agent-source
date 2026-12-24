@@ -37,6 +37,8 @@ npm-debug.log*
 data/*.db
 data/*.db-shm
 data/*.db-wal
+# Owner backups hold the entire database and knowledge files — never in Git.
+data/backups/
 # Benchmark scratch space, recreated on every run.
 data/benchmark-storage/
 data/benchmark-models/
@@ -76,7 +78,9 @@ build/
 *.log
 tmp/
 .cache/
-backups/
+# Runtime backups directory at the REPO ROOT only — source code lives in
+# directories named "backups" (e.g. the owner backup UI) and must be tracked.
+/backups/
 
 # --- assistant working state ---
 # The assistant that built this project keeps its own scratch memory in here. It is not part of the

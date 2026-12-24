@@ -1,0 +1,882 @@
+"""Portable backup / restore for the owner's instance (V2.2 Phase C+D).
+
+Format ``aca-backup`` v1 — one ZIP an owner can move between machines:
+
+* ``manifest.json``          format/version, timestamps, scope, db engine,
+                             alembic revision, row counts, includes,
+                             per-file SHA-256 checksums, model/voice manifests;
+* ``snapshot/app.sqlite``    a CONSISTENT SQLite snapshot taken with the
+                             sqlite3 backup API (WAL-safe — never a raw file
+                             copy of a live database);
+* ``files/knowledge/**``     knowledge-base uploads;
+* ``files/recordings/**``    call audio — ONLY when explicitly included;
+* ``config/*.json``          model + voice manifests (locations/ids, not the
+                             model files themselves).
+
+Security contract:
+
+* **No plaintext secrets ever.** SECRET_KEY / SECRETS_ENCRYPTION_KEY live in
+  the environment, never in the archive; before an archive leaves the process
+  its bytes are scanned and creation ABORTS if either configured secret
+  appears anywhere inside (defense in depth — a secret accidentally stored in
+  a text column must not travel). Provider credential rows are ciphertext
+  (Fernet ``v1:`` envelopes): without the same SECRETS_ENCRYPTION_KEY they
+  stay undecryptable on the target machine — the manifest says so.
+* **Safe extraction.** Archive members are extracted only after their paths
+  are validated against traversal (``..``, absolute paths, symlinks).
+* **Restore is transactional.** The live database is replaced inside ONE
+  SQLite transaction (ATTACH the prepared snapshot, delete+copy); any failure
+  rolls back and the previous state is untouched. The snapshot itself is
+  prepared in an isolated temp file first (integrity check + alembic upgrade
+  to the current head) — the running database is never the migration target.
+* **Compatibility is checked up front**: format version, checksums, engine and
+  alembic revision are verified by ``validate_backup`` before anything can be
+  written, and ``restore_preview`` shows row counts for confirmation.
+
+Agent-scoped export (``create_agent_export``) bundles ONE agent's
+intelligence — config, published versions, facts, knowledge bindings,
+examples, simulations — as portable JSON WITHOUT customers, recordings or
+credentials; knowledge chunks are included so retrieval works after import,
+and are rebuildable from the documents either way.
+"""
+
+from __future__ import annotations
+
+import hashlib
+import json
+import os
+import shutil
+import sqlite3
+import subprocess
+import sys
+import tempfile
+import uuid
+import zipfile
+from datetime import UTC, datetime
+from pathlib import Path
+from typing import Any
+
+from app.core.config import settings
+from app.core.logging import get_logger
+
+logger = get_logger(__name__)
+
+FORMAT_NAME = "aca-backup"
+FORMAT_VERSION = 1
+
+#: Tables whose rows ride along in a full snapshot (knowledge chunks included
+#: so retrieval survives a machine move; they are rebuildable from the
+#: documents either way).
+_SNAPSHOT_EXCLUDED_TABLES: frozenset[str] = frozenset(
+    {
+        # alembic's own bookkeeping — the target's revision is authoritative
+        # and the prepared snapshot is upgraded to head before restore.
+        "alembic_version",
+    }
+)
+
+
+class BackupError(Exception):
+    """Base for user-facing backup failures (message is safe to show)."""
+
+
+class BackupInvalid(BackupError):
+    """The archive is corrupt, incomplete, malicious or incompatible."""
+
+
+class BackupSecretLeak(BackupError):
+    """A configured secret was found inside the would-be archive — aborted."""
+
+
+# --------------------------------------------------------------------------------------
+# small helpers
+# --------------------------------------------------------------------------------------
+
+
+def sqlite_path_from_url(url: str | None = None) -> Path | None:
+    """The filesystem path behind ``sqlite+aiosqlite:///…`` (None when PG)."""
+    raw = url if url is not None else settings.database_url
+    if not raw.startswith("sqlite"):
+        return None
+    _, _, path_part = raw.partition("///")
+    if not path_part:
+        return None
+    return Path(path_part).resolve()
+
+
+def _sha256_file(path: Path) -> str:
+    digest = hashlib.sha256()
+    with path.open("rb") as handle:
+        for chunk in iter(lambda: handle.read(1 << 20), b""):
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _sha256_bytes(data: bytes) -> str:
+    return hashlib.sha256(data).hexdigest()
+
+
+def backups_root() -> Path:
+    root = Path(settings.storage_local_root) / "backups"
+    root.mkdir(parents=True, exist_ok=True)
+    return root
+
+
+def _row_counts(conn: sqlite3.Connection) -> dict[str, int]:
+    tables = [
+        row[0]
+        for row in conn.execute(
+            "SELECT name FROM sqlite_master WHERE type='table' "
+            "AND name NOT LIKE 'sqlite_%' ORDER BY name"
+        )
+    ]
+    counts: dict[str, int] = {}
+    for table in tables:
+        quoted = table.replace('"', '""')
+        counts[table] = int(conn.execute(f'SELECT COUNT(*) FROM "{quoted}"').fetchone()[0])
+    return counts
+
+
+def _alembic_revision(conn: sqlite3.Connection) -> str | None:
+    try:
+        row = conn.execute("SELECT version_num FROM alembic_version").fetchone()
+    except sqlite3.Error:
+        return None
+    return str(row[0]) if row else None
+
+
+def _parse_assign(text: str, name: str) -> str | None:
+    for line in text.splitlines():
+        stripped = line.strip()
+        if stripped.startswith(f"{name} ="):
+            _, _, value = stripped.partition("=")
+            value = value.strip().strip('"').strip("'")
+            return value or None
+    return None
+
+
+def _current_head_revision() -> str | None:
+    repo_root = Path(__file__).resolve().parents[4]
+    versions_dir = repo_root / "apps" / "api" / "alembic" / "versions"
+    revisions: list[str] = []
+    downs: set[str] = set()
+    for path in versions_dir.glob("*.py"):
+        text = path.read_text(encoding="utf-8")
+        rev = _parse_assign(text, "revision")
+        down = _parse_assign(text, "down_revision")
+        if rev:
+            revisions.append(rev)
+        if down:
+            downs.update(part.strip().strip('"').strip("'") for part in down.split(",") if part.strip().strip("'\""))
+    heads = [rev for rev in revisions if rev not in downs]
+    return sorted(heads)[-1] if heads else None
+
+
+def _secret_values() -> list[str]:
+    values: list[str] = []
+    for candidate in (
+        getattr(settings, "secret_key", ""),
+        getattr(settings, "secrets_encryption_key", ""),
+    ):
+        value = str(candidate or "").strip()
+        # Tiny values would false-positive on ordinary content.
+        if len(value) >= 12:
+            values.append(value)
+    return values
+
+
+def _assert_no_secret_leak(data: bytes, *, where: str) -> None:
+    for secret in _secret_values():
+        if secret.encode("utf-8") in data:
+            raise BackupSecretLeak(
+                f"backup aborted: a configured secret appears inside {where} — "
+                "remove it from the data or rotate the secret before exporting"
+            )
+
+
+# --------------------------------------------------------------------------------------
+# create
+# --------------------------------------------------------------------------------------
+
+
+def _snapshot_sqlite(source: Path, target: Path) -> None:
+    """Consistent snapshot via the sqlite3 backup API (WAL-safe)."""
+    src = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+    try:
+        dst = sqlite3.connect(target)
+        try:
+            src.backup(dst)  # copies committed state incl. WAL content
+            # Purge freelist pages: a row deleted earlier (e.g. a secret
+            # removed from a text column) can linger as raw bytes in freed
+            # pages and would still trip the leak scan.
+            dst.execute("VACUUM")
+            dst.commit()
+        finally:
+            dst.close()
+    finally:
+        src.close()
+
+
+def _model_manifest() -> dict[str, Any]:
+    """Configured model locations/ids — paths and readiness, never the files."""
+    return {
+        "note": "Model files are NOT inside the archive; this manifest records "
+        "what the source instance was configured to use so the target can "
+        "remap paths (see docs/MODEL_RUNTIME_PROFILES.md).",
+        "stt": {
+            "model": settings.stt_model,
+            "device": settings.stt_device,
+            "compute_type": settings.stt_compute_type,
+            "model_dir": str(settings.model_dir),
+        },
+        "tts": {
+            "engine": settings.tts_engine,
+            "piper_voices_dir": str(settings.piper_voices_dir),
+            "piper_mode": settings.piper_tts_mode,
+        },
+        "llm": {
+            "base_url": settings.openai_base_url if hasattr(settings, "openai_base_url") else None,
+            "note": "Provider credentials are ciphertext rows in the snapshot; "
+            "they decrypt only with the same SECRETS_ENCRYPTION_KEY.",
+        },
+    }
+
+
+def _voice_manifest() -> dict[str, Any]:
+    voices_dir = Path(settings.piper_voices_dir)
+    installed: list[str] = []
+    if voices_dir.is_dir():
+        installed = sorted(p.name for p in voices_dir.glob("*.onnx"))[:200]
+    return {
+        "piper_voices_dir": str(voices_dir),
+        "installed_voices": installed,
+        "note": "Voice .onnx files are NOT inside the archive — copy the "
+        "voices directory separately or install the same voices on the target.",
+    }
+
+
+def create_backup(
+    *,
+    include_recordings: bool = False,
+    label: str = "",
+) -> tuple[Path, dict[str, Any]]:
+    """Create a full-instance ``aca-backup`` v1 archive. Returns (path, manifest)."""
+    source = sqlite_path_from_url()
+    if source is None:
+        raise BackupError(
+            "full-file backups are SQLite-only in format v1; on PostgreSQL use "
+            "pg_dump (see docs/PORTABLE_BACKUP_AND_RESTORE.md)"
+        )
+    if not source.exists():
+        raise BackupError(f"database file not found: {source}")
+
+    stamp = datetime.now(UTC).strftime("%Y%m%dT%H%M%SZ")
+    safe_label = "".join(ch for ch in label if ch.isalnum() or ch in "-_")[:40]
+    name = f"aca-backup-{stamp}{('-' + safe_label) if safe_label else ''}.zip"
+    archive = backups_root() / name
+
+    with tempfile.TemporaryDirectory(prefix="aca-backup-") as work:
+        work_path = Path(work)
+        snapshot = work_path / "app.sqlite"
+        _snapshot_sqlite(source, snapshot)
+
+        # Row counts + revision + secret scan on the SNAPSHOT bytes (what will
+        # actually travel), not the live file.
+        conn = sqlite3.connect(snapshot)
+        try:
+            counts = _row_counts(conn)
+            revision = _alembic_revision(conn)
+        finally:
+            conn.close()
+        snapshot_bytes = snapshot.read_bytes()
+        _assert_no_secret_leak(snapshot_bytes, where="the database snapshot")
+
+        files_meta: dict[str, dict[str, Any]] = {}
+        staging = work_path / "staging"
+        staging.mkdir()
+
+        snapshot_rel = "snapshot/app.sqlite"
+        (staging / "snapshot").mkdir()
+        shutil.copy2(snapshot, staging / snapshot_rel)
+        files_meta[snapshot_rel] = {
+            "sha256": _sha256_file(staging / snapshot_rel),
+            "bytes": (staging / snapshot_rel).stat().st_size,
+        }
+
+        # knowledge files (always) + recordings (opt-in)
+        storage_root = Path(settings.storage_local_root)
+        for section, active in (("knowledge", True), ("recordings", include_recordings)):
+            src_dir = storage_root / section
+            if not active or not src_dir.is_dir():
+                continue
+            for path in sorted(src_dir.rglob("*")):
+                if not path.is_file():
+                    continue
+                rel = path.relative_to(storage_root)
+                dest = staging / "files" / rel
+                dest.parent.mkdir(parents=True, exist_ok=True)
+                shutil.copy2(path, dest)
+                arc = f"files/{rel.as_posix()}"
+                data = path.read_bytes()
+                _assert_no_secret_leak(data, where=arc)
+                files_meta[arc] = {"sha256": _sha256_bytes(data), "bytes": len(data)}
+
+        config_dir = staging / "config"
+        config_dir.mkdir()
+        (config_dir / "model_manifest.json").write_text(
+            json.dumps(_model_manifest(), indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        (config_dir / "voice_manifest.json").write_text(
+            json.dumps(_voice_manifest(), indent=2, ensure_ascii=False), encoding="utf-8"
+        )
+        for cfg in ("model_manifest.json", "voice_manifest.json"):
+            meta_key = f"config/{cfg}"
+            files_meta[meta_key] = {
+                "sha256": _sha256_file(config_dir / cfg),
+                "bytes": (config_dir / cfg).stat().st_size,
+            }
+
+        head = _current_head_revision()
+        manifest: dict[str, Any] = {
+            "format": FORMAT_NAME,
+            "format_version": FORMAT_VERSION,
+            "created_at": datetime.now(UTC).isoformat(),
+            "label": label,
+            "scope": "full",
+            "db_engine": "sqlite",
+            "alembic_revision": revision,
+            "alembic_head": head,
+            "includes": {
+                "knowledge_files": True,
+                "recordings": include_recordings,
+                "secrets": "never_plaintext",
+                "credentials": "ciphertext_only_requires_key",
+                "model_files": False,
+                "voice_files": False,
+            },
+            "row_counts": counts,
+            "files": files_meta,
+            "model_manifest": _model_manifest(),
+            "voice_manifest": _voice_manifest(),
+        }
+        manifest_path = staging / "manifest.json"
+        manifest_bytes = json.dumps(manifest, indent=2, ensure_ascii=False).encode("utf-8")
+        _assert_no_secret_leak(manifest_bytes, where="the manifest")
+        manifest_path.write_bytes(manifest_bytes)
+
+        with zipfile.ZipFile(archive, "w", compression=zipfile.ZIP_DEFLATED) as zf:
+            for path in sorted(staging.rglob("*")):
+                if path.is_file():
+                    zf.write(path, path.relative_to(staging).as_posix())
+
+    logger.info(
+        "backup created",
+        extra={"archive": str(archive), "rows": sum(counts.values())},
+    )
+    return archive, manifest
+
+
+# --------------------------------------------------------------------------------------
+# validate / inspect
+# --------------------------------------------------------------------------------------
+
+
+def validate_backup(path: Path) -> dict[str, Any]:
+    """Strict structural validation. Returns the manifest (raises BackupInvalid)."""
+    if not zipfile.is_zipfile(path):
+        raise BackupInvalid("not a ZIP archive (corrupt or wrong file)")
+    with zipfile.ZipFile(path) as zf:
+        names = set(zf.namelist())
+        if "manifest.json" not in names:
+            raise BackupInvalid("incomplete archive: manifest.json is missing")
+        try:
+            manifest = json.loads(zf.read("manifest.json"))
+        except (ValueError, KeyError) as exc:
+            raise BackupInvalid(f"manifest.json is unreadable: {exc}") from exc
+        if manifest.get("format") != FORMAT_NAME:
+            raise BackupInvalid(
+                f"unknown archive format {manifest.get('format')!r} — "
+                f"expected {FORMAT_NAME!r}"
+            )
+        version = manifest.get("format_version")
+        if not isinstance(version, int) or version < 1:
+            raise BackupInvalid("manifest.format_version is missing or invalid")
+        if version > FORMAT_VERSION:
+            raise BackupInvalid(
+                f"archive format v{version} is newer than this build supports "
+                f"(v{FORMAT_VERSION}) — upgrade the instance first"
+            )
+        if manifest.get("db_engine") not in (None, "sqlite", "postgresql"):
+            raise BackupInvalid("manifest.db_engine is not recognised")
+
+        declared = manifest.get("files") or {}
+        if not isinstance(declared, dict) or not declared:
+            raise BackupInvalid("manifest.files is missing — cannot verify checksums")
+        for rel, meta in declared.items():
+            if rel not in names:
+                raise BackupInvalid(f"incomplete archive: {rel} is missing")
+            info = zf.getinfo(rel)
+            data = zf.read(rel)
+            expected = (meta or {}).get("sha256")
+            if expected and _sha256_bytes(data) != expected:
+                raise BackupInvalid(f"checksum mismatch for {rel} (corrupt archive)")
+            declared_bytes = (meta or {}).get("bytes")
+            if declared_bytes is not None and int(declared_bytes) != len(data):
+                raise BackupInvalid(f"size mismatch for {rel} (truncated archive)")
+            del info
+
+        # traversal check on every member BEFORE anyone extracts
+        for member in zf.infolist():
+            name = member.filename
+            if name.startswith("/") or name.startswith("\\"):
+                raise BackupInvalid(f"unsafe archive member path: {name!r}")
+            if ".." in Path(name).parts:
+                raise BackupInvalid(f"unsafe archive member path: {name!r}")
+
+        if "snapshot/app.sqlite" not in names:
+            raise BackupInvalid("incomplete archive: snapshot/app.sqlite is missing")
+
+        # the snapshot itself must open and pass an integrity check
+        with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as tmp:
+            tmp_path = Path(tmp.name)
+        try:
+            tmp_path.write_bytes(zf.read("snapshot/app.sqlite"))
+            conn = sqlite3.connect(tmp_path)
+            try:
+                result = conn.execute("PRAGMA integrity_check").fetchone()
+                if not result or str(result[0]).lower() != "ok":
+                    raise BackupInvalid(
+                        f"snapshot failed the SQLite integrity check: {result}"
+                    )
+                snapshot_revision = _alembic_revision(conn)
+            finally:
+                conn.close()
+        finally:
+            tmp_path.unlink(missing_ok=True)
+
+    head = _current_head_revision()
+    manifest["snapshot_alembic_revision"] = snapshot_revision
+    manifest["target_alembic_head"] = head
+    return manifest
+
+
+def preview_restore(path: Path) -> dict[str, Any]:
+    """What a restore would do — counts, revision, compatibility verdict."""
+    manifest = validate_backup(path)
+    source = sqlite_path_from_url()
+    current_counts: dict[str, int] = {}
+    if source is not None and source.exists():
+        conn = sqlite3.connect(f"file:{source}?mode=ro", uri=True)
+        try:
+            current_counts = _row_counts(conn)
+        finally:
+            conn.close()
+    snap_counts = dict(manifest.get("row_counts") or {})
+    head = manifest.get("target_alembic_head")
+    snap_rev = manifest.get("snapshot_alembic_revision")
+    compatible = True
+    notes: list[str] = []
+    if head and snap_rev and snap_rev != head:
+        notes.append(
+            f"snapshot schema {snap_rev} differs from target head {head} — "
+            "the snapshot will be upgraded in an isolated temp database first"
+        )
+    if manifest.get("db_engine") != "sqlite":
+        compatible = False
+        notes.append("non-SQLite archives are not restorable by this build")
+    deltas = {
+        table: {"backup": snap_counts.get(table), "current": current_counts.get(table)}
+        for table in sorted(set(snap_counts) | set(current_counts))
+        if snap_counts.get(table) != current_counts.get(table)
+    }
+    return {
+        "manifest": manifest,
+        "compatible": compatible,
+        "notes": notes,
+        "row_deltas": deltas,
+        "current_row_counts": current_counts,
+        "target": str(source) if source else None,
+        "includes_recordings": bool(
+            (manifest.get("includes") or {}).get("recordings")
+        ),
+    }
+
+
+# --------------------------------------------------------------------------------------
+# restore (live, transactional)
+# --------------------------------------------------------------------------------------
+
+
+def _prepare_snapshot(archive_path: Path, work: Path) -> Path:
+    """Extract + upgrade the snapshot to the current head in ISOLATION."""
+    extracted = work / "extracted"
+    extracted.mkdir()
+    with zipfile.ZipFile(archive_path) as zf:
+        for member in zf.infolist():
+            name = member.filename
+            if name.startswith("/") or name.startswith("\\") or ".." in Path(name).parts:
+                raise BackupInvalid(f"unsafe archive member path: {name!r}")
+            target = (extracted / name).resolve()
+            if not str(target).startswith(
+                str(extracted.resolve()) + os.sep
+            ) and target != extracted.resolve():
+                raise BackupInvalid(f"archive member escapes extraction: {name!r}")
+            if member.is_dir() or name.endswith("/"):
+                target.parent.mkdir(parents=True, exist_ok=True)
+                continue
+            target.parent.mkdir(parents=True, exist_ok=True)
+            with zf.open(member) as src, target.open("wb") as out:
+                shutil.copyfileobj(src, out)
+
+    snapshot = extracted / "snapshot" / "app.sqlite"
+    if not snapshot.exists():
+        raise BackupInvalid("snapshot/app.sqlite missing after extraction")
+
+    # upgrade the ISOLATED snapshot to the code's head — the live database is
+    # never a migration target
+    head = _current_head_revision()
+    conn = sqlite3.connect(snapshot)
+    try:
+        revision = _alembic_revision(conn)
+        integrity = conn.execute("PRAGMA integrity_check").fetchone()
+        if not integrity or str(integrity[0]).lower() != "ok":
+            raise BackupInvalid("snapshot failed the integrity check before restore")
+    finally:
+        conn.close()
+    if head and revision is None:
+        # dev-lite schema (created by create_all, never stamped): the model
+        # metadata IS the head — stamp instead of replaying migrations that
+        # would collide with existing tables.
+        env = dict(os.environ)
+        env["DATABASE_URL"] = f"sqlite+aiosqlite:///{snapshot.as_posix()}"
+        result = subprocess.run(
+            [sys.executable, "-m", "alembic", "-c", "alembic.ini", "stamp", "head"],
+            env=env,
+            cwd=Path(__file__).resolve().parents[4],  # alembic.ini lives at repo root
+            capture_output=True,
+            text=True,
+            timeout=120,
+        )
+        if result.returncode != 0:
+            raise BackupInvalid(
+                "could not stamp the dev-lite snapshot: "
+                + (result.stderr or result.stdout)[-400:]
+            )
+    elif head and revision != head:
+        upgraded = work / "upgraded.sqlite"
+        shutil.copy2(snapshot, upgraded)
+        env = dict(os.environ)
+        env["DATABASE_URL"] = f"sqlite+aiosqlite:///{upgraded.as_posix()}"
+        result = subprocess.run(
+            [sys.executable, "-m", "alembic", "-c", "alembic.ini", "upgrade", "head"],
+            env=env,
+            cwd=Path(__file__).resolve().parents[4],  # alembic.ini lives at repo root
+            capture_output=True,
+            text=True,
+            timeout=300,
+        )
+        if result.returncode != 0:
+            raise BackupInvalid(
+                "could not upgrade the snapshot to the current schema: "
+                + (result.stderr or result.stdout)[-400:]
+            )
+        snapshot = upgraded
+    return snapshot
+
+
+def restore_backup(
+    archive_path: Path,
+    *,
+    confirmation: str,
+    expected_token: str,
+) -> dict[str, Any]:
+    """Replace the live database contents from the archive, transactionally.
+
+    ``confirmation`` must equal ``expected_token`` (the preview token) — a
+    restore can never be triggered by an unconfirmed upload alone.
+    """
+    if confirmation != expected_token or not expected_token:
+        raise BackupInvalid("restore confirmation token missing or wrong")
+
+    source = sqlite_path_from_url()
+    if source is None:
+        raise BackupError(
+            "restores are SQLite-only in format v1; on PostgreSQL use pg_dump/psql "
+            "(see docs/PORTABLE_BACKUP_AND_RESTORE.md)"
+        )
+
+    manifest = validate_backup(archive_path)
+
+    with tempfile.TemporaryDirectory(prefix="aca-restore-") as work_str:
+        work = Path(work_str)
+        snapshot = _prepare_snapshot(archive_path, work)
+
+        # copy the knowledge files aside first (applied only after the DB txn commits)
+        extracted_files = work / "extracted" / "files"
+        files_to_apply: list[tuple[Path, Path]] = []
+        if extracted_files.is_dir():
+            storage_root = Path(settings.storage_local_root)
+            for path in extracted_files.rglob("*"):
+                if path.is_file():
+                    rel = path.relative_to(extracted_files)
+                    files_to_apply.append((path, storage_root / rel))
+
+        target_conn = sqlite3.connect(source)
+        try:
+            # manual transaction control: no implicit BEGIN from the driver
+            target_conn.isolation_level = None
+            target_conn.execute("PRAGMA foreign_keys=OFF")
+            target_conn.execute("BEGIN IMMEDIATE")
+            try:
+                target_conn.execute(
+                    f"ATTACH DATABASE {snapshot.as_posix()!r} AS restore_src"
+                )
+                # Everything reads through the ATTACHed snapshot on THIS
+                # connection — a second open handle would make DETACH fail
+                # with "database is locked".
+                snap_tables = [
+                    row[0]
+                    for row in target_conn.execute(
+                        "SELECT name FROM restore_src.sqlite_master WHERE type='table' "
+                        "AND name NOT LIKE 'sqlite_%' AND name != 'alembic_version'"
+                    )
+                ]
+                target_tables = {
+                    row[0]
+                    for row in target_conn.execute(
+                        "SELECT name FROM sqlite_master WHERE type='table' "
+                        "AND name NOT LIKE 'sqlite_%'"
+                    )
+                }
+                missing = [t for t in snap_tables if t not in target_tables]
+                if missing:
+                    raise BackupInvalid(
+                        "archive carries tables this schema does not have: "
+                        + ", ".join(sorted(missing)[:8])
+                    )
+                # clear current rows (foreign_keys=OFF inside one txn)
+                for table in snap_tables:
+                    quoted = table.replace('"', '""')
+                    target_conn.execute(f'DELETE FROM "{quoted}"')
+                copied = 0
+                expected_counts: dict[str, int] = {}
+                for table in snap_tables:
+                    quoted = table.replace('"', '""')
+                    cursor = target_conn.execute(
+                        f'SELECT * FROM restore_src."{quoted}" LIMIT 0'
+                    )
+                    cols = [d[0] for d in cursor.description or []]
+                    cursor.close()  # release the read statement so DETACH works
+                    if not cols:
+                        continue
+                    col_list = ", ".join(f'"{c}"' for c in cols)
+                    target_conn.execute(
+                        f'INSERT INTO main."{quoted}" ({col_list}) '
+                        f'SELECT {col_list} FROM restore_src."{quoted}"'
+                    )
+                    want = int(
+                        target_conn.execute(
+                            f'SELECT COUNT(*) FROM restore_src."{quoted}"'
+                        ).fetchone()[0]
+                    )
+                    expected_counts[table] = want
+                    copied += want
+                # verify BEFORE commit
+                for table, want in expected_counts.items():
+                    quoted = table.replace('"', '""')
+                    verify_cur = target_conn.execute(
+                        f'SELECT COUNT(*) FROM "{quoted}"'
+                    )
+                    got = int(verify_cur.fetchone()[0])
+                    verify_cur.close()
+                    if got != want:
+                        raise BackupInvalid(
+                            f"post-restore verification failed for {table}: "
+                            f"{got} rows != {want} expected"
+                        )
+                # No DETACH: CPython's sqlite3 statement cache keeps prepared
+                # statements on the attachment, which makes DETACH fail with
+                # "database is locked". The attachment is released when the
+                # connection closes; we never write to restore_src, and
+                # main.alembic_version (excluded from snap_tables) keeps the
+                # target's own row.
+                target_conn.commit()
+            except Exception:
+                target_conn.rollback()
+                raise
+        finally:
+            target_conn.close()
+
+    # DB txn committed — now apply knowledge/recording files (idempotent copies)
+    applied = 0
+    for src, dest in files_to_apply:
+        dest.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copy2(src, dest)
+        applied += 1
+
+    logger.info(
+        "backup restored",
+        extra={"archive": str(archive_path), "tables": len(manifest.get("row_counts") or {})},
+    )
+    return {
+        "ok": True,
+        "tables_restored": len(
+            [t for t in (manifest.get("row_counts") or {}) if t != "alembic_version"]
+        ),
+        "files_applied": applied,
+        "manifest": manifest,
+    }
+
+
+# --------------------------------------------------------------------------------------
+# scoped agent-intelligence export
+# --------------------------------------------------------------------------------------
+
+
+async def agent_export_payload(
+    db: Any, *, tenant_id: uuid.UUID, agent_id: uuid.UUID
+) -> dict[str, Any]:
+    """One agent's portable intelligence — NO customers, recordings or secrets.
+
+    Includes: the agent row (config/facts/playbook), every published version
+    snapshot, knowledge bindings + their documents and chunks (retrieval
+    survives the move; chunks are also rebuildable), approved examples and
+    simulation scenarios. IDs are preserved; the importer re-scopes what it
+    must (documented in PORTABLE_BACKUP_AND_RESTORE.md).
+    """
+    from sqlalchemy import select
+
+    from app.models.agent import (
+        Agent,
+        AgentExample,
+        AgentKnowledgeBinding,
+        AgentVersion,
+    )
+    from app.models.knowledge import Document as KnowledgeDocument
+    from app.models.knowledge import DocumentChunk as KnowledgeChunk
+    from app.models.knowledge import KnowledgeBase, KnowledgeSource
+
+    async def _run() -> dict[str, Any]:
+        agent = (
+            await db.execute(
+                select(Agent).where(Agent.tenant_id == tenant_id, Agent.id == agent_id)
+            )
+        ).scalar_one_or_none()
+        if agent is None:
+            raise BackupError("agent not found")
+
+        versions = list(
+            (
+                await db.execute(
+                    select(AgentVersion)
+                    .where(AgentVersion.tenant_id == tenant_id, AgentVersion.agent_id == agent_id)
+                    .order_by(AgentVersion.version_number)
+                )
+            ).scalars()
+        )
+        bindings = list(
+            (
+                await db.execute(
+                    select(AgentKnowledgeBinding).where(
+                        AgentKnowledgeBinding.tenant_id == tenant_id,
+                        AgentKnowledgeBinding.agent_id == agent_id,
+                    )
+                )
+            ).scalars()
+        )
+        kb_ids = [b.knowledge_base_id for b in bindings]
+        kb_rows: list[KnowledgeBase] = []
+        docs: list[KnowledgeDocument] = []
+        chunks: list[KnowledgeChunk] = []
+        if kb_ids:
+            kb_rows = list(
+                (
+                    await db.execute(
+                        select(KnowledgeBase).where(KnowledgeBase.id.in_(kb_ids))
+                    )
+                ).scalars()
+            )
+            # documents hang off sources; sources carry the knowledge_base_id
+            docs = list(
+                (
+                    await db.execute(
+                        select(KnowledgeDocument)
+                        .join(
+                            KnowledgeSource,
+                            KnowledgeDocument.source_id == KnowledgeSource.id,
+                        )
+                        .where(KnowledgeSource.knowledge_base_id.in_(kb_ids))
+                        .order_by(KnowledgeDocument.created_at)
+                    )
+                ).scalars()
+            )
+            doc_ids = [d.id for d in docs]
+            if doc_ids:
+                chunks = list(
+                    (
+                        await db.execute(
+                            select(KnowledgeChunk).where(
+                                KnowledgeChunk.document_id.in_(doc_ids)
+                            )
+                        )
+                    ).scalars()
+                )
+        examples = list(
+            (
+                await db.execute(
+                    select(AgentExample).where(
+                        AgentExample.tenant_id == tenant_id, AgentExample.agent_id == agent_id
+                    )
+                )
+            ).scalars()
+        )
+        def dump(rows: list[Any]) -> list[dict[str, Any]]:
+            out: list[dict[str, Any]] = []
+            for row in rows:
+                record: dict[str, Any] = {}
+                for column in row.__table__.columns:
+                    value = getattr(row, column.name)
+                    if hasattr(value, "isoformat"):
+                        value = value.isoformat()
+                    elif hasattr(value, "value"):  # str/enum columns
+                        value = value.value
+                    record[column.name] = value
+                out.append(record)
+            return out
+
+        return {
+            "format": "aca-agent-export",
+            "format_version": 1,
+            "created_at": datetime.now(UTC).isoformat(),
+            "tenant_id": str(tenant_id),
+            "agent": dump([agent])[0],
+            "versions": dump(versions),
+            "knowledge_bindings": dump(bindings),
+            "knowledge_bases": dump(kb_rows),
+            "knowledge_documents": dump(docs),
+            "knowledge_chunks": dump(chunks),
+            "examples": dump(examples),
+            "includes": {
+                "customers": False,
+                "recordings": False,
+                "credentials": False,
+                "secrets": "never_plaintext",
+            },
+        }
+
+    return await _run()
+
+
+# re-export for callers that only need the root
+__all__ = [
+    "BackupError",
+    "BackupInvalid",
+    "BackupSecretLeak",
+    "agent_export_payload",
+    "backups_root",
+    "create_backup",
+    "preview_restore",
+    "restore_backup",
+    "sqlite_path_from_url",
+    "validate_backup",
+]

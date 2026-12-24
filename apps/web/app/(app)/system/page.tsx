@@ -9,6 +9,7 @@ import {
   ErrorPanel,
   Grid,
   HonestyBanner,
+  LinkButton,
   PageHeader,
   Pill,
   StatCard,
@@ -67,12 +68,15 @@ export default async function SystemPage() {
         title={t("system.title")}
         subtitle={t("system.subtitle")}
         action={
-          <Link
-            href="/system/evidence"
-            className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink-secondary hover:bg-surface-overlay"
-          >
-            {t("evidence.open")}
-          </Link>
+          <div className="flex flex-wrap items-center gap-2">
+            <LinkButton href="/system/backups">{t("backups.openLabel")}</LinkButton>
+            <Link
+              href="/system/evidence"
+              className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink-secondary hover:bg-surface-overlay"
+            >
+              {t("evidence.open")}
+            </Link>
+          </div>
         }
       />
 

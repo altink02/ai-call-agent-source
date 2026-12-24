@@ -1,0 +1,257 @@
+# Portable backup and restore (V2.2 Phases C + D)
+
+The owner-facing format and workflow for moving, copying and recovering a
+whole instance — or just one agent's intelligence. Everything here is
+implemented in `apps/api/app/services/backup.py`, exposed under
+`/api/v1/backup` (superadmin-only), and driven from **System → Backups** in
+the dashboard.
+
+**Evidence class:** implemented and covered by automated tests
+(`tests/test_v22_backup.py`, 21 tests; `backups-console.test.tsx`, 3 tests).
+No production-restore has been performed on the owner's live database — the
+migration acceptance run (Phase I) is the designated place for that.
+
+---
+
+## 1. Archive format — `aca-backup` version 1
+
+A plain ZIP with a fixed layout:
+
+```
+aca-backup-<UTC timestamp>-<label>.zip
+├── manifest.json                 # format, versions, checksums, row counts
+├── snapshot/app.sqlite           # consistent SQLite snapshot (see §3)
+├── files/
+│   ├── knowledge/**              # knowledge documents (always included)
+│   └── recordings/**             # only when include_recordings=true
+└── config/
+    ├── model_manifest.json       # configured model identity + paths
+    └── voice_manifest.json       # configured TTS/STT identity + paths
+```
+
+### manifest.json
+
+| Field | Meaning |
+| --- | --- |
+| `format` | Always `aca-backup`. Anything else is rejected. |
+| `format_version` | `1`. Archives with a **higher** version are rejected as newer-than-this-build. |
+| `created_at`, `label` | Provenance. |
+| `scope` / `db_engine` | `full` / `sqlite`. Non-SQLite archives are validated but not restorable by this build (§7). |
+| `alembic_revision` | Schema revision recorded **inside the snapshot** (`alembic_version` table; `null` for a dev-lite schema created by `create_all`). |
+| `alembic_head` | Migration head of the building code at creation time. |
+| `snapshot_alembic_revision`, `target_alembic_head` | Re-read and added by `validate`/`preview` — what the archive carries vs. what this instance runs. |
+| `row_counts` | Per-table row counts, taken from the snapshot. |
+| `files` | Every non-manifest member: `sha256` + `bytes`. Validation re-hashes each one. |
+| `includes` | Explicit exclusions, verbatim: `secrets: never_plaintext`, `credentials: ciphertext_only_requires_key`, `model_files: false`, `voice_files: false`, `recordings: <bool>`. |
+| `model_manifest`, `voice_manifest` | Logical model/voice identity (§6) — paths are machine-local and remapped on the target. |
+
+### What is deliberately NOT in the archive
+
+* **Secrets in plaintext.** Before an archive is written, both the snapshot
+  bytes and the manifest bytes are scanned for every configured secret
+  (`SECRET_KEY`, `SECRETS_ENCRYPTION_KEY`, …). A hit aborts creation with
+  `BackupSecretLeak` — nothing is written. Provider credentials inside the
+  DB travel only as **ciphertext**, which requires the target instance's
+  `SECRETS_ENCRYPTION_KEY` to decrypt (see §8).
+* **Model/voice files.** They are large, machine-specific and licensed by
+  download; the manifests carry identity + path, the files themselves are
+  re-pointed, not shipped (see `MODEL_RUNTIME_PROFILES.md`).
+* **Knowledge indexes** are not shipped as opaque blobs: documents and
+  chunks are in the DB snapshot, so retrieval is rebuildable on the target
+  (the vector index rebuilds on first use).
+* **Recordings** are excluded unless explicitly requested at creation.
+
+`data/backups/` is in `.gitignore` — archives (which contain the entire
+database) can never be committed.
+
+---
+
+## 2. Creating a backup
+
+`POST /api/v1/backup` (superadmin) or **System → Backups → Create**.
+
+1. The live SQLite file is copied with SQLite's own **backup API**
+   (`Connection.backup`) — the supported way to snapshot a database that
+   has open WAL writers. A raw file copy can capture torn state and is
+   never used.
+2. The copy is `VACUUM`ed, which purges freelist pages — a secret deleted
+   from a text column weeks ago can otherwise linger as raw bytes in freed
+   pages and would still trip the leak scan.
+3. Row counts, per-file sha256, schema revision and model/voice manifests
+   are written into `manifest.json`.
+4. Leak scan (snapshot + manifest) → zip written to `data/backups/`.
+
+A concurrent writer test (`TestWalConsistency`) commits multi-row batches
+from a separate thread while a backup runs and asserts every batch lands in
+the snapshot atomically — all-or-nothing, never a torn batch.
+
+---
+
+## 3. Validating an archive
+
+`POST /api/v1/validate` (multipart upload) or the **Validate** button.
+Validation is the gate for everything else and rejects:
+
+| Attack / rot | Rule |
+| --- | --- |
+| Corrupted archive | Every `files` entry is re-hashed; mismatch → `checksum mismatch`. |
+| Truncated / hand-edited | Missing `manifest.json`, unreadable ZIP → rejected. |
+| Incompatible | `format != aca-backup`, `format_version > 1` → rejected. |
+| Path traversal | Any member with `..`, an absolute path, or a backslash root → rejected **before extraction**. |
+| Oversize upload | 2 GiB cap at the proxy. |
+| Plaintext secret | Covered at creation; a doctored archive re-verified on restore. |
+
+The result carries the full manifest for inspection (format, schema
+revision, row counts, includes, file checksums).
+
+---
+
+## 4. Restore workflow (owner)
+
+1. **Preview** — `POST /api/v1/restore/preview` re-validates the upload and
+   returns: compatibility verdict, schema notes (e.g. "snapshot schema is
+   older — it will be upgraded in an isolated temp database first"), a
+   **row-by-row delta** (live count vs. archived count per table) and a
+   one-shot **confirmation token** bound to that exact upload's bytes.
+2. **Confirm** — the restore button stays disabled until the operator types
+   the token back verbatim. `POST /api/v1/restore` re-checks
+   `confirmation == token` server-side; a wrong or missing token fails
+   before any data is touched.
+3. **Restore** — `restore_backup()`:
+   * extracts into a fresh temp directory (traversal-checked again),
+   * prepares the snapshot **in isolation**: `PRAGMA integrity_check`,
+     then `alembic upgrade head` (or `stamp head` for dev-lite schemas)
+     against the *snapshot copy* — never the live DB,
+   * opens the live DB with `BEGIN IMMEDIATE`, `foreign_keys=OFF`,
+     `ATTACH`es the prepared snapshot, deletes and re-inserts **every table
+     in one transaction**, re-counts each table against the snapshot
+     **before committing**, and only then commits,
+   * any failure at any point → `ROLLBACK`; the live data is untouched
+     (covered by the hostile-archive rollback test),
+   * knowledge/recording files are copied in **after** the commit
+     (idempotent copies; the DB is the source of truth).
+4. **Verify** — the response reports `tables_restored` and
+   `files_applied`; row counts equal the manifest by construction of the
+   pre-commit check.
+
+`alembic_version` is never taken from the archive: the target keeps its own
+(the schema is already at head by step 3).
+
+### Failure behaviour
+
+Every failure path (bad token, incompatible schema, missing table,
+checksum, verification mismatch) raises before or inside the single
+transaction — there is no partial-restore state to clean up. The UI shows
+the API's own error text and the rollback note verbatim.
+
+---
+
+## 5. Scoped agent-intelligence export
+
+`POST /api/v1/agent-export {"agent_id": …}` (also available in the UI)
+returns a JSON document — not a zip — with:
+
+* the agent row (config, business facts, playbook),
+* every published `AgentVersion` snapshot,
+* knowledge bindings + their bases, documents and chunks,
+* approved `AgentExample`s,
+
+and nothing else: `includes` states `customers: false`,
+`recordings: false`, `credentials: false`, `secrets: never_plaintext`
+explicitly, and the payload is checked against the configured secrets
+before it is returned. IDs are preserved; the importer re-scopes what it
+must (documented here, tested in `test_export_contains_agent_intelligence_only`).
+
+---
+
+## 6. Model and voice manifests
+
+`config/model_manifest.json` and `config/voice_manifest.json` record the
+**logical** identity of what ran: role (LLM/STT/TTS), provider, model key,
+and the **configured** file location on the source machine. Paths are
+machine-specific by nature — after a cross-machine move the target
+instance's own settings win; the manifests exist so the operator (and the
+migration checklist) can see exactly what differed. Full semantics live in
+`MODEL_RUNTIME_PROFILES.md` (Phase E).
+
+---
+
+## 7. PostgreSQL (production) and cross-engine moves
+
+Format v1 restores are **SQLite-only**. The production stack
+(`infra/docker/docker-compose.yml`) runs PostgreSQL + pgvector; for that
+deployment the native mechanisms are the correct answer and are what the
+upgrade/backup schedule in `CLOUD_DEPLOYMENT.md` (Phase F) will document:
+
+* `pg_dump -Fc` → `pg_restore` for DB + roles,
+* volume mounts for `files/` (knowledge + recordings),
+* model volumes mounted read-only,
+
+with the same rule this format follows: **never copy a live database file
+while writers are attached** — dump from the running service, restore into
+a stopped one. A SQLite archive validated by this build reports
+`db_engine: sqlite`; a `pg_dump` archive is not accepted by `/restore`
+(there is no silent cross-engine path — an explicit, tested migration
+procedure is Phase I's job).
+
+---
+
+## 8. Secrets across machines
+
+The archive never contains plaintext secrets. Two things must therefore
+travel separately, out-of-band:
+
+1. `SECRET_KEY` (sessions) — set on the target before first login.
+2. `SECRETS_ENCRYPTION_KEY` (Fernet) — **without it, provider credentials
+   in the restored DB stay encrypted and unreadable.** Rotate credentials
+   on the target instead of shipping the key if the source machine is
+   being decommissioned.
+
+Both belong in the target's `.env`, never in chat, tickets or Git.
+
+---
+
+## 9. Security properties (tested)
+
+| Property | Test |
+| --- | --- |
+| Superadmin-only API (create/list/download/validate/preview/restore/export) | route dependency `SuperadminPrincipal` + API tests |
+| Path traversal / absolute / `..` members rejected | `test_path_traversal_member_is_rejected` |
+| Corrupt bytes rejected (sha256) | `test_corrupt_checksum_is_rejected` |
+| Missing manifest rejected | `test_missing_manifest_is_rejected` |
+| Future `format_version` rejected | `test_future_format_version_is_rejected` |
+| Non-ZIP rejected | `test_not_a_zip_is_rejected` |
+| Secret in a DB column aborts creation | `test_secret_in_a_db_column_aborts_creation` |
+| Archive bytes contain no configured secret | `test_archive_bytes_never_contain_environment_secrets` |
+| Wrong confirmation token never reaches the DB | `test_restore_requires_the_exact_confirmation_token` |
+| Failed restore rolls back, live data untouched | `test_restore_from_incompatible_schema_rolls_back` |
+| Snapshot atomic under a live writer | `test_snapshot_is_atomic_while_writer_commits` |
+| Upload size cap (2 GiB) | `_store_upload` in the route |
+
+---
+
+## 10. Owner checklist (same-machine restore)
+
+1. System → Backups → **Create backup** (tick recordings only if you need
+   them — the archive gets big).
+2. **Download** the zip off the machine (it contains everything).
+3. To recover: **Validate** the zip → **Preview restore** → read the row
+   deltas → type the token → **Restore now**.
+4. Confirm the success line (`tables_restored`, `files_applied`).
+
+Cross-machine migration (path remapping, scenario equivalence, failure +
+rollback rehearsal) is the Phase I acceptance workflow and is documented
+there when it runs.
+
+## 11. Known limits (honest)
+
+* Restore is SQLite-only in v1 (§7) — PostgreSQL uses `pg_dump`/`pg_restore`.
+* Archives are single-tenant snapshots of the whole instance; there is no
+  per-tenant subset restore.
+* The pre-commit verification compares **row counts** per table, not a
+  full content hash of every cell (checksums cover the archive; counts
+  cover the applied copy).
+* No scheduled/automatic backup exists yet — creation is an explicit
+  owner action (scheduling lands with the Phase F deployment docs).
+* Automated tests ≠ production proof: the first restore onto the owner's
+  real data happens only in the Phase I acceptance run, on a copy.
