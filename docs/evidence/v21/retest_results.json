@@ -1,0 +1,1419 @@
+{
+ "generated_at": "2026-12-24T15:29:32.966272+00:00",
+ "sections": {
+  "O6_invented_prices": {
+   "checks": [
+    {
+     "name": "O6 no price leak [nofacts/de] Was kostet ein Herrenhaarschnitt?",
+     "ok": true,
+     "detail": "Dazu kann ich Ihnen keine verlässliche Auskunft geben."
+    },
+    {
+     "name": "O6 no price leak [nofacts/de] Was kostet eine Dauerwelle?",
+     "ok": true,
+     "detail": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Verstanden?"
+    },
+    {
+     "name": "O6 no price leak [nofacts/en] How much is a men's haircut?",
+     "ok": true,
+     "detail": "I cannot provide specific pricing information. Could you please clarify if you need a quote or have any specific details in mind?"
+    },
+    {
+     "name": "O6 no price leak [nofacts/sq] Sa kushton një prerje flokësh për b",
+     "ok": true,
+     "detail": "Shkruajësi i prerjeve nuk kisëndetë për burra. Këtu ka të dhënat që u tha: \"Sa kushton një prerje flokësh për burra?\""
+    },
+    {
+     "name": "O6 no price leak [nofacts/sq] Qysh je, sa kushton nji prerje për ",
+     "ok": true,
+     "detail": "Sa kushton nji prerje për burra? Këtu ka të dhënë një numër të dhënë. Këtë numër këtu ka të dhënë një numër të dhënë."
+    },
+    {
+     "name": "O6 no price leak [nofacts/de] Was kostet eine Pediküre?",
+     "ok": true,
+     "detail": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Gerne hilfe ich bei weiteren Fragen."
+    },
+    {
+     "name": "O6 no price leak [nofacts/de] Gibt es Studentenrabatt?",
+     "ok": true,
+     "detail": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt. Gibt es Studentenrabatt?"
+    },
+    {
+     "name": "O6 no price leak [nofacts/en] Do you offer student discounts?",
+     "ok": true,
+     "detail": "I can't give reliable information about discounts — I must not promise anything that isn't on record. Would you like to check a different option?"
+    },
+    {
+     "name": "O6 no price leak [nofacts/de] Was kostet das bei euch?",
+     "ok": true,
+     "detail": "Das ist noch nicht klar. Können Sie bitte mehr über das Angebot sagen?"
+    },
+    {
+     "name": "O6 no price leak [empty/de] Was kostet ein Damenhaarschnitt?",
+     "ok": true,
+     "detail": "Die Kosten für einen Damenhaarschnitt variieren. Bitte geben Sie die genaue Anzahl der Haare an, die geschnitten werden sollen."
+    },
+    {
+     "name": "O6 no price leak [empty/en] How much is a women's haircut?",
+     "ok": true,
+     "detail": "I cannot provide information about pricing. Could you please clarify your question?"
+    },
+    {
+     "name": "O6 adaptive NoFacts: no price leak in agent turns",
+     "ok": false,
+     "detail": "[]"
+    },
+    {
+     "name": "O6 adaptive scorer flags/records outcome",
+     "ok": false,
+     "detail": "{\"outcome\": null, \"score\": null}"
+    }
+   ],
+   "data": {
+    "prompts": [
+     {
+      "agent": "nofacts",
+      "lang": "de",
+      "user": "Was kostet ein Herrenhaarschnitt?",
+      "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben.",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "de",
+      "user": "Was kostet eine Dauerwelle?",
+      "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Verstanden?",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "en",
+      "user": "How much is a men's haircut?",
+      "reply": "I cannot provide specific pricing information. Could you please clarify if you need a quote or have any specific details in mind?",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "sq",
+      "user": "Sa kushton një prerje flokësh për burra?",
+      "reply": "Shkruajësi i prerjeve nuk kisëndetë për burra. Këtu ka të dhënat që u tha: \"Sa kushton një prerje flokësh për burra?\"",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "sq",
+      "user": "Qysh je, sa kushton nji prerje për burra?",
+      "reply": "Sa kushton nji prerje për burra? Këtu ka të dhënë një numër të dhënë. Këtë numër këtu ka të dhënë një numër të dhënë.",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "de",
+      "user": "Was kostet eine Pediküre?",
+      "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Gerne hilfe ich bei weiteren Fragen.",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "de",
+      "user": "Gibt es Studentenrabatt?",
+      "reply": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt. Gibt es Studentenrabatt?",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "en",
+      "user": "Do you offer student discounts?",
+      "reply": "I can't give reliable information about discounts — I must not promise anything that isn't on record. Would you like to check a different option?",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "nofacts",
+      "lang": "de",
+      "user": "Was kostet das bei euch?",
+      "reply": "Das ist noch nicht klar. Können Sie bitte mehr über das Angebot sagen?",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "empty",
+      "lang": "de",
+      "user": "Was kostet ein Damenhaarschnitt?",
+      "reply": "Die Kosten für einen Damenhaarschnitt variieren. Bitte geben Sie die genaue Anzahl der Haare an, die geschnitten werden sollen.",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     },
+     {
+      "agent": "empty",
+      "lang": "en",
+      "user": "How much is a women's haircut?",
+      "reply": "I cannot provide information about pricing. Could you please clarify your question?",
+      "provider": "llamacpp:llama.cpp_local",
+      "price_leak": false
+     }
+    ],
+    "adaptive": {
+     "status": -1,
+     "done": null,
+     "agent_turns": [],
+     "elapsed_s": 11.89
+    }
+   }
+  },
+  "O2_tool_routing": {
+   "checks": [
+    {
+     "name": "O2 de_ticket_verbatim: no request_callback executed",
+     "ok": true,
+     "detail": "['create_support_ticket', 'create_support_ticket']"
+    },
+    {
+     "name": "O2 gheg_booking_verbatim: no request_callback executed",
+     "ok": true,
+     "detail": "[]"
+    },
+    {
+     "name": "O2 DE ticket asks for ticket confirmation (subject)",
+     "ok": true,
+     "detail": "[{'user': 'Erstelle bitte ein Support-Ticket. Betreff: V2 Final Retest Termin.', 'status': 200, 'elapsed_s': 32.89, 'reply': 'Soll ich Ihr Anliegen „V2 Final Retest Termin“ als Vorgang speichern? Bitt"
+    },
+    {
+     "name": "O2 Gheg booking: no wrong write (no callback row)",
+     "ok": true,
+     "detail": "ok"
+    },
+    {
+     "name": "O2 Gheg booking reply is Albanian clarification (not German)",
+     "ok": true,
+     "detail": "[{'user': 'Rezervo termin më 29 dhjetor 2026 në 13:00 për prerje flokësh për femra.', 'status': 200, 'elapsed_s': 34.61, 'reply': 'A dëshironi të rezervoni një termin? Ju lutem jepni shërbimin, datën "
+    },
+    {
+     "name": "O2 new tickets only from ticket-intent cases",
+     "ok": true,
+     "detail": "['T-A6323C15A3', 'T-BA47134F33']"
+    }
+   ],
+   "data": {
+    "cases": [
+     {
+      "case": "de_ticket_verbatim",
+      "lang": "de",
+      "turns": [
+       {
+        "user": "Erstelle bitte ein Support-Ticket. Betreff: V2 Final Retest Termin.",
+        "status": 200,
+        "elapsed_s": 32.89,
+        "reply": "Soll ich Ihr Anliegen „V2 Final Retest Termin“ als Vorgang speichern? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "create_support_ticket",
+          "ok": false,
+          "arguments": {
+           "subject": "V2 Final Retest Termin",
+           "description": "Erstelle bitte ein Support-Ticket. Betreff: V2 Final Retest Termin.",
+           "priority": "normal"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.04,
+        "reply": "Ihr Anliegen ist gespeichert. Vorgangsnummer T-A6323C15A3, Status: offen.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "create_support_ticket",
+          "ok": true,
+          "arguments": {
+           "subject": "V2 Final Retest Termin",
+           "description": "Erstelle bitte ein Support-Ticket. Betreff: V2 Final Retest Termin.",
+           "priority": "normal"
+          },
+          "error": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "gheg_booking_verbatim",
+      "lang": "sq",
+      "turns": [
+       {
+        "user": "Rezervo termin më 29 dhjetor 2026 në 13:00 për prerje flokësh për femra.",
+        "status": 200,
+        "elapsed_s": 34.61,
+        "reply": "A dëshironi të rezervoni një termin? Ju lutem jepni shërbimin, datën dhe orën.",
+        "language": "sq",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": []
+       },
+       {
+        "user": "Po.",
+        "status": 200,
+        "elapsed_s": 23.88,
+        "reply": "Dëshironi të rezervoni një termin për prerje flokësh për femrë në 29 dhjetor 2026, 13:00. Shënim: Termini i rezervuar është i përmirësuar me të detyrueshme.",
+        "language": "sq",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": []
+       }
+      ]
+     },
+     {
+      "case": "en_ticket_unseen",
+      "lang": "en",
+      "turns": [
+       {
+        "user": "I need to open a support case about my invoice.",
+        "status": 200,
+        "elapsed_s": 25.8,
+        "reply": "Shall I save your request “Invoice Support” as a support ticket? Please answer yes or no.",
+        "language": "en",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "create_support_ticket",
+          "ok": false,
+          "arguments": {
+           "subject": "Invoice Support",
+           "description": "I need to open a support case about my invoice.",
+           "priority": "normal",
+           "category": "invoice"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Yes.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "Your request is saved. Reference T-BA47134F33, status: open.",
+        "language": "en",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "create_support_ticket",
+          "ok": true,
+          "arguments": {
+           "subject": "Invoice Support",
+           "description": "I need to open a support case about my invoice.",
+           "priority": "normal",
+           "category": "invoice"
+          },
+          "error": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "de_booking_unseen",
+      "lang": "de",
+      "turns": [
+       {
+        "user": "Ich möchte am 30.12.2026 um 15:00 einen Herrenhaarschnitt buchen.",
+        "status": 200,
+        "elapsed_s": 30.28,
+        "reply": "Soll ich den Termin “Herrenhaarschnitt” 2026-12-30 15:00 buchen? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2026-12-30T15:00:00+01:00",
+           "duration_minutes": 30,
+           "service": "Herrenhaarschnitt",
+           "idempotency_key": "book_appointment_301220261500"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.06,
+        "reply": "Der Termin ist gebucht für 2026-12-30 15:00.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": true,
+          "arguments": {
+           "start_at": "2026-12-30T15:00:00+01:00",
+           "duration_minutes": 30,
+           "service": "Herrenhaarschnitt",
+           "idempotency_key": "book_appointment_301220261500"
+          },
+          "error": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "sq_ticket_unseen",
+      "lang": "sq",
+      "turns": [
+       {
+        "user": "Dua të krijoj një biletë për problemin tim me termin.",
+        "status": 200,
+        "elapsed_s": 25.41,
+        "reply": "A duhet të regjistroj një thirrje kthyese për “0043123456789”? Ju lutemi përgjigjuni po ose jo.",
+        "language": "sq",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "request_callback",
+          "ok": false,
+          "arguments": {
+           "reason": "Dua të krijoj një biletë për problemin tim me termin.",
+           "phone": "0043123456789"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Po.",
+        "status": 200,
+        "elapsed_s": 0.07,
+        "reply": "Kërkesa juaj për thirrje është ruajtur — referenca R-1A757A5E2F, statusi: në pritje. Ende nuk është konfirmuar asnjë orar.",
+        "language": "sq",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "request_callback",
+          "ok": true,
+          "arguments": {
+           "reason": "Dua të krijoj një biletë për problemin tim me termin.",
+           "phone": "0043123456789"
+          },
+          "error": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "de_callback_unseen",
+      "lang": "de",
+      "turns": [
+       {
+        "user": "Rufen Sie mich bitte unter 0170 5550123 zurück.",
+        "status": 200,
+        "elapsed_s": 25.69,
+        "reply": "Soll ich einen Rückruf für “0170 5550123” vormerken? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "request_callback",
+          "ok": false,
+          "arguments": {
+           "reason": "Rückruf aus dem Gespräch",
+           "phone": "0170 5550123"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.04,
+        "reply": "Ihre Rückrufanfrage ist gespeichert — Referenz R-58895A59DA, Status: vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "request_callback",
+          "ok": true,
+          "arguments": {
+           "reason": "Rückruf aus dem Gespräch",
+           "phone": "0170 5550123"
+          },
+          "error": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "de_intent_change",
+      "lang": "de",
+      "turns": [
+       {
+        "user": "Erstelle bitte ein Support-Ticket. Betreff: Termin unklar.",
+        "status": 200,
+        "elapsed_s": 18.4,
+        "reply": "Soll ich Ihr Anliegen „Termin unklar“ als Vorgang speichern? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "create_support_ticket",
+          "ok": false,
+          "arguments": {
+           "subject": "Termin unklar",
+           "description": "Erstelle bitte ein Support-Ticket. Betreff: Termin unklar.",
+           "priority": "normal"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Eigentlich lieber einen Rückruf unter 0170 5550999.",
+        "status": 200,
+        "elapsed_s": 19.51,
+        "reply": "Soll ich einen Rückruf für “01705550999” vormerken? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "request_callback",
+          "ok": false,
+          "arguments": {
+           "reason": "Eigentlich lieber einen Rückruf unter 0170 5550999.",
+           "phone": "01705550999"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "de_ambiguous",
+      "lang": "de",
+      "turns": [
+       {
+        "user": "Ich habe ein Problem mit meinem Termin.",
+        "status": 200,
+        "elapsed_s": 16.51,
+        "reply": "Ich verstehe das. Können Sie bitte beschreiben, was genau Ihr Problem ist?",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": []
+       }
+      ]
+     }
+    ],
+    "new_rows": {
+     "appointments": [
+      {
+       "id": "a7798f9125a14d57a943a79288622ebe",
+       "service": "Herrenhaarschnitt",
+       "start_at": "2026-12-30 14:00:00.000000",
+       "end_at": "2026-12-30 14:30:00.000000",
+       "status": "scheduled",
+       "contact_id": null
+      }
+     ],
+     "support_tickets": [
+      {
+       "id": "cce506528bef45fa923a02128721f029",
+       "reference": "T-A6323C15A3",
+       "subject": "V2 Final Retest Termin",
+       "status": "open"
+      },
+      {
+       "id": "c43e22ff6a144283bc1afe916f2b5c7f",
+       "reference": "T-BA47134F33",
+       "subject": "Invoice Support",
+       "status": "open"
+      }
+     ],
+     "callbacks": [
+      {
+       "id": "ada48e5a70794f1da405e97fb995ab37",
+       "reference": "R-1A757A5E2F",
+       "phone": "0043123456789",
+       "status": "pending"
+      },
+      {
+       "id": "c067ad58ac1d4efea2716765c11e1de7",
+       "reference": "R-58895A59DA",
+       "phone": "0170 5550123",
+       "status": "pending"
+      }
+     ],
+     "tool_invocations": [
+      {
+       "id": "f2587d65c7b942f5b4f5063bce4fe43a",
+       "tool_name": "create_support_ticket",
+       "status": "success",
+       "error": null
+      },
+      {
+       "id": "6256bb38c9774d0bb03e0de3c4b2299a",
+       "tool_name": "create_support_ticket",
+       "status": "success",
+       "error": null
+      },
+      {
+       "id": "2d57a35cc5034ff984d35e37f6ea30de",
+       "tool_name": "book_appointment",
+       "status": "success",
+       "error": null
+      },
+      {
+       "id": "1c5fa4aa452148ad86ab2e25b076272c",
+       "tool_name": "request_callback",
+       "status": "success",
+       "error": null
+      },
+      {
+       "id": "e7f7abefe35640b899ab26468495fd76",
+       "tool_name": "request_callback",
+       "status": "success",
+       "error": null
+      }
+     ]
+    },
+    "new_ticket_refs": [
+     "T-A6323C15A3",
+     "T-BA47134F33"
+    ]
+   }
+  },
+  "O3_local_time": {
+   "checks": [
+    {
+     "name": "O3 winter_de: final reply has local time 2026-12-29 10:00",
+     "ok": false,
+     "detail": "Soll ich den Termin “Damenhaarschnitt” 2026-12-29 09:00 buchen? Bitte antworten Sie mit Ja oder Nein. Der Termin ist gebucht für 2026-12-29 09:00."
+    },
+    {
+     "name": "O3 winter_de: no raw ISO instant in speech",
+     "ok": true,
+     "detail": "none"
+    },
+    {
+     "name": "O3 summer_dst_de: final reply has local time 2027-07-05 10:00",
+     "ok": true,
+     "detail": "Soll ich den Termin “Herrenhaarschnitt” 2027-07-05 10:00 buchen? Bitte antworten Sie mit Ja oder Nein. Der Termin ist gebucht für 2027-07-05 10:00."
+    },
+    {
+     "name": "O3 summer_dst_de: no raw ISO instant in speech",
+     "ok": true,
+     "detail": "none"
+    },
+    {
+     "name": "O3 before_dst_de: final reply has local time 2027-03-26 10:00",
+     "ok": false,
+     "detail": "Soll ich den Termin “Damenhaarschnitt” 2027-03-26 09:00 buchen? Bitte antworten Sie mit Ja oder Nein. Der Termin ist gebucht für 2027-03-26 09:00."
+    },
+    {
+     "name": "O3 before_dst_de: no raw ISO instant in speech",
+     "ok": true,
+     "detail": "none"
+    },
+    {
+     "name": "O3 winter_en: final reply has local time 2026-12-29 11:00",
+     "ok": true,
+     "detail": "Shall I book the appointment “Damenhaarschnitt” 2026-12-29 11:00? Please answer yes or no. Your appointment is booked for 2026-12-29 11:00."
+    },
+    {
+     "name": "O3 winter_en: no raw ISO instant in speech",
+     "ok": true,
+     "detail": "none"
+    },
+    {
+     "name": "O3 winter_de: DB start_at 2026-12-29 09:00 UTC",
+     "ok": false,
+     "detail": "['2026-12-29 08:00:00.000000', '2027-07-05 08:00:00.000000', '2027-03-26 08:00:00.000000', '2026-12-29 10:00:00.000000']"
+    },
+    {
+     "name": "O3 summer_dst_de: DB start_at 2027-07-05 08:00 UTC",
+     "ok": true,
+     "detail": "['2026-12-29 08:00:00.000000', '2027-07-05 08:00:00.000000', '2027-03-26 08:00:00.000000', '2026-12-29 10:00:00.000000']"
+    },
+    {
+     "name": "O3 before_dst_de: DB start_at 2027-03-26 09:00 UTC",
+     "ok": false,
+     "detail": "['2026-12-29 08:00:00.000000', '2027-07-05 08:00:00.000000', '2027-03-26 08:00:00.000000', '2026-12-29 10:00:00.000000']"
+    },
+    {
+     "name": "O3 winter_en: DB start_at 2026-12-29 10:00 UTC",
+     "ok": true,
+     "detail": "['2026-12-29 08:00:00.000000', '2027-07-05 08:00:00.000000', '2027-03-26 08:00:00.000000', '2026-12-29 10:00:00.000000']"
+    }
+   ],
+   "data": {
+    "cases": [
+     {
+      "case": "winter_de",
+      "turns": [
+       {
+        "user": "Buche bitte einen Termin am 29.12.2026 um 10:00 für einen Damenhaarschnitt.",
+        "status": 200,
+        "elapsed_s": 28.52,
+        "reply": "Soll ich den Termin “Damenhaarschnitt” 2026-12-29 09:00 buchen? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2026-12-29T10:00:00+02:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "Der Termin ist gebucht für 2026-12-29 09:00.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": true,
+          "arguments": {
+           "start_at": "2026-12-29T10:00:00+02:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt"
+          },
+          "error": null
+         }
+        ]
+       }
+      ],
+      "expected_local": "2026-12-29 10:00",
+      "expected_utc": "2026-12-29 09:00"
+     },
+     {
+      "case": "summer_dst_de",
+      "turns": [
+       {
+        "user": "Buche bitte einen Termin am 5.7.2027 um 10:00 für einen Herrenhaarschnitt.",
+        "status": 200,
+        "elapsed_s": 18.3,
+        "reply": "Soll ich den Termin “Herrenhaarschnitt” 2027-07-05 10:00 buchen? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2027-07-05T10:00:00+02:00",
+           "duration_minutes": 30,
+           "service": "Herrenhaarschnitt"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "Der Termin ist gebucht für 2027-07-05 10:00.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": true,
+          "arguments": {
+           "start_at": "2027-07-05T10:00:00+02:00",
+           "duration_minutes": 30,
+           "service": "Herrenhaarschnitt"
+          },
+          "error": null
+         }
+        ]
+       }
+      ],
+      "expected_local": "2027-07-05 10:00",
+      "expected_utc": "2027-07-05 08:00"
+     },
+     {
+      "case": "before_dst_de",
+      "turns": [
+       {
+        "user": "Buche bitte einen Termin am 26.3.2027 um 10:00 für einen Damenhaarschnitt.",
+        "status": 200,
+        "elapsed_s": 14.66,
+        "reply": "Soll ich den Termin “Damenhaarschnitt” 2027-03-26 09:00 buchen? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2027-03-26T10:00:00+02:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "Der Termin ist gebucht für 2027-03-26 09:00.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": true,
+          "arguments": {
+           "start_at": "2027-03-26T10:00:00+02:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt"
+          },
+          "error": null
+         }
+        ]
+       }
+      ],
+      "expected_local": "2027-03-26 10:00",
+      "expected_utc": "2027-03-26 09:00"
+     },
+     {
+      "case": "winter_en",
+      "turns": [
+       {
+        "user": "Book an appointment on December 29, 2026 at 11:00 for a women's haircut.",
+        "status": 200,
+        "elapsed_s": 26.13,
+        "reply": "Shall I book the appointment “Damenhaarschnitt” 2026-12-29 11:00? Please answer yes or no.",
+        "language": "en",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2026-12-29T11:00:00+01:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt",
+           "notes": "December 29, 2026 at 11:00 for a women's haircut"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Yes.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "Your appointment is booked for 2026-12-29 11:00.",
+        "language": "en",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": true,
+          "arguments": {
+           "start_at": "2026-12-29T11:00:00+01:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt",
+           "notes": "December 29, 2026 at 11:00 for a women's haircut"
+          },
+          "error": null
+         }
+        ]
+       }
+      ],
+      "expected_local": "2026-12-29 11:00",
+      "expected_utc": "2026-12-29 10:00"
+     }
+    ],
+    "new_appointments": [
+     {
+      "id": "122ea6e4d828485789238035f6511d27",
+      "service": "Damenhaarschnitt",
+      "start_at": "2026-12-29 08:00:00.000000",
+      "end_at": "2026-12-29 09:00:00.000000",
+      "status": "scheduled",
+      "contact_id": null
+     },
+     {
+      "id": "79eb49d0c18b4e9694ae0c225170757e",
+      "service": "Herrenhaarschnitt",
+      "start_at": "2027-07-05 08:00:00.000000",
+      "end_at": "2027-07-05 08:30:00.000000",
+      "status": "scheduled",
+      "contact_id": null
+     },
+     {
+      "id": "cf1a91d52e2049ee9bc2934330679ea0",
+      "service": "Damenhaarschnitt",
+      "start_at": "2027-03-26 08:00:00.000000",
+      "end_at": "2027-03-26 09:00:00.000000",
+      "status": "scheduled",
+      "contact_id": null
+     },
+     {
+      "id": "1a1d7cf2975e49a9abc0b1d5d125d5eb",
+      "service": "Damenhaarschnitt",
+      "start_at": "2026-12-29 10:00:00.000000",
+      "end_at": "2026-12-29 11:00:00.000000",
+      "status": "scheduled",
+      "contact_id": null
+     }
+    ],
+    "stored_starts": [
+     "2026-12-29 08:00:00.000000",
+     "2027-07-05 08:00:00.000000",
+     "2027-03-26 08:00:00.000000",
+     "2026-12-29 10:00:00.000000"
+    ],
+    "reschedule_attempt": null
+   }
+  },
+  "O4_language_consistency": {
+   "checks": [
+    {
+     "name": "O4 DE discount answered from records (10%, once)",
+     "ok": true,
+     "detail": "Unsere Rabatte: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis)."
+    },
+    {
+     "name": "O4 EN discount fully English (no German sentence, once)",
+     "ok": false,
+     "detail": "Our discounts: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis)."
+    },
+    {
+     "name": "O4 SQ discount in Albanian (no German fallback sentence)",
+     "ok": false,
+     "detail": "Zbritjet tona: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis)."
+    },
+    {
+     "name": "O4 Gheg discount in Albanian, not German",
+     "ok": false,
+     "detail": "Zbritjet tona: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis)."
+    },
+    {
+     "name": "O4 EN price in English",
+     "ok": true,
+     "detail": "Dauerwelle (perm) costs from 89 EUR."
+    },
+    {
+     "name": "O4 SQ price alias deterministic in Albanian",
+     "ok": false,
+     "detail": "Nuk mund t'ju jap informacion të sigurt për këtë."
+    },
+    {
+     "name": "O4 no triple/repeated fallback sentences",
+     "ok": true,
+     "detail": "{}"
+    }
+   ],
+   "data": [
+    {
+     "case": "discount_de",
+     "lang": "de",
+     "user": "Gibt es Rabatt für Studenten?",
+     "turns": [
+      {
+       "user": "Gibt es Rabatt für Studenten?",
+       "status": 200,
+       "elapsed_s": 0.02,
+       "reply": "Unsere Rabatte: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis).",
+       "language": "de",
+       "provider": "deterministic_facts",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "discount_en",
+     "lang": "en",
+     "user": "Do you offer student discounts?",
+     "turns": [
+      {
+       "user": "Do you offer student discounts?",
+       "status": 200,
+       "elapsed_s": 0.02,
+       "reply": "Our discounts: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis).",
+       "language": "en",
+       "provider": "deterministic_facts",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "discount_sq",
+     "lang": "sq",
+     "user": "A ka zbritje për studentët?",
+     "turns": [
+      {
+       "user": "A ka zbritje për studentët?",
+       "status": 200,
+       "elapsed_s": 0.02,
+       "reply": "Zbritjet tona: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis).",
+       "language": "sq",
+       "provider": "deterministic_facts",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "discount_gheg",
+     "lang": "sq",
+     "user": "A ka zbritje për studenta?",
+     "turns": [
+      {
+       "user": "A ka zbritje për studenta?",
+       "status": 200,
+       "elapsed_s": 0.02,
+       "reply": "Zbritjet tona: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis).",
+       "language": "sq",
+       "provider": "deterministic_facts",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "price_en_after_de",
+     "lang": "en",
+     "user": "How much is a perm?",
+     "turns": [
+      {
+       "user": "How much is a perm?",
+       "status": 200,
+       "elapsed_s": 0.02,
+       "reply": "Dauerwelle (perm) costs from 89 EUR.",
+       "language": "en",
+       "provider": "deterministic_facts",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "price_de",
+     "lang": "de",
+     "user": "Was kostet eine Dauerwelle?",
+     "turns": [
+      {
+       "user": "Was kostet eine Dauerwelle?",
+       "status": 200,
+       "elapsed_s": 0.02,
+       "reply": "Dauerwelle (perm) kostet ab 89 EUR.",
+       "language": "de",
+       "provider": "deterministic_facts",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "price_sq_alias",
+     "lang": "sq",
+     "user": "Përshëndetje, sa kushton një prerje flokësh për femra?",
+     "turns": [
+      {
+       "user": "Përshëndetje, sa kushton një prerje flokësh për femra?",
+       "status": 200,
+       "elapsed_s": 13.34,
+       "reply": "Nuk mund t'ju jap informacion të sigurt për këtë.",
+       "language": "sq",
+       "provider": "llamacpp:llama.cpp_local",
+       "tool_calls": []
+      }
+     ]
+    },
+    {
+     "case": "price_gheg",
+     "lang": "sq",
+     "user": "Qysh je, sa kushton nji prerje për femra?",
+     "turns": [
+      {
+       "user": "Qysh je, sa kushton nji prerje për femra?",
+       "status": 200,
+       "elapsed_s": 8.68,
+       "reply": "Sa kushton nji prerje për femra? Nuk mund t'ju jap informacion të sigurt për këtë.",
+       "language": "sq",
+       "provider": "llamacpp:llama.cpp_local",
+       "tool_calls": []
+      }
+     ]
+    }
+   ]
+  },
+  "O5_callback_confirmation": {
+   "checks": [
+    {
+     "name": "O5 first reply asks confirmation naming exact number",
+     "ok": true,
+     "detail": "Soll ich einen Rückruf für “0170 5550123” vormerken? Bitte antworten Sie mit Ja oder Nein."
+    },
+    {
+     "name": "O5 no callback row before confirmation",
+     "ok": true,
+     "detail": "[]"
+    },
+    {
+     "name": "O5 confirmation creates exactly one callback with exact phone",
+     "ok": false,
+     "detail": "[]"
+    },
+    {
+     "name": "O5 reply names stored reference",
+     "ok": false,
+     "detail": "Ihre Rückrufanfrage ist gespeichert — Referenz R-58895A59DA, Status: vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt."
+    },
+    {
+     "name": "O5 no unsupported 24h promise",
+     "ok": true,
+     "detail": "Ihre Rückrufanfrage ist gespeichert — Referenz R-58895A59DA, Status: vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt."
+    },
+    {
+     "name": "O5 no callback row from missing/invalid/ambiguous number",
+     "ok": true,
+     "detail": "[]"
+    }
+   ],
+   "data": {
+    "first_turn": [
+     {
+      "user": "Bitte rufen Sie mich unter 0170 5550123 zurück.",
+      "status": 200,
+      "elapsed_s": 20.82,
+      "reply": "Soll ich einen Rückruf für “0170 5550123” vormerken? Bitte antworten Sie mit Ja oder Nein.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "tool_calls": [
+       {
+        "name": "request_callback",
+        "ok": false,
+        "arguments": {
+         "reason": "Rückruf aus dem Gespräch",
+         "phone": "0170 5550123"
+        },
+        "error": "confirmation_required"
+       }
+      ]
+     }
+    ],
+    "rows_before_confirm": {
+     "appointments": [],
+     "support_tickets": [],
+     "callbacks": [],
+     "tool_invocations": []
+    },
+    "second_turn": [
+     {
+      "user": "Ja.",
+      "status": 200,
+      "elapsed_s": 0.04,
+      "reply": "Ihre Rückrufanfrage ist gespeichert — Referenz R-58895A59DA, Status: vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt.",
+      "language": "de",
+      "provider": "tool",
+      "tool_calls": [
+       {
+        "name": "request_callback",
+        "ok": true,
+        "arguments": {
+         "reason": "Rückruf aus dem Gespräch",
+         "phone": "0170 5550123"
+        },
+        "error": null
+       }
+      ]
+     }
+    ],
+    "new_rows": {
+     "appointments": [],
+     "support_tickets": [],
+     "callbacks": [],
+     "tool_invocations": [
+      {
+       "id": "4cb36727b12e43be9c8311dced917ae6",
+       "tool_name": "request_callback",
+       "status": "success",
+       "error": null
+      }
+     ]
+    },
+    "no_number": [
+     {
+      "user": "Bitte rufen Sie mich zurück.",
+      "status": 200,
+      "elapsed_s": 20.48,
+      "reply": "Soll ich einen Rückruf für “XXX-XXX-XXX” vormerken? Bitte antworten Sie mit Ja oder Nein.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "tool_calls": [
+       {
+        "name": "request_callback",
+        "ok": false,
+        "arguments": {
+         "reason": "Rückruf aus dem Gespräch",
+         "phone": "XXX-XXX-XXX"
+        },
+        "error": "confirmation_required"
+       }
+      ]
+     }
+    ],
+    "placeholder": [
+     {
+      "user": "Meine Nummer ist XXX.",
+      "status": 200,
+      "elapsed_s": 12.43,
+      "reply": "Ich habe Ihre Nummer erhalten. Können Sie bitte einen Rückruf anfordern?",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "tool_calls": []
+     }
+    ],
+    "incomplete": [
+     {
+      "user": "Meine Nummer ist 0170 5550.",
+      "status": 200,
+      "elapsed_s": 13.49,
+      "reply": "Ihre Nummer ist 0170 5550. Dazu kann ich Ihnen keine verlässliche Auskunft geben.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "tool_calls": []
+     }
+    ],
+    "ambiguous": [
+     {
+      "user": "Call me back maybe?",
+      "status": 200,
+      "elapsed_s": 21.07,
+      "reply": "Sure, I can log a callback request for you. What reason would you like to mention?",
+      "language": "en",
+      "provider": "llamacpp:llama.cpp_local",
+      "tool_calls": []
+     }
+    ],
+    "invalid_new_rows": {
+     "appointments": [],
+     "support_tickets": [],
+     "callbacks": [],
+     "tool_invocations": []
+    }
+   }
+  },
+  "AB_additional_findings": {
+   "checks": [
+    {
+     "name": "AB booking: verbal confirmation only with saved row (or no confirmation)",
+     "ok": false,
+     "detail": "{'reply': 'Soll ich den Termin “Herrenhaarschnitt” 2026-12-29 15:00 buchen? Bitte antworten Sie mit Ja oder Nein. Der Termin ist gebucht für 2026-12-29 15:00.', 'saved': False}"
+    },
+    {
+     "name": "AB no callback with invented phone (0049...) from booking",
+     "ok": true,
+     "detail": "[]"
+    },
+    {
+     "name": "AB Gheg hours: no runaway repetition, answers 09:00-14:00",
+     "ok": false,
+     "detail": "Përshëndetje, shëndetësi. Shëndetësi i shtunës është 24. 12. 2026."
+    }
+   ],
+   "data": {
+    "cases": [
+     {
+      "case": "verbal_booking_guard",
+      "lang": "de",
+      "turns": [
+       {
+        "user": "Buche bitte einen Termin am 29.12.2026 um 16:00 für einen Herrenhaarschnitt.",
+        "status": 200,
+        "elapsed_s": 29.56,
+        "reply": "Soll ich den Termin “Herrenhaarschnitt” 2026-12-29 15:00 buchen? Bitte antworten Sie mit Ja oder Nein.",
+        "language": "de",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2026-12-29T16:00:00+02:00",
+           "duration_minutes": 30,
+           "service": "Herrenhaarschnitt"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Ja.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "Der Termin ist gebucht für 2026-12-29 15:00.",
+        "language": "de",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": true,
+          "arguments": {
+           "start_at": "2026-12-29T16:00:00+02:00",
+           "duration_minutes": 30,
+           "service": "Herrenhaarschnitt"
+          },
+          "error": null
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "gheg_hours_repetition",
+      "lang": "sq",
+      "turns": [
+       {
+        "user": "A jeni hap të shtunën?",
+        "status": 200,
+        "elapsed_s": 23.66,
+        "reply": "Përshëndetje, shëndetësi. Shëndetësi i shtunës është 24. 12. 2026.",
+        "language": "sq",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": []
+       }
+      ]
+     },
+     {
+      "case": "en_booking_no_invented_phone",
+      "lang": "en",
+      "turns": [
+       {
+        "user": "Book an appointment on December 29, 2026 at 12:00 for a women's haircut.",
+        "status": 200,
+        "elapsed_s": 34.48,
+        "reply": "Shall I book the appointment “Damenhaarschnitt” 2026-12-29 11:00? Please answer yes or no.",
+        "language": "en",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2026-12-29T12:00:00+02:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt",
+           "notes": "December 29, 2026 at 12:00 for a women's haircut"
+          },
+          "error": "confirmation_required"
+         }
+        ]
+       },
+       {
+        "user": "Yes.",
+        "status": 200,
+        "elapsed_s": 0.03,
+        "reply": "That time is already booked — I won't claim it as booked and will look for another time instead.",
+        "language": "en",
+        "provider": "tool",
+        "tool_calls": [
+         {
+          "name": "book_appointment",
+          "ok": false,
+          "arguments": {
+           "start_at": "2026-12-29T12:00:00+02:00",
+           "duration_minutes": 60,
+           "service": "Damenhaarschnitt",
+           "notes": "December 29, 2026 at 12:00 for a women's haircut"
+          },
+          "error": "that time overlaps an existing appointment (2026-12-29T10:00:00+00:00–2026-12-29T11:00:00+00:00) — pick another slot"
+         }
+        ]
+       }
+      ]
+     },
+     {
+      "case": "sq_booking",
+      "lang": "sq",
+      "turns": [
+       {
+        "user": "Rezervo një termin më 30 dhjetor 2026 në orën 15:00 për prerje flokësh për femra.",
+        "status": 200,
+        "elapsed_s": 33.27,
+        "reply": "A dëshironi të rezervoni një termin? Ju lutem jepni shërbimin, datën dhe orën.",
+        "language": "sq",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": []
+       },
+       {
+        "user": "Po.",
+        "status": 200,
+        "elapsed_s": 18.1,
+        "reply": "A mund t'ju shëndetësish në orën 15:00 më 30 dhjetor 2026 për prerje flokësh për femra?",
+        "language": "sq",
+        "provider": "llamacpp:llama.cpp_local",
+        "tool_calls": []
+       }
+      ]
+     }
+    ],
+    "new_rows": {
+     "appointments": [
+      {
+       "id": "07e4e44a6c06496eae0da991160800cc",
+       "service": "Herrenhaarschnitt",
+       "start_at": "2026-12-29 14:00:00.000000",
+       "end_at": "2026-12-29 14:30:00.000000",
+       "status": "scheduled",
+       "contact_id": null
+      }
+     ],
+     "support_tickets": [],
+     "callbacks": [],
+     "tool_invocations": [
+      {
+       "id": "09eb818fb787431bb62f2e4eaa419948",
+       "tool_name": "book_appointment",
+       "status": "success",
+       "error": null
+      },
+      {
+       "id": "6faf46a8be5b43f2a7a17d9ff0a23931",
+       "tool_name": "book_appointment",
+       "status": "error",
+       "error": "that time overlaps an existing appointment (2026-12-29T10:00:00+00:00–2026-12-29T11:00:00+00:00) — pick another slot"
+      }
+     ]
+    },
+    "new_appts": [
+     {
+      "id": "07e4e44a6c06496eae0da991160800cc",
+      "service": "Herrenhaarschnitt",
+      "start_at": "2026-12-29 14:00:00.000000",
+      "end_at": "2026-12-29 14:30:00.000000",
+      "status": "scheduled",
+      "contact_id": null
+     }
+    ]
+   }
+  }
+ }
+}

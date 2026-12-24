@@ -1,0 +1,67 @@
+{
+ "duration_s": 49.43,
+ "language": "de",
+ "session": {
+  "type": "session",
+  "session_id": "ef76b8a2-395c-4f09-9347-8fcb504e9f26",
+  "language": "de",
+  "voice_id": "de_DE-kerstin-low",
+  "config_source": "draft",
+  "config_version": null,
+  "sample_rate": 16000,
+  "t": 0.125
+ },
+ "turns": [
+  {
+   "index": 0,
+   "user_transcript": "Sind Sie ein Mensch oder eine KI?",
+   "assistant_text": "Ich bin ein automatischer Sprachassistent. Das Gespräch wird nicht von einer Person geführt.",
+   "provider": "llamacpp:llama.cpp_local",
+   "metrics": {
+    "type": "turn_metrics",
+    "utt": 1,
+    "stt_ms": 4597.9,
+    "ttft_ms": 16273.4,
+    "first_audio_ms": 21183.8,
+    "end_of_turn_ms": 1000,
+    "tts_startup_ms": 310.0,
+    "interrupt_ms": null,
+    "interrupt_reason": null,
+    "vad_onset_to_end_ms": 5.8,
+    "first_token_ms": 16273.4,
+    "total_ms": 21184.7,
+    "t": 33.806
+   },
+   "audio_bytes": 179200,
+   "client_first_audio_s": 31.32,
+   "client_turn_end_s": 34.11,
+   "errors": []
+  },
+  {
+   "index": 1,
+   "user_transcript": "Guten Tag, wann haben Sie Samstags geöffnet?",
+   "assistant_text": "Unsere Zeiten: Am Montag sind wir von 09:00-18:00 geöffnet; Am Dienstag sind wir von 09:00-18:00 geöffnet; Am Mittwoch sind wir von 09:00-18:00 geöffnet; Am Donnerstag sind wir von 09:00-18:00 geöffnet; Am Freitag sind wir von 09:00-18:00 geöffnet; Am Samstag sind wir von 09:00-14:00 geöffnet; Am Sonntag sind wir geschlossen.",
+   "provider": "deterministic_facts",
+   "metrics": {
+    "type": "turn_metrics",
+    "utt": 2,
+    "stt_ms": 4763.0,
+    "ttft_ms": 0.6,
+    "first_audio_ms": 7014.1,
+    "end_of_turn_ms": 1000,
+    "tts_startup_ms": 2249.4,
+    "interrupt_ms": null,
+    "interrupt_reason": null,
+    "vad_onset_to_end_ms": 2445.0,
+    "first_token_ms": 0.6,
+    "generation_ms": 0.001,
+    "total_ms": 7014.1,
+    "t": 48.936
+   },
+   "audio_bytes": 937984,
+   "client_first_audio_s": 9.71,
+   "client_turn_end_s": 9.87,
+   "errors": []
+  }
+ ]
+}

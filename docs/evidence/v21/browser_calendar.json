@@ -1,0 +1,30 @@
+{
+ "startedAt": "2026-12-24T15:45:13.335Z",
+ "problems": [],
+ "initialText": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\nCalendar\n\nAppointments booked through your agents.\n\nAvailability not configured yet\n\n•\nbusiness hours are not configured — set them under Settings → Business & Timezone before offering slots\nBook an appointment\n\nbusiness hours are not configured — set them under Settings → Business & Timezone before offering slots\n\nAvailable slot\nPick a slot…\nOr enter date & time\nDuration\nService\nName\n—\nBen Beispiel\nClara Import\nNotes\nBook\nOwner booking — checked for overlaps, idempotent, never claims a customer confirmed.\n\nNo appointments in this window\n\nSelf-hosted. No paid AI API is used unless an administrator configures one.",
+ "hasAvailabilityWarning": true,
+ "slotsOptions": [
+  [
+   "Pick a slot…"
+  ],
+  [
+   "—",
+   "Ben Beispiel",
+   "Clara Import"
+  ]
+ ],
+ "fill": {
+  "dt": "2026-12-28T10:00",
+  "svc": "V2-CALENDAR-TEST",
+  "notes": "V2 owner calendar test"
+ },
+ "afterBookText": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\nCalendar\n\nAppointments booked through your agents.\n\nAvailability not configured yet\n\n•\nbusiness hours are not configured — set them under Settings → Business & Timezone before offering slots\nBook an appointment\n\nbusiness hours are not configured — set them under Settings → Business & Timezone before offering slots\n\nAvailable slot\nPick a slot…\nOr enter date & time\nDuration\nService\nName\n—\nBen Beispiel\nClara Import\nNotes\nBook\nOwner booking — checked for overlaps, idempotent, never claims a customer confirmed.\n\nAppointment booked.\n\nWhen\tService\tName\tDuration\tStatus\t\n28 Dec 2026, 10:00\tV2-CALENDAR-TEST\t—\t30 min\tscheduled\t\nReschedule\nCancel\n\nSelf-hosted. No paid AI API is used unless an administrator configures one.",
+ "rescheduleClick": "Reschedule",
+ "rescheduleInput": "2026-12-28T11:00",
+ "rescheduleSave": true,
+ "afterRescheduleText": "V2-CALENDAR-TEST",
+ "cancelClick": "Cancel",
+ "afterCancelRow": "28 Dec 2026, 11:00\tV2-CALENDAR-TEST\t—\t30 min\tcancelled\t\n—",
+ "persistedAfterReload": true,
+ "finishedAt": "2026-12-24T15:45:24.280Z"
+}

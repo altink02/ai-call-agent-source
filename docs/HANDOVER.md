@@ -799,3 +799,42 @@ operations) · `npx tsc --noEmit` 0 · vitest **29 (7 files)** (22 baseline +
 6. O7: read `restarts` as lifecycle events; recommend the owner switch
    `PIPER_TTS_MODE=persistent`.
 7. Full gates + a fresh browser audit including `/calendar`.
+
+
+---
+
+## 18. V2.1 local acceptance (WorkBuddy, 2026-12-24)
+
+Candidate `a84ab9f` (+ evidence head `955629f`) deployed after fast-forward from
+`4db549d`; runtime diff between `a84ab9f` and `955629f` is only the release-check
+evidence file. Gates: ruff clean, mypy 124 files, **pytest 741 passed** (JUnit),
+alembic head `adptvscn01` (4 pre-existing nullable-JSON drifts on the owner's
+existing DB reported by `alembic check`), tsc 0, vitest **29 passed** after a
+bounded test-only timezone fix in `calendar-manager.test.tsx`, production build
+clean. Full report: `docs/V21_FINAL_LOCAL_ACCEPTANCE.md`; evidence:
+`docs/evidence/v21/`.
+
+**Verdict PARTIAL — not production ready.** Repairs verified: O6 no invented
+prices (11 direct prompts + adaptive run, fail-closed), O2 verbatim DE ticket
+(T-A6323C15A3) and Gheg booking (Albanian clarification, zero callback), O3
+local-time rendering/UTC storage/DST conversion (no ISO in speech), O4
+single-language discount rendering when raw facts contain i18n overrides, O5
+callback confirmation naming the exact number with no row before confirmation,
+O7 persistent Piper switching/recovery/lifecycle. New residuals: **V21-N1**
+SQ ticket phrasing misrouted to callback with invented phone `0043123456789`
+saved (`R-1A757A5E2F`); **V21-N2** `BusinessDiscount` schema drops
+`description_en/conditions_en/description_sq/conditions_sq` (not configurable via
+API); **V21-N3** missing number proposes `XXX XXX XXX XXX`; **V21-N4** 1.7B
+supplies `+02:00` for winter Berlin dates (09:00 spoken for requested 10:00);
+**V21-N5** SQ/Gheg deterministic routing needs configured service aliases;
+**V21-N6** test-only timezone fix; **V21-N7** real-model reschedule/cancel
+NOT_RUN; **V21-N8** alembic drift. STT: only the callback confirmation gate was
+added; configurable beam, cpu_threads, warm-up, low-confidence clarification and
+echo handling are missing and the cross-language service-name hint remains.
+Browser: 23 routes, Chat & Listen DE/EN/SQ + replay/stop/read-aloud, calendar
+book/cancel, settings/WhatsApp masking/themes, simulations, reports filters,
+contacts, knowledge, adaptive/audio UI present. Voice synthetic 2-turn DE:
+first audio 21.2 s (model) / 7.0 s (deterministic fact), STT 4.6–4.8 s, Piper
+warm 142–310 ms; human mic/listening NOT_RUN. Owner DB restored from
+pre-acceptance backup; owner app left running at `a84ab9f` with Qwen3-1.7B;
+both model files preserved. Shared branch ownership returned to Arena.

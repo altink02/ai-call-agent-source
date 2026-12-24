@@ -136,7 +136,8 @@ describe("Calendar deep workflow", () => {
     );
     const [id, start] = vi.mocked(rescheduleAppointmentAction).mock.calls[0];
     expect(id).toBe("appt-1");
-    expect(start).toMatch(/^2027-01-05T09:15/);
+    // timezone-independent: the input is local wall-clock time, the action receives the same instant
+    expect(new Date(start).getTime()).toBe(new Date("2027-01-05T09:15").getTime());
     const status = await screen.findByRole("status");
     expect(status).toHaveTextContent("Appointment rescheduled.");
     // inline editor closes after success

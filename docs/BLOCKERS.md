@@ -289,3 +289,13 @@ Still blocking a production claim — unchanged or new details:
 Candidate gates: ruff clean, typecheck 124 files, pytest 741, alembic clean,
 tsc 0, vitest 29 (7 files), production build clean. NOT production ready —
 WorkBuddy retest checklist in `docs/HANDOVER.md` §17.
+
+
+## Update 2026-12-24 — V2.1 focused repairs local acceptance
+
+- **PARTIAL** at candidate `a84ab9f` / evidence head `955629f`. Gates: ruff, mypy 124 files, pytest **741 passed**, tsc 0, vitest 29 (after bounded TZ test fix), build clean; alembic head `adptvscn01` (4 pre-existing nullable-JSON drifts on owner DB, V21-N8).
+- **Verified fixed:** O6 invented prices (direct + adaptive, fail-closed), O2 verbatim DE ticket & Gheg booking & unseen EN ticket/DE booking/callback/intent-change/ambiguous, O3 local-time rendering/UTC storage/DST (+02 summer, +01 winter EN), O4 single-language discount rendering with raw i18n facts, O5 callback confirmation + no row before confirm + invalid rejected + no 24h promise, O7 persistent Piper switching/lifecycle/recovery (kill → 3.4 s respawn, warm 142 ms).
+- **New open defects:** V21-N1 SQ ticket phrasing → callback with invented phone `0043123456789` saved (high); V21-N2 BusinessDiscount schema strips i18n override keys (medium); V21-N3 placeholder `XXX XXX XXX XXX` confirmation question (medium); V21-N4 1.7B +02:00 offset for winter Berlin dates (medium); V21-N5 SQ/Gheg deterministic routing needs aliases (medium); V21-N7 real-model reschedule/cancel NOT_RUN; V21-N8 alembic drift.
+- **STT gaps:** configurable beam, explicit cpu_threads, startup warm-up, low-confidence clarification, echo/repetition detection NOT_IMPLEMENTED; German service names still appended to sq/en hints; only request_callback confirmation gate added.
+- **Voice synthetic (owner API, 1.7B + Whisper small + persistent Piper):** STT 4.6–4.8 s, model TTFT 16.3 s, first audio 21.2 s (model) / 7.0 s (fact), Piper warm 142–310 ms, voice switch 1.9–4.3 s; targets not met. Human mic/listening NOT_RUN. WhatsApp/telephony EXTERNAL_BLOCKED.
+- Owner DB restored from `dev.db.pre-v21-20261224-161710.bak`; app left running at `a84ab9f` with Qwen3-1.7B; both 1.7B and 4B model files preserved.

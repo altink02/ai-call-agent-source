@@ -1,0 +1,60 @@
+{
+ "before": {
+  "tts_engine": "Piper de_DE-thorsten-medium (local, LucidLink) — 5 voice(s) installed",
+  "tts_voice": "Automatic by language (de) — installed: de_DE-kerstin-low, de_DE-thorsten-medium, en_US-joe-medium, en_US-ljspeech-medium, sq_AL-edon-medium",
+  "tts_worker": "mode=persistent, state=ready, voice=de_DE-thorsten-medium, restarts=0, queue=0/8, last_error=—"
+ },
+ "speaks": [
+  {
+   "lang": "de",
+   "voice": "de_DE-thorsten-medium",
+   "available": true,
+   "latency_ms": 310.04,
+   "http_ms": 330,
+   "reason": null,
+   "b64_len": 107240
+  },
+  {
+   "lang": "sq",
+   "voice": "sq_AL-edon-medium",
+   "available": true,
+   "latency_ms": 2804.82,
+   "http_ms": 2828,
+   "reason": null,
+   "b64_len": 84712
+  },
+  {
+   "lang": "de",
+   "voice": "de_DE-thorsten-medium",
+   "available": true,
+   "latency_ms": 1882.13,
+   "http_ms": 1896,
+   "reason": null,
+   "b64_len": 99728
+  },
+  {
+   "lang": "en",
+   "voice": "en_US-joe-medium",
+   "available": true,
+   "latency_ms": 4312.74,
+   "http_ms": 4338,
+   "reason": null,
+   "b64_len": 144784
+  }
+ ],
+ "after_de": {
+  "tts_engine": "Piper de_DE-thorsten-medium (local, LucidLink) — 5 voice(s) installed",
+  "tts_voice": "Automatic by language (de) — installed: de_DE-kerstin-low, de_DE-thorsten-medium, en_US-joe-medium, en_US-ljspeech-medium, sq_AL-edon-medium",
+  "tts_worker": "mode=persistent, state=ready, voice=de_DE-thorsten-medium, restarts=2, queue=0/8, last_error=—"
+ },
+ "after_sq": {
+  "tts_engine": "Piper de_DE-thorsten-medium (local, LucidLink) — 5 voice(s) installed",
+  "tts_voice": "Automatic by language (de) — installed: de_DE-kerstin-low, de_DE-thorsten-medium, en_US-joe-medium, en_US-ljspeech-medium, sq_AL-edon-medium",
+  "tts_worker": "mode=persistent, state=ready, voice=sq_AL-edon-medium, restarts=1, queue=0/8, last_error=—"
+ },
+ "after_en": {
+  "tts_engine": "Piper de_DE-thorsten-medium (local, LucidLink) — 5 voice(s) installed",
+  "tts_voice": "Automatic by language (de) — installed: de_DE-kerstin-low, de_DE-thorsten-medium, en_US-joe-medium, en_US-ljspeech-medium, sq_AL-edon-medium",
+  "tts_worker": "mode=persistent, state=ready, voice=en_US-joe-medium, restarts=3, queue=0/8, last_error=—"
+ }
+}

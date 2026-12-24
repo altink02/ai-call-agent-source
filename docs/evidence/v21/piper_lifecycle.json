@@ -1,0 +1,23 @@
+{
+ "after_session": "mode=persistent, state=ready, voice=de_DE-kerstin-low, restarts=4, queue=0/8, last_error=—",
+ "piper_pids_before": [
+  "16192"
+ ],
+ "killed": [
+  "16192"
+ ],
+ "speak_after_kill": {
+  "available": true,
+  "voice": "de_DE-thorsten-medium",
+  "latency_ms": 3419.4,
+  "http_ms": 3472,
+  "reason": null
+ },
+ "readiness_after_recovery": "mode=persistent, state=ready, voice=de_DE-thorsten-medium, restarts=5, queue=0/8, last_error=—",
+ "speak_warm": {
+  "available": true,
+  "latency_ms": 142.0,
+  "http_ms": 165
+ },
+ "readiness_final": "mode=persistent, state=ready, voice=de_DE-thorsten-medium, restarts=5, queue=0/8, last_error=—"
+}

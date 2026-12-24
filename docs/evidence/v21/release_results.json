@@ -1,0 +1,52 @@
+{
+ "generated_at": "2026-12-24T15:56:38.419367+00:00",
+ "candidate_sha": "a84ab9f284b223af5a8212881896444abdef7671",
+ "candidate_evidence_head_sha": "955629fcaaa1cb6eece73bcf10b1536721d718bf",
+ "runtime_diff_between_candidate_and_head": "none (955629f adds only docs/evidence/v2/release_check_a84ab9f.json)",
+ "previous_local_head": "4db549d1460fe3bcb9036a3141ce540d7dd304b9",
+ "bounded_repairs": [
+  "apps/web/app/(app)/calendar/calendar-manager.test.tsx: reschedule assertion made timezone-independent (expected local wall-clock vs ISO UTC on owner TZ Europe/Berlin); test-only change"
+ ],
+ "gates": {
+  "ruff": "All checks passed",
+  "mypy": "Success: no issues found in 124 source files",
+  "pytest": "741 passed, 0 failed, 0 errors, 0 skipped (333.9 s, junitxml data/v21/pytest.xml)",
+  "alembic": "upgrade head OK (adptvscn01); alembic check reports 4 pre-existing nullable-JSON drifts on the owner's existing dev DB (agents.playbook/instructions/agent_rules, provider_configs.last_inference); no new migration files in candidate",
+  "tsc": "exit 0",
+  "vitest": "29 passed (7 files) after bounded timezone fix (was 28 passed / 1 failed on owner TZ)",
+  "build": "npm run build clean"
+ },
+ "deployment": {
+  "api_build_revision": "a84ab9f284b223af5a8212881896444abdef7671",
+  "loaded_code_verification": "git blob sha256 of intent.py/conversation.py/fact_guard.py == HEAD; new API pid replaced old; behavioral proof of new intent routing (DE ticket -> ticket, Gheg booking -> clarification)",
+  "db_backup": "data/backups/dev.db.pre-v21-20261224-161710.bak (integrity ok); owner DB restored from this backup after tests",
+  "alembic_version": "adptvscn01",
+  "owner_db_after_restore": "only owner agent active; 0 appointments/tickets/callbacks test rows; business settings restored"
+ },
+ "resources": {
+  "ram_free_gb_at_preflight": 5.32,
+  "commit_free_gb_at_preflight": 5.11,
+  "disk_c_free_gib_at_preflight": 11.44,
+  "docker": "closed",
+  "voice_session": {
+   "voice_samples_n": 44,
+   "llama_ws_max_mb": 1379.7,
+   "llama_private_max_mb": 3100.9,
+   "ram_free_min_gb": 2.8,
+   "commit_free_min_gb": 2.48
+  }
+ },
+ "verdicts": {
+  "deployment_gates": "PASS",
+  "O6_invented_prices": "PASS (direct prompts + adaptive); fail-closed unit tests pass",
+  "O2_tool_routing": "PARTIAL (verbatim DE ticket, Gheg booking, EN ticket, DE booking, callback, intent change, ambiguous PASS; SQ ticket phrasing misrouted to callback with invented phone -> NEW DEFECT)",
+  "O3_local_time": "PARTIAL/PASS (rendering, UTC storage, DST summer +2 and winter +1 correct, no ISO in speech; 2 DE cases model supplied wrong +02:00 offset in winter -> spoken 09:00 for requested 10:00; reschedule/cancel real-model flow NOT_RUN, unit tests pass)",
+  "O4_language_consistency": "PARTIAL (renderer correct when i18n discount overrides + aliases are present in raw facts; API schema BusinessDiscount strips description_en/conditions_en/description_sq/conditions_sq -> not configurable via API; SQ price alias works only with configured aliases)",
+  "O5_callback_confirmation": "PASS with residual (confirmation names exact number, no row before confirm, fresh phone saved with reference, no 24h promise, missing/invalid rejected; placeholder 'XXX' still gets a confirmation question)",
+  "O7_piper": "PASS (persistent ready, voice switching de/sq/en, lifecycle restarts counter increments on switches/recovery, kill-worker recovery OK, warm 142-310 ms)",
+  "STT_items": "PARTIAL (request_callback confirmation gate PASS; configurable beam/cpu_threads/warm-up/low-confidence clarification/echo handling NOT IMPLEMENTED; cross-language service-name hint contamination remains)",
+  "browser": "PASS with gaps (23 routes, chat & listen DE/EN/SQ + replay/stop/read-aloud, calendar book/cancel persisted, settings save/mask/theme, simulations save/run/rerun/delete, reports filter, contacts, knowledge, adaptive+audio UI present)",
+  "voice": "PARTIAL (synthetic only; first_audio model turn 21.2 s, deterministic fact turn 7.0 s; targets not met; human listening NOT_RUN)",
+  "production_ready": "NO"
+ }
+}
