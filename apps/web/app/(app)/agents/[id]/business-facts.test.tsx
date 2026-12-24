@@ -63,7 +63,16 @@ function agentFixture(): AgentDetail {
       ],
       opening_hours: { mon: "09:00-17:00" },
       exceptions: [],
-      discounts: [],
+      discounts: [
+        {
+          description: "10% für Studierende",
+          conditions: "mit Ausweis",
+          description_en: "10% for students",
+          conditions_en: "with student ID",
+          description_sq: "",
+          conditions_sq: "",
+        },
+      ],
     },
   } as unknown as AgentDetail;
 }
@@ -137,5 +146,34 @@ describe("BusinessFactsCard", () => {
     ).business_facts.services;
     expect(services[0]).toMatchObject({ name: "Damenhaarschnitt", duration_minutes: 50 });
     expect(services[1]).toMatchObject({ name: "Herrenschnitt", duration_minutes: 30 });
+  });
+
+  it("keeps owner-authored discount translations in the PATCH payload", async () => {
+    // V2.2 A3 (V21-N2): description_en/conditions_en/description_sq/…
+    // must survive the form → API write — they used to be dropped silently.
+    render(<BusinessFactsCard agent={agentFixture()} locale="en" />);
+
+    const sqDesc = screen.getByPlaceholderText("Albanian text (optional)");
+    fireEvent.change(sqDesc, { target: { value: "10% për studentët" } });
+    const sqCond = screen.getByPlaceholderText("Albanian conditions (optional)");
+    fireEvent.change(sqCond, { target: { value: "E hënë deri të enjte" } });
+
+    fireEvent.click(screen.getByRole("button", { name: "Save" }));
+    await waitFor(() => expect(patchMock).toHaveBeenCalledTimes(1));
+
+    const discounts = (
+      patchMock.mock.calls[0][1] as {
+        business_facts: { discounts: Record<string, string>[] };
+      }
+    ).business_facts.discounts;
+    expect(discounts).toHaveLength(1);
+    expect(discounts[0]).toMatchObject({
+      description: "10% für Studierende",
+      conditions: "mit Ausweis",
+      description_en: "10% for students",
+      conditions_en: "with student ID",
+      description_sq: "10% për studentët",
+      conditions_sq: "E hënë deri të enjte",
+    });
   });
 });

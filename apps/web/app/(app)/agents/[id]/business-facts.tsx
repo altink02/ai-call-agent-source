@@ -32,7 +32,14 @@ type Service = {
   bookable: boolean;
 };
 type Exception = { date: string; label: string; closed: boolean; hours: string };
-type Discount = { description: string; conditions: string };
+type Discount = {
+  description: string;
+  conditions: string;
+  description_en: string;
+  conditions_en: string;
+  description_sq: string;
+  conditions_sq: string;
+};
 
 const DAYS = ["mon", "tue", "wed", "thu", "fri", "sat", "sun"] as const;
 
@@ -68,6 +75,10 @@ function toState(facts: BusinessFacts | null | undefined): {
     discounts: (facts?.discounts ?? []).map((d) => ({
       description: d.description ?? "",
       conditions: d.conditions ?? "",
+      description_en: d.description_en ?? "",
+      conditions_en: d.conditions_en ?? "",
+      description_sq: d.description_sq ?? "",
+      conditions_sq: d.conditions_sq ?? "",
     })),
   };
 }
@@ -115,6 +126,12 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
           .map((d) => ({
             description: d.description.trim(),
             conditions: d.conditions.trim(),
+            // V2.2 A3: per-language renderings persist through the API the
+            // same way as the base strings — no key is silently dropped.
+            description_en: d.description_en.trim(),
+            conditions_en: d.conditions_en.trim(),
+            description_sq: d.description_sq.trim(),
+            conditions_sq: d.conditions_sq.trim(),
           })),
         opening_hours: Object.fromEntries(
           Object.entries(hours).filter(([, v]) => String(v).trim()),
@@ -267,6 +284,9 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
                 )
               }
             />
+              <p className="text-xs text-ink-muted">
+                {t("studio.bfAliasHint")}
+              </p>
             <div className="flex flex-wrap items-center gap-4">
               <label className="flex items-center gap-1.5 text-xs text-ink-secondary">
                 {t("studio.bfDuration")}
@@ -426,40 +446,110 @@ export function BusinessFactsCard({ agent, locale }: { agent: AgentDetail; local
             <p className="text-xs text-ink-muted">{t("studio.bfNoDiscounts")}</p>
           ) : null}
           {discounts.map((disc, idx) => (
-            <div key={idx} className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_2fr_auto]">
-              <input
-                className={inputClass}
-                placeholder={t("studio.bfDiscountDesc")}
-                value={disc.description}
-                onChange={(e) =>
-                  setDiscounts((list) =>
-                    list.map((d, i) => (i === idx ? { ...d, description: e.target.value } : d)),
-                  )
-                }
-              />
-              <input
-                className={inputClass}
-                placeholder={t("studio.bfDiscountConditions")}
-                value={disc.conditions}
-                onChange={(e) =>
-                  setDiscounts((list) =>
-                    list.map((d, i) => (i === idx ? { ...d, conditions: e.target.value } : d)),
-                  )
-                }
-              />
-              <button
-                type="button"
-                className={row}
-                onClick={() => setDiscounts((list) => list.filter((_, i) => i !== idx))}
-              >
-                ✕
-              </button>
+            <div key={idx} className="space-y-2">
+              <div className="grid grid-cols-1 gap-2 md:grid-cols-[2fr_2fr_auto]">
+                <input
+                  className={inputClass}
+                  placeholder={t("studio.bfDiscountDesc")}
+                  value={disc.description}
+                  onChange={(e) =>
+                    setDiscounts((list) =>
+                      list.map((d, i) => (i === idx ? { ...d, description: e.target.value } : d)),
+                    )
+                  }
+                />
+                <input
+                  className={inputClass}
+                  placeholder={t("studio.bfDiscountConditions")}
+                  value={disc.conditions}
+                  onChange={(e) =>
+                    setDiscounts((list) =>
+                      list.map((d, i) => (i === idx ? { ...d, conditions: e.target.value } : d)),
+                    )
+                  }
+                />
+                <button
+                  type="button"
+                  className={row}
+                  onClick={() => setDiscounts((list) => list.filter((_, i) => i !== idx))}
+                >
+                  ✕
+                </button>
+              </div>
+              {/* V2.2 A3: optional owner-authored translations — saved and
+                  rendered verbatim, one per supported language. */}
+              <div className="grid grid-cols-1 gap-2 sm:grid-cols-2 lg:grid-cols-4">
+                <input
+                  className={inputClass}
+                  aria-label={t("studio.bfDiscountEn")}
+                  placeholder={t("studio.bfDiscountEn")}
+                  value={disc.description_en}
+                  onChange={(e) =>
+                    setDiscounts((list) =>
+                      list.map((d, i) =>
+                        i === idx ? { ...d, description_en: e.target.value } : d,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className={inputClass}
+                  aria-label={t("studio.bfDiscountEnConditions")}
+                  placeholder={t("studio.bfDiscountEnConditions")}
+                  value={disc.conditions_en}
+                  onChange={(e) =>
+                    setDiscounts((list) =>
+                      list.map((d, i) =>
+                        i === idx ? { ...d, conditions_en: e.target.value } : d,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className={inputClass}
+                  aria-label={t("studio.bfDiscountSq")}
+                  placeholder={t("studio.bfDiscountSq")}
+                  value={disc.description_sq}
+                  onChange={(e) =>
+                    setDiscounts((list) =>
+                      list.map((d, i) =>
+                        i === idx ? { ...d, description_sq: e.target.value } : d,
+                      ),
+                    )
+                  }
+                />
+                <input
+                  className={inputClass}
+                  aria-label={t("studio.bfDiscountSqConditions")}
+                  placeholder={t("studio.bfDiscountSqConditions")}
+                  value={disc.conditions_sq}
+                  onChange={(e) =>
+                    setDiscounts((list) =>
+                      list.map((d, i) =>
+                        i === idx ? { ...d, conditions_sq: e.target.value } : d,
+                      ),
+                    )
+                  }
+                />
+              </div>
             </div>
           ))}
           <button
             type="button"
             className="rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
-            onClick={() => setDiscounts((list) => [...list, { description: "", conditions: "" }])}
+            onClick={() =>
+                setDiscounts((list) => [
+                  ...list,
+                  {
+                    description: "",
+                    conditions: "",
+                    description_en: "",
+                    conditions_en: "",
+                    description_sq: "",
+                    conditions_sq: "",
+                  },
+                ])
+              }
           >
             {t("studio.bfAddDiscount")}
           </button>

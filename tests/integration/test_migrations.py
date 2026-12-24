@@ -207,4 +207,93 @@ def test_upgrade_head_is_safe_on_existing_dev_lite_schema(scratch_db: Path) -> N
         f"STDOUT://n{result.stdout}//nSTDERR://n{result.stderr}"
     )
     current = _alembic("current", db_path=scratch_db)
-    assert "adptvscn01" in (current.stdout + current.stderr)
+    assert "v22jsonnn01" in (current.stdout + current.stderr)
+
+
+def test_v22_closes_nullable_json_drifts(scratch_db: Path) -> None:
+    """V2.2 A4 (V21-N8): the four nullable-JSON drifts are closed safely.
+
+    Reproduces the owner-database state: ``create_all`` originally built
+    ``agents.playbook/instructions/agent_rules`` and
+    ``provider_configs.last_inference`` while the models still declared them
+    nullable. The V2.2 migration must (a) keep every existing row, (b) flip
+    only the drifted columns to NOT NULL, and (c) leave ``alembic check``
+    clean afterwards.
+    """
+    import sqlite3
+
+    import sqlalchemy as sa
+    from app.models import Base
+
+    engine = sa.create_engine(f"sqlite:///{scratch_db.as_posix()}")
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+
+    # Force the owner's drift: rebuild the two tables with NULLABLE JSON
+    # columns (SQLite cannot ALTER nullability in place).
+    con = sqlite3.connect(scratch_db)
+    try:
+        for table, columns in (
+            ("agents", ("playbook", "instructions", "agent_rules")),
+            ("provider_configs", ("last_inference",)),
+        ):
+            info = list(con.execute(f"PRAGMA table_info({table})"))
+            cols_sql = []
+            for c in info:
+                name, ctype, notnull, _dflt, _pk = c[1], c[2], c[3], c[4], c[5]
+                if name in columns:
+                    cols_sql.append(f'"{name}" {ctype}')  # drop NOT NULL
+                else:
+                    cols_sql.append(
+                        f'"{name}" {ctype} {"NOT NULL" if notnull else ""} '
+                        f'{"PRIMARY KEY" if _pk else ""}'.strip()
+                    )
+            con.execute(f"DROP TABLE {table}")
+            con.execute(f"CREATE TABLE {table} ({', '.join(cols_sql)})")
+            # one pre-existing row with NULL JSON columns (the owner state)
+            names_all = [c[1] for c in info]
+            values = []
+            for c in info:
+                name, notnull = c[1], c[3]
+                if name in columns:
+                    values.append("NULL")
+                elif notnull:
+                    values.append("'x'")
+                else:
+                    values.append("NULL")
+            con.execute(
+                f"INSERT INTO {table} "
+                f"({', '.join(chr(34) + n + chr(34) for n in names_all)}) "
+                f"VALUES ({', '.join(values)})"
+            )
+        con.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        con.execute("INSERT INTO alembic_version (version_num) VALUES ('adptvscn01')")
+        con.commit()
+    finally:
+        con.close()
+
+    up = _alembic("upgrade", "head", db_path=scratch_db)
+    assert up.returncode == 0, up.stderr
+
+    con = sqlite3.connect(scratch_db)
+    try:
+        for table, columns in (
+            ("agents", ("playbook", "instructions", "agent_rules")),
+            ("provider_configs", ("last_inference",)),
+        ):
+            info = {c[1]: c for c in con.execute(f"PRAGMA table_info({table})")}
+            for column in columns:
+                assert info[column][3] == 1, (
+                    f"{table}.{column} is still nullable after v22jsonnn01"
+                )
+            # every row still exists and the backfill wrote an empty object
+            rows = list(con.execute(f"SELECT {', '.join(columns)} FROM {table}"))
+            assert len(rows) == 1, f"{table}: pre-existing row lost in migration"
+            assert all(v == "{}" or v == {} for r in rows for v in r), (
+                f"{table}: NULL JSON not backfilled to {{}}"
+            )
+    finally:
+        con.close()
+

@@ -800,7 +800,11 @@ class TestCompleteDemonstration:
         spoken: list[str] = []
         # V2.1 O5: the callback row is a business action — the caller must
         # approve it first; the question names the exact number.
-        first = await session.respond("Please call me back.", on_delta=spoken.append)
+        # V2.2 A1: the destination must be verified customer input — the
+        # caller dictates the number in the same utterance.
+        first = await session.respond(
+            "Please call me back on +491705550001.", on_delta=spoken.append
+        )
         assert session._pending_action is not None
         assert "?" in first.reply and "yes" in first.reply.lower()
         assert "+491705550001" in first.reply

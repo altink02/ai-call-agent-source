@@ -474,6 +474,32 @@ class ToolServices:
         stored, duplicate = await self._insert_idempotent(row, lookup)
         return self._callback_payload(stored, duplicate=duplicate)
 
+    async def contact_phones(
+        self, contact_id: uuid.UUID | str | None
+    ) -> list[str]:
+        """Stored phone numbers of the linked contact (V2.2 A1 provenance).
+
+        An explicitly authorized customer record: the model may reference a
+        number the caller did not dictate only when it is THIS session's
+        linked contact's stored phone/phone_alt.
+        """
+        contact = self._coerce_uuid(contact_id)
+        if not contact:
+            return []
+        from app.models.contact import Contact
+
+        row = (
+            await self.db.execute(
+                select(Contact).where(
+                    Contact.tenant_id == self.tenant_id,
+                    Contact.id == contact,
+                )
+            )
+        ).scalar_one_or_none()
+        if row is None:
+            return []
+        return [p for p in (row.phone, row.phone_alt) if p]
+
     def as_dict(self) -> dict[str, Any]:
         """Keyed by the names the tools already use, so no tool body had to change to use them."""
         return {
@@ -489,6 +515,9 @@ class ToolServices:
             "appointment_loader": self.load_appointment,
             "callback_scheduler": self.queue_callback,
             "timezone": self.timezone,
+            # V2.2 A1: the linked contact's stored numbers — an explicitly
+            # authorized source for a callback/SMS destination (V21-N1).
+            "contact_phones": self.contact_phones,
             # For the V2 §5 tool-invocation recorder only; no tool reads it.
             "db_session": self.db,
         }

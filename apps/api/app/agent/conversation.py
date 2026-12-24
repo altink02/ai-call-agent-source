@@ -64,6 +64,11 @@ from app.agent.prompt import (
     default_developer_policy,
     wrap_untrusted,
 )
+from app.agent.provenance import (
+    normalize_digits,
+    transcript_digits,
+    verify_destination_phone,
+)
 from app.agent.state import CallStateMachine, LayeredTurnDetector, pick_backchannel
 from app.core.logging import get_logger
 from app.models.call import ToolInvocation
@@ -362,6 +367,10 @@ class AgentSessionConfig:
     #: and per-call attribution was impossible. Also what lets a tool attach an event to a timeline.
     call_id: str | None = None
     contact_id: str | None = None
+    #: V2.2 A1: the inbound calling line for THIS session (from the call
+    #: record). An authorized source for callback/SMS destinations — the
+    #: line itself, verified customer input, or the linked contact record.
+    caller_number: str | None = None
     system_prompt: str = ""
     company_facts: str = ""
     #: Phase 3.1 structured business facts (services/prices, hours, exceptions).
@@ -584,6 +593,41 @@ def _cancel_reply(language: str) -> str:
     if lang == "sq":
         return "Në rregull, nuk ruajta asgjë."
     return "In Ordnung, ich habe nichts gespeichert."
+
+
+# V2.2 A1 (V21-N1/N3): tools whose telephone argument must be provenance-
+# verified BEFORE any confirmation question is asked.
+_PROVENANCE_TOOLS = frozenset(
+    {"request_callback", "send_sms", "send_confirmation_message"}
+)
+
+
+def _phone_verdict_reply(key: str, language: str) -> str:
+    """Localized reply for a rejected/missing telephone destination (V2.2 A1)."""
+    texts = {
+        "ask_number": {
+            "de": "Unter welcher Nummer erreichen wir Sie am besten? "
+            "Bitte nennen Sie mir die vollständige Nummer.",
+            "en": "What number can we reach you on? Please say the full number.",
+            "sq": "Nën çfarë numri mund t'ju kontaktojmë? Ju lutem jepni numrin "
+            "e plotë.",
+        },
+        "not_verified": {
+            "de": "Diese Nummer stammt nicht aus unserem Gespräch. Bitte "
+            "nennen Sie mir die Nummer, auf der wir Sie erreichen sollen — "
+            "erst dann nehme ich sie auf.",
+            "en": "I don't have that number from you in this call. Please say "
+            "the number you'd like us to use — I'll only take it down once "
+            "you've told me.",
+            "sq": "Unë nuk e kam këtë numër nga ju në këtë thirrje. Ju lutem "
+            "thotë numrin që doni të përdorim — vetëm atëherë do ta regjistroj.",
+        },
+    }
+    variants = texts.get(key, texts["ask_number"])
+    lang = str(language or "de").split("-")[0].lower()
+    if lang == "gheg":
+        lang = "sq"
+    return variants.get(lang, variants["de"])
 
 
 def _failure_reply(language: str) -> str:
@@ -1507,6 +1551,69 @@ class AgentSession:
                     if duration:
                         arguments["duration_minutes"] = duration
 
+        # V2.2 A2: normalize the appointment wall time BEFORE the question
+        # exists — the caller must hear the business-local time that will be
+        # stored (a wrong model offset never reaches the question), and a
+        # nonexistent DST time never becomes a proposal at all.
+        if call.name in ("book_appointment", "reschedule_appointment"):
+            from app.services.tool_catalogue import (
+                _instant_error_reply,
+                resolve_business_instant,
+            )
+
+            raw_start = str(arguments.get("start_at") or "")
+            resolved, instant_error = resolve_business_instant(
+                raw_start, self.config.timezone or "UTC"
+            )
+            if resolved is None:
+                return ToolExecution(
+                    name=call.name,
+                    arguments=arguments,
+                    ok=False,
+                    result={},
+                    error=f"start_at unusable ({instant_error}): {raw_start!r}",
+                    duration_ms=0,
+                    spoken=_instant_error_reply(
+                        instant_error or "invalid_start_time", self.language
+                    ),
+                )
+            # Re-express as a business-local ISO string: re-resolving it
+            # later (the tool body runs the same function) is a no-op, so the
+            # wall time can never drift through double normalization.
+            from zoneinfo import ZoneInfo as _ZoneInfo
+
+            resolved_local = resolved.astimezone(
+                _ZoneInfo(self.config.timezone or "UTC")
+            )
+            arguments = {**arguments, "start_at": resolved_local.isoformat()}
+        # V2.2 A1: verify consequential telephone arguments BEFORE the
+        # confirmation question exists — a fabricated/placeholder/missing
+        # number must never reach the caller as a "shall we call X?" prompt
+        # (V21-N1/N3), and a generic yes can never authorize it.
+        authorized: frozenset[str] = frozenset()
+        if call.name in _PROVENANCE_TOOLS:
+            raw_phone = (
+                arguments.get("phone")
+                or arguments.get("to")
+                or (self.config.caller_number if call.name == "request_callback" else None)
+            )
+            verified = await self._authorized_phones()
+            verdict = verify_destination_phone(
+                raw_phone,
+                authorized=set(verified),
+                enforce_provenance=True,
+            )
+            if not verdict.ok:
+                return ToolExecution(
+                    name=call.name,
+                    arguments=arguments,
+                    ok=False,
+                    result={},
+                    error=verdict.reason,
+                    duration_ms=0,
+                    spoken=_phone_verdict_reply(verdict.spoken_key, self.language),
+                )
+            authorized = verified
         confirmed = False
         if definition.requires_confirmation:
             if approved:
@@ -1553,6 +1660,9 @@ class AgentSession:
             contact_id=self.config.contact_id,
             language=self.language,
             timezone=self.config.timezone or "UTC",
+            caller_number=self.config.caller_number,
+            authorized_phones=authorized,
+            provenance_enforced=call.name in _PROVENANCE_TOOLS,
             permissions=self.config.permissions,
             confirmed=confirmed,
             services={**self.tool_services, **self._derived_services},
@@ -1576,6 +1686,36 @@ class AgentSession:
             spoken=result.spoken,
             simulated=result.simulated,
         )
+
+    async def _authorized_phones(self) -> frozenset[str]:
+        """Numbers a telephone destination may match (V2.2 A1 provenance).
+
+        Sources: the calling line itself, every ≥5-digit run in the caller's
+        own transcript this session (verified customer input), and the linked
+        contact record's stored phone/phone_alt (authorized record). Nothing
+        the model invents can enter this set.
+        """
+        numbers: set[str] = set()
+        caller = normalize_digits(self.config.caller_number)
+        if len(caller) >= 5:
+            numbers.add(caller)
+        user_texts = [
+            m.content for m in self.history if m.role is ChatRole.USER
+        ]
+        numbers |= transcript_digits(user_texts)
+        provider = self.tool_services.get("contact_phones")
+        if provider is not None and self.config.contact_id:
+            try:
+                stored = await provider(self.config.contact_id)
+            except Exception as exc:  # provenance must not crash a turn
+                logger.warning("contact phone lookup failed: %s", exc)
+                stored = []
+            for value in stored or []:
+                digits = normalize_digits(value)
+                if len(digits) >= 5:
+                    numbers.add(digits)
+        return frozenset(numbers)
+
 
     async def _record_tool_invocation(
         self, context: Any, name: str, arguments: dict[str, Any], result: ToolResult

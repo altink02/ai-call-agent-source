@@ -664,6 +664,7 @@ def _session_config(
     *,
     model_override: str | None = None,
     overlay: dict | None = None,
+    caller_number: str | None = None,
 ) -> AgentSessionConfig:
     """Build the runtime config from the agent row, optionally overlaid with a
     published version snapshot (Phase 2: test draft vs published honestly)."""
@@ -704,6 +705,7 @@ def _session_config(
         "compact_prompt": get_settings().agent_prompt_compact,
         "tool_top_k": get_settings().agent_tool_top_k,
         "context_budget_tokens": get_settings().agent_context_budget_tokens,
+        "caller_number": caller_number,
     }
 
     if overlay:

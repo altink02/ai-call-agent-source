@@ -83,6 +83,15 @@ class ToolContext(BaseModel):
     #: caller in this zone (storage itself stays UTC).
     timezone: str = "UTC"
     caller_number: str | None = None
+    #: V2.2 A1 (V21-N1/N3): normalized digit strings a telephone destination
+    #: may match — the calling line, every ≥5-digit run in the caller's own
+    #: transcript this session, and the linked contact record's stored numbers.
+    #: Empty when provenance is not enforced (direct registry calls in tests).
+    authorized_phones: frozenset[str] = Field(default_factory=frozenset)
+    #: True for live conversation sessions: consequential telephone arguments
+    #: MUST match `authorized_phones`. A generic confirmation can never
+    #: authorize a fabricated number (server-side check, not prompt trust).
+    provenance_enforced: bool = False
     #: Granted permissions for the current actor (agent bindings ∩ tenant permissions).
     permissions: frozenset[str] = frozenset()
     confirmed: bool = False

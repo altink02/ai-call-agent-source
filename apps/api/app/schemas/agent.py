@@ -371,6 +371,10 @@ class BusinessService(BaseModel):
     #: FactGuard binds questions in ANY of these to this service, and the
     #: prompt shows them so a small model can identify the service across
     #: languages instead of answering "neutral".
+    #: V2.2 A3 (V21-N5): aliases are how Standard-Albanian / Gheg price
+    #: requests reach the RIGHT service deterministically — the owner adds
+    #: them (no app-invented translations); the validator rejects an alias
+    #: that would match two services (ambiguous matches stay impossible).
     aliases: list[str] = Field(default_factory=list, max_length=20)
 
 
@@ -381,6 +385,18 @@ class BusinessDiscount(BaseModel):
     description: str = Field(min_length=1, max_length=200)
     #: When it applies ("Mon-Thu", "with student ID") — spoken next to it.
     conditions: str = Field(default="", max_length=200)
+    #: V2.2 A3 (V21-N2): owner-authored per-language renderings. They are
+    #: verbatim translations the owner provides — the app NEVER invents or
+    #: machine-translates them. Empty = fall back to the base field.
+    #: Persisted end-to-end: schema validation → API write → the
+    #: agents.business_facts JSON column → FactGuard's description_{lang}
+    #: renderer → the business-facts editor UI.
+    description_de: str = Field(default="", max_length=200)
+    conditions_de: str = Field(default="", max_length=200)
+    description_en: str = Field(default="", max_length=200)
+    conditions_en: str = Field(default="", max_length=200)
+    description_sq: str = Field(default="", max_length=200)
+    conditions_sq: str = Field(default="", max_length=200)
 
 
 class BusinessException(BaseModel):

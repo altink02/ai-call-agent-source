@@ -115,6 +115,15 @@ def _weekday(days_ahead: int, hour: int) -> datetime:
     return datetime(day.year, day.month, day.day, hour, 0, tzinfo=UTC)
 
 
+def _in_business_tz(start: datetime) -> datetime:
+    """V2.2 A2 (V21-N4): appointment start times are BUSINESS-LOCAL wall
+    times — the model's offset is ignored, the wall time is read in the
+    agent timezone (Europe/Berlin) and stored as that instant in UTC."""
+    from zoneinfo import ZoneInfo
+
+    return start.replace(tzinfo=ZoneInfo("Europe/Berlin"))
+
+
 # --------------------------------------------------------------------------------------
 # controlled model (same pattern as test_phase31_connections)
 # --------------------------------------------------------------------------------------
@@ -302,7 +311,7 @@ class TestBookingFlows:
         assert row.status == AppointmentStatus.SCHEDULED
         # the DURATION came from the owner's catalogue (45), not a default
         assert row.duration_minutes == 45
-        assert row.start_at == start
+        assert row.start_at == _in_business_tz(start)
         assert session._pending_action is None
         # spoken confirmation must not contradict the stored row
         assert second.reply.strip() != ""
@@ -394,7 +403,11 @@ class TestBookingFlows:
         await session.respond("Ja, bitte.")
 
         row = await _by_id(db_session, tid, original["id"])
-        assert row.start_at == new_start, "the stored row moved — verified independently"
+        # V2.2 A2: the model's UTC instant is read as a business-local wall
+        # time — the stored row matches the wall time in Europe/Berlin.
+        assert row.start_at == _in_business_tz(
+            new_start
+        ), "the stored row moved — verified independently"
         assert row.status == AppointmentStatus.RESCHEDULED
         assert session._pending_action is None
 

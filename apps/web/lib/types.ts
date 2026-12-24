@@ -312,6 +312,14 @@ export interface BusinessService {
 export interface BusinessDiscount {
   description: string;
   conditions?: string;
+  /** V2.2 A3: owner-authored per-language renderings (verbatim — the app
+   * never invents or machine-translates them). Empty falls back to the base. */
+  description_de?: string;
+  conditions_de?: string;
+  description_en?: string;
+  conditions_en?: string;
+  description_sq?: string;
+  conditions_sq?: string;
 }
 
 export interface BusinessException {

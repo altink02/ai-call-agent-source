@@ -525,7 +525,11 @@ class TestO5CallbackConfirmationGate:
             [("", [_callback_call("+49170123456")])],
         )
         callbacks_before = len(await _callback_rows(db_session, tenant))
-        first = await session.respond("Bitte rufen Sie mich an.")
+        # V2.2 A1 (V21-N3): the destination must be verified customer input —
+        # the caller dictates the number before any confirmation question.
+        first = await session.respond(
+            "Bitte rufen Sie mich an. Meine Nummer ist +49170123456."
+        )
         assert session._pending_action is not None
         assert "?" in first.reply
         assert "+49170123456" in first.reply  # the number is named, not silent

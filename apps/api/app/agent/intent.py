@@ -63,7 +63,7 @@ _BOOKING_CUES = re.compile(
     re.IGNORECASE,
 )
 _TICKET_CUES = re.compile(
-    r"\b(?:support[- ]?ticket|ticket|tiket\w*|anliegen|vorgang\w*|beschwer\w*|reklam\w*|"
+    r"\b(?:support[- ]?ticket|ticket|tiket\w*|bilet\w*|anliegen|vorgang\w*|beschwer\w*|reklam\w*|"
     r"problem\s+melden|issue\s+report|raise\s+(?:a\s+)?(?:support[- ]?)?ticket|"
     r"raise\s+(?:a\s+|an?\s+)?issue|open\s+(?:a\s+)?(?:support[- ]?)?"
     r"(?:ticket|issue|case)|erstell\w*\s+(?:ein|eins|eine)\s+"
@@ -78,6 +78,12 @@ _CALLBACK_CUES = re.compile(
     re.IGNORECASE,
 )
 
+_CUE_PATTERNS: dict[Intent, re.Pattern[str]] = {
+    Intent.BOOKING: _BOOKING_CUES,
+    Intent.TICKET: _TICKET_CUES,
+    Intent.CALLBACK: _CALLBACK_CUES,
+}
+
 #: Tool → intent family (only WRITE/DESTRUCTIVE dispatch is validated).
 ACTION_TOOL_INTENT: dict[str, Intent] = {
     "book_appointment": Intent.BOOKING,
@@ -88,24 +94,64 @@ ACTION_TOOL_INTENT: dict[str, Intent] = {
 }
 
 
+#: V2.2 A1: STRONG cues name the artifact or the act itself ("biletë",
+#: "book", "call me back"). A bare generic noun ("termin") is only a weak
+#: cue. When several families match, exactly one strong cue decides — the
+#: natural-language version of "Dua të krijoj një biletë për problemin tim
+#: me termin." (V21-N1) names a ticket artifact inside an appointment
+#: sentence, and the ticket must win instead of degrading to NONE.
+_STRONG_CUES: dict[Intent, re.Pattern[str]] = {
+    Intent.BOOKING: re.compile(
+        r"\b(?:book\w*|buchen|reserv\w*|rezerv\w*|planif\w*|takim\w*|"
+        r"appointment\s+(?:for|on|at|to)|"
+        r"(?:dua|deshiro|kerkoj)\s+(?:\w+\s+){0,3}t?\w*\s*(?:rezervoj|termin)|"
+        r"(?:dua|deshiro)\s+(?:\w+\s+){0,3}(?:takim|termin)\s+(?:me|p\u00ebr))\b",
+        re.IGNORECASE,
+    ),
+    Intent.TICKET: re.compile(
+        r"\b(?:support[- ]?ticket|ticket|tiket\w*|bilet\w*|anliegen|"
+        r"beschwer\w*|reklam\w*|k[eë]rkes\w*|problem\s+melden|"
+        r"raise\s+(?:a\s+)?(?:support[- ]?)?ticket|incident)\b",
+        re.IGNORECASE,
+    ),
+    Intent.CALLBACK: re.compile(
+        r"\b(?:r[üu]ckruf\w*|ruckruf\w*|callback\w*|call\s*back|"
+        r"return\s+my\s+call|ring\s+me|call\s+me\s+back|"
+        r"(?:bitte\s+)?rufen\s+(?:mich|sie|uns)\b|anruf\w*\s+zur[üu]ck|"
+        r"thirrje\w*|contact\s+me\s+back)\b",
+        re.IGNORECASE,
+    ),
+}
+
+
 def detect_intent(text: str) -> Intent:
     """The single action family the caller's words clearly point at, else NONE.
 
     When cues for several families appear the request is ambiguous — NONE
     (the model keeps full control and the clarification path stays silent),
     because acting on a guessed family is exactly the Round-3 failure.
+
+    V2.2 A1 refinement: if several families match but exactly one of them
+    carries a STRONG cue (the artifact/act itself), that family wins; weak
+    generic nouns alone never outvote a strong cue. Multiple strong cues
+    remain ambiguous → NONE.
     """
     raw = (text or "").strip()
     if not raw:
         return Intent.NONE
-    hits = {
-        Intent.BOOKING: bool(_BOOKING_CUES.search(raw)),
-        Intent.TICKET: bool(_TICKET_CUES.search(raw)),
-        Intent.CALLBACK: bool(_CALLBACK_CUES.search(raw)),
+    matched = {
+        intent for intent, pattern in _CUE_PATTERNS.items() if pattern.search(raw)
     }
-    present = [intent for intent, hit in hits.items() if hit]
-    if len(present) == 1:
-        return present[0]
+    if len(matched) == 1:
+        return matched.pop()
+    if len(matched) > 1:
+        strong = {
+            intent
+            for intent in matched
+            if _STRONG_CUES[intent].search(raw)
+        }
+        if len(strong) == 1:
+            return strong.pop()
     return Intent.NONE
 
 

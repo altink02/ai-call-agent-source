@@ -19,6 +19,7 @@ import re
 import uuid
 from functools import lru_cache
 from typing import Any
+from zoneinfo import ZoneInfo
 
 from tool_sdk import (
     SideEffect,
@@ -30,6 +31,9 @@ from tool_sdk import (
 )
 
 from app.agent.fact_guard import confirmation_from_result
+from app.agent.provenance import (
+    verify_destination_phone as _verify_phone,
+)
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
@@ -47,6 +51,58 @@ def _say(language: str | None, variants: dict[str, str]) -> str:
     from app.agent.fact_guard import _lang_of
 
     return variants.get(_lang_of(language), variants["de"])
+
+
+def resolve_business_instant(
+    raw: str, timezone: str | None
+) -> tuple[dt.datetime | None, str | None]:
+    """Model-supplied start time → the authoritative business-local instant.
+
+    V2.2 A2 (V21-N4): the model must NOT determine UTC offsets. Whatever
+    offset (or none) the model emits, the WALL TIME it stated is read in the
+    business timezone; storage stays UTC. DST handling:
+
+    * ambiguous local times (fall-back) → the FIRST (earlier) occurrence,
+      spoken back in the confirmation question so the caller hears exactly
+      what will be booked;
+    * nonexistent local times (spring-forward gap) → rejected with a
+      clarification question — never silently shifted.
+
+    Returns ``(aware_utc, error_key)``; exactly one of the two is None.
+    """
+    try:
+        parsed = dt.datetime.fromisoformat(str(raw or "").strip().replace("Z", "+00:00"))
+    except (ValueError, TypeError):
+        return None, "invalid_start_time"
+    wall = parsed.replace(tzinfo=None)
+    tz = ZoneInfo(timezone or "UTC")
+    aware_local = wall.replace(tzinfo=tz, fold=0)
+    # Nonexistent (spring-forward) times do not round-trip to the same wall.
+    if aware_local.astimezone(dt.UTC).astimezone(tz).replace(tzinfo=None) != wall:
+        return None, "nonexistent_local_time"
+    return aware_local.astimezone(dt.UTC), None
+
+
+def _instant_error_reply(error_key: str, language: str) -> str:
+    texts = {
+        "invalid_start_time": {
+            "de": "Die angegebene Uhrzeit konnte ich nicht eindeutig lesen — "
+            "nennen Sie mir Datum und Uhrzeit bitte noch einmal.",
+            "en": "I couldn't read that start time unambiguously — please give "
+            "me the date and time again.",
+            "sq": "Nuk mund ta lexoj këtë orar të fillimit qartë — ju lutem "
+            "jepni përsëri datën dhe orën.",
+        },
+        "nonexistent_local_time": {
+            "de": "Diese Uhrzeit gibt es an diesem Tag nicht (Uhrumstellung). "
+            "Bitte nennen Sie mir eine Zeit, die an diesem Tag real existiert.",
+            "en": "That local time doesn't exist on that day (clock change). "
+            "Please pick a time that actually exists that day.",
+            "sq": "Ky orar nuk ekziston atë ditë (ndryshimi i orës). Ju lutem "
+            "jepni një orar që ekziston realisht atë ditë.",
+        },
+    }
+    return _say(language, texts.get(error_key, texts["invalid_start_time"]))
 
 
 def _local_instant(iso: str, timezone: str | None) -> str:
@@ -230,6 +286,27 @@ def _register_call_control(registry: ToolRegistry) -> None:
                     "de": "Unter welcher Nummer erreichen wir Sie am besten?",
                     "en": "What number can we reach you on?",
                     "sq": "Nën çfarë numri mund t'ju kontaktojmë?",
+                }),
+            )
+        # V2.2 A1 defense in depth: even after a caller "yes", a number that
+        # is not verified customer input / calling line / contact record is
+        # rejected — a generic confirmation never authorizes a fabrication.
+        verdict = _verify_phone(
+            phone,
+            authorized=set(context.authorized_phones),
+            enforce_provenance=context.provenance_enforced,
+        )
+        if not verdict.ok:
+            return ToolResult(
+                ok=False,
+                error=verdict.reason,
+                spoken=_say(context.language, {
+                    "de": "Diese Nummer stammt nicht aus unserem Gespräch — "
+                    "nennen Sie mir die Nummer, auf der wir Sie erreichen sollen.",
+                    "en": "I don't have that number from you in this call — "
+                    "please say the number we should use.",
+                    "sq": "Unë nuk e kam këtë numër nga ju në këtë thirrje — "
+                    "ju lutem thotë numrin që duhet të përdorim.",
                 }),
             )
         scheduler = context.services.get("callback_scheduler")
@@ -1305,6 +1382,24 @@ def _register_messaging(registry: ToolRegistry) -> None:
                 error="no phone number available",
                 spoken="Unter welcher Nummer soll ich die Nachricht senden?",
             )
+        sms_verdict = _verify_phone(
+            to,
+            authorized=set(context.authorized_phones),
+            enforce_provenance=context.provenance_enforced,
+        )
+        if not sms_verdict.ok:
+            return ToolResult(
+                ok=False,
+                error=sms_verdict.reason,
+                spoken=_say(context.language, {
+                    "de": "Diese Nummer stammt nicht aus unserem Gespräch — "
+                    "nennen Sie mir bitte die Zielnummer.",
+                    "en": "I don't have that number from you — please say the "
+                    "destination number.",
+                    "sq": "Unë nuk e kam këtë numër nga ju — ju lutem thotë "
+                    "numrin e destinacionit.",
+                }),
+            )
         if sender is None:
             return ToolResult(
                 ok=False,
@@ -1343,6 +1438,25 @@ def _register_messaging(registry: ToolRegistry) -> None:
     ) -> ToolResult:
         sender = context.services.get("messaging_provider")
         to = arguments.get("to") or context.caller_number
+        if to:
+            conf_verdict = _verify_phone(
+                to,
+                authorized=set(context.authorized_phones),
+                enforce_provenance=context.provenance_enforced,
+            )
+            if not conf_verdict.ok:
+                return ToolResult(
+                    ok=False,
+                    error=conf_verdict.reason,
+                    spoken=_say(context.language, {
+                        "de": "Diese Nummer stammt nicht aus unserem Gespräch — "
+                        "nennen Sie mir bitte die Zielnummer.",
+                        "en": "I don't have that number from you — please say "
+                        "the destination number.",
+                        "sq": "Unë nuk e kam këtë numër nga ju — ju lutem "
+                        "thotë numrin e destinacionit.",
+                    }),
+                )
         if sender is None or not to:
             return ToolResult(
                 ok=False,
@@ -1553,8 +1667,6 @@ def _register_calendar(registry: ToolRegistry) -> None:
         requires_confirmation=True,
     )
     async def book_appointment(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
-        from datetime import datetime as _dt
-
         from app.services.appointments import AvailabilityNotConfigured
         from app.services.appointments import Conflict as SlotConflict
 
@@ -1562,12 +1674,19 @@ def _register_calendar(registry: ToolRegistry) -> None:
         if svc is None:
             return ToolResult(ok=False, error="appointment booking is not available in this session")
         raw_start = str(arguments.get("start_at") or "")
-        try:
-            start = _dt.fromisoformat(raw_start)
-        except ValueError:
-            return ToolResult(ok=False, error=f"start_at must be ISO 8601 with offset: {raw_start!r}")
-        if start.tzinfo is None:
-            return ToolResult(ok=False, error="start_at must include a timezone offset")
+        # V2.2 A2 (V21-N4): the model never determines the authoritative UTC
+        # offset — the wall time it stated is read in the business timezone;
+        # DST-ambiguous times resolve to the earlier occurrence, nonexistent
+        # local times are rejected with a localized clarification.
+        start, instant_error = resolve_business_instant(raw_start, context.timezone)
+        if start is None:
+            return ToolResult(
+                ok=False,
+                error=f"start_at unusable ({instant_error}): {raw_start!r}",
+                spoken=_instant_error_reply(
+                    instant_error or "invalid_start_time", context.language
+                ),
+            )
         try:
             created = await svc(
                 start_at=start,
@@ -1711,8 +1830,6 @@ def _register_calendar(registry: ToolRegistry) -> None:
         requires_confirmation=True,
     )
     async def reschedule_appointment(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
-        from datetime import datetime as _dt
-
         from app.services.appointments import Conflict as SlotConflict
 
         svc = context.services.get("appointment_rescheduler")
@@ -1725,12 +1842,19 @@ def _register_calendar(registry: ToolRegistry) -> None:
         if denied is not None:
             return denied
         raw_start = str(arguments.get("start_at") or "")
-        try:
-            start = _dt.fromisoformat(raw_start)
-        except ValueError:
-            return ToolResult(ok=False, error=f"start_at must be ISO 8601 with offset: {raw_start!r}")
-        if start.tzinfo is None:
-            return ToolResult(ok=False, error="start_at must include a timezone offset")
+        # V2.2 A2 (V21-N4): the model never determines the authoritative UTC
+        # offset — the wall time it stated is read in the business timezone;
+        # DST-ambiguous times resolve to the earlier occurrence, nonexistent
+        # local times are rejected with a localized clarification.
+        start, instant_error = resolve_business_instant(raw_start, context.timezone)
+        if start is None:
+            return ToolResult(
+                ok=False,
+                error=f"start_at unusable ({instant_error}): {raw_start!r}",
+                spoken=_instant_error_reply(
+                    instant_error or "invalid_start_time", context.language
+                ),
+            )
         try:
             moved = await svc(
                 appt_id,

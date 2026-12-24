@@ -570,7 +570,11 @@ class TestCallbackConversationWorkflow:
             ],
         )
 
-        first = await session.respond("Bitte anrufen um drei.")
+        # V2.2 A1: the destination must be verified customer input — the
+        # caller dictates the number in the same utterance.
+        first = await session.respond(
+            "Bitte anrufen um drei. Meine Nummer ist +491705550002."
+        )
         # The server asks first — naming the number it would store.
         assert session._pending_action is not None
         assert "?" in first.reply and "Ja" in first.reply and "Nein" in first.reply
@@ -786,7 +790,8 @@ class TestStreamingPaths:
                 ("", [_callback_call("+491705550999")]),  # model emits ONLY a tool call
             ],
         )
-        first = await session.respond("Rufen Sie mich zurück.")
+        # V2.2 A1: verified customer input — the number is dictated here.
+        first = await session.respond("Rufen Sie mich zurück unter +491705550999.")
         assert session._pending_action is not None
         assert "?" in first.reply and "Ja" in first.reply
         row = (
