@@ -299,3 +299,33 @@ WorkBuddy retest checklist in `docs/HANDOVER.md` §17.
 - **STT gaps:** configurable beam, explicit cpu_threads, startup warm-up, low-confidence clarification, echo/repetition detection NOT_IMPLEMENTED; German service names still appended to sq/en hints; only request_callback confirmation gate added.
 - **Voice synthetic (owner API, 1.7B + Whisper small + persistent Piper):** STT 4.6–4.8 s, model TTFT 16.3 s, first audio 21.2 s (model) / 7.0 s (fact), Piper warm 142–310 ms, voice switch 1.9–4.3 s; targets not met. Human mic/listening NOT_RUN. WhatsApp/telephony EXTERNAL_BLOCKED.
 - Owner DB restored from `dev.db.pre-v21-20261224-161710.bak`; app left running at `a84ab9f` with Qwen3-1.7B; both 1.7B and 4B model files preserved.
+
+## Update 2026-12-24 — V2.2 candidate `3fe7930` (Phases A–I)
+
+- **Gates:** ruff clean, mypy 131 files, pytest **872 passed**, alembic
+  `v22train01` (upgrade+check), tsc 0, vitest 41 (10), production build
+  clean, release_check all_ok. NOT production ready — automated tests
+  only; WorkBuddy checklist in `docs/V22_RELEASE_MANIFEST.md` §5.
+- **Closed since V2.1:** V21-N1..N5 and V21-N8 (Phases A1–A4); STT
+  configuration/low-confidence/echo gaps (Phase B); backup/import/restore
+  hardening + owner console (Phase C/D); model manifest + runtime
+  profiles + disclosure (Phase E); deployment contracts + scheduled
+  backup script (Phase F); Training Studio honesty layer (Phase G);
+  isolated A→B migration acceptance (Phase I).
+- **New defect found & fixed in V2.2:** `restore_backup` applied
+  knowledge/recording files after the extraction temp directory was
+  destroyed — every file-bearing restore failed. Fixed + regression
+  test at `3fe7930`.
+- **Still open / NOT_RUN (no new blockers introduced):**
+  * Docker image build + stack start + in-container migrate — no daemon
+    here; exact commands in `CLOUD_DEPLOYMENT.md` §13 (**WorkBuddy**).
+  * GPU profile, TLS issuance, ufw, week-long cron — no GPU/host here.
+  * Cross-engine (PostgreSQL) restore — **by design refused** (tested);
+    documented `pg_dump/psql` path only.
+  * Real-model SQ/Gheg quality, V21-N7 real-model reschedule/cancel,
+    human mic/listening, latency targets (goal only) — **NOT_RUN**.
+  * WhatsApp/telephony — **EXTERNAL_BLOCKED** (unchanged: O10).
+  * FUTO models — **excluded** (not commercially cleared); Qwen3/Mistral
+    defaults unaffected.
+  * Free-GPU/account/billing paths — **prohibited by V2.2 rules**, not
+    pursued (`RESEARCH_MATRIX.md` §12.5).

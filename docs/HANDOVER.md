@@ -838,3 +838,53 @@ first audio 21.2 s (model) / 7.0 s (deterministic fact), STT 4.6–4.8 s, Piper
 warm 142–310 ms; human mic/listening NOT_RUN. Owner DB restored from
 pre-acceptance backup; owner app left running at `a84ab9f` with Qwen3-1.7B;
 both model files preserved. Shared branch ownership returned to Arena.
+
+---
+
+## 19. V2.2 — infrastructure-independent AI platform (2026-12-24, Arena)
+
+**Candidate:** branch `arena/f5ba8a97-ai-call-agent-source`, code SHA
+**`3fe7930d4d949a942ac2d8423e223dc631943045`** (+ docs-only commits on
+top; final HEAD recorded by the closing evidence commit). One focused
+V2.2 candidate — seven checkpoint pushes, each gated before push:
+`c96240b` (A) → `6444e11` (B) → `050e023` (C+D) → `7c8f32a` (E) →
+`734747b` (F) → `6f9cdbc` (G+H) → `3fe7930` (I).
+
+**Final gates at `3fe7930`:** ruff clean · mypy **131 files** · pytest
+**872 passed** · alembic upgrade+check **`v22train01`** · tsc **0** ·
+vitest **41 (10 files)** · `next build` clean · release_check
+**all_ok** (`docs/evidence/v2/release_check_3fe7930.json`).
+
+**Phases:** A app defects (V21-N1..N5,N8 closed; provenance/timezone/
+i18n/drift) · B speech runtime (6 knobs, hints, low-confidence gate,
+echo guard, diagnostics; faster-whisper preserved; no downloads) ·
+C+D portable state + secure backup/restore (`aca-backup` v1, token-gated
+console, secret-leak scan, malicious-archive rejection) · E model
+manifest + five runtime profiles + data-flow disclosure · F Linux/cloud
+workflow + stack hardening (loopback-by-default contracts, model volume,
+resource limits, cron backup script) · G Training Studio (variant-split
+datasets, checksummed versions, honest 4-method taxonomy — fine-tuning
+**not available**) · H research (`RESEARCH_MATRIX.md` §12; FUTO excluded)
+· I migration acceptance (isolated A→B, byte-identical failure
+guarantee, cross-engine refusal) — **and the Phase I find: restore of
+any file-bearing archive was broken (temp-dir cleanup before file copy);
+fixed at `3fe7930`.**
+
+**Deliverables:** `V22_RELEASE_MANIFEST.md` (capability matrix +
+WorkBuddy/owner checklists), `PORTABLE_BACKUP_AND_RESTORE.md`,
+`CLOUD_DEPLOYMENT.md`, `TRAINING_STUDIO.md`, `MODEL_RUNTIME_PROFILES.md`,
+`VOICE_PROFILING.md` updates, `RESEARCH_MATRIX.md` §12, BLOCKERS update.
+
+**Still open (unchanged rules):** NOT production ready — automated
+tests only; Docker/GPU/TLS/firewall/cron rows NOT_RUN here with exact
+reproduction commands in `CLOUD_DEPLOYMENT.md` §13; real-model SQ/Gheg
+quality, human mic/listening, latency targets (goal only), V21-N7
+real-model reschedule/cancel remain NOT_RUN; WhatsApp/telephony
+EXTERNAL_BLOCKED (research-only, nothing activated); FUTO not
+commercially cleared (not downloaded/integrated). No paid services, no
+accounts, no external deployment, no model downloads, no training jobs,
+no customer contact, no destructive resets — all honored.
+
+**Branch ownership:** Arena returns the branch to the project with this
+ONE V2.2 candidate. Owner DB untouched by acceptance runs (temp DBs
+only); owner checklist = manifest §6–7; WorkBuddy checklist = §5.

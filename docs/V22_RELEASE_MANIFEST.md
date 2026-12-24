@@ -1,0 +1,247 @@
+# V2.2 Release Manifest
+
+**Candidate:** branch `arena/f5ba8a97-ai-call-agent-source` — one focused
+V2.2 release candidate, delivered as seven checkpoint commits, each pushed
+only after its own gates were green.
+
+**Tested & pushed code SHA:** `3fe7930d4d949a942ac2d8423e223dc631943045`
+(Phase I complete; `release_check_v2.py --all_ok: true` — head matches
+remote, working tree clean; evidence:
+`docs/evidence/v2/release_check_3fe7930.json`).
+The documentation commits that follow are docs-only deltas on top of it.
+
+**Evidence class statement:** everything marked PASS below is backed by
+automated tests executed in this build environment on the SHAs listed in
+§1. **Automated tests are not a production-readiness claim** — hardware
+behaviour, human speech quality, Docker/GPU stacks and telephone traffic
+are classified separately (§2) and several remain NOT_RUN or
+EXTERNAL_BLOCKED by design or by environment. No capability is marked
+PASS from documentation alone.
+
+---
+
+## 1. Checkpoints (in order, each pushed after its gates)
+
+| # | Phase | Commit | Gates at push |
+|---|---|---|---|
+| 1 | **A** — app defects (V21-N1/N2/N3/N4/N5/N8) | `c96240b` | ruff · mypy 125 · pytest 773 · alembic `v22jsonnn01` · tsc 0 · vitest 30 (7) · build ✓ |
+| 2 | **B** — speech runtime | `6444e11` | pytest 797 · mypy 125 · tsc 0 · vitest 30 · build ✓ |
+| 3 | **C+D** — portable state, secure backup/import/restore | `050e023` | pytest 818 · mypy 127 · alembic ✓ · tsc 0 · vitest 33 (8) · build ✓ |
+| 4 | **E** — model manager / runtime profiles | `7c8f32a` | pytest 831 · mypy 128 · vitest 35 (9) · build ✓ |
+| 5 | **F** — Linux/cloud deployment | `734747b` | pytest 843 · mypy 128 · vitest 35 · build ✓ |
+| 6 | **G+H** — Training Studio, open-source research | `6f9cdbc` | pytest 865 · mypy 131 · alembic `v22train01` ✓ · vitest 41 (10) · build ✓ |
+| 7a | **I** — migration acceptance + restore bug fix | `3fe7930` | **pytest 872** · ruff ✓ · mypy **131** · alembic check ✓ · tsc **0** · vitest **41 (10)** · build ✓ · **release_check all_ok** |
+
+**Final gate numbers (at `3fe7930`):** ruff clean · mypy **Success, 131
+files** · pytest **872 passed** · alembic upgrade+check at **`v22train01`**
+· `tsc --noEmit` **0** · vitest **41 passed (10 files)** · `next build`
+clean · release_check **all_ok**.
+
+---
+
+## 2. Capability classification
+
+Legend: **PASS** = implemented and covered by automated tests in this
+environment · **PARTIAL** = core covered, a named slice is not ·
+**FAIL** = does not work · **NOT_RUN** = not executed here (reason) ·
+**EXTERNAL_BLOCKED** = requires an external party/authorization.
+
+### Phase A — remaining app defects
+| Capability | Status | Evidence |
+|---|---|---|
+| A1 business-action authorization (V21-N1/N3): Albanian ticket intent → callback only via provenance; Standard Albanian + Kosovo/Gheg intent; server-side provenance for phone/consequential args (invented/placeholder/missing/ambiguous rejected); generic confirmation never authorizes fabricated args; completion only after real tool success | **PASS** | `test_v22_phase_a.py` (31) + pre-existing intent/booking suites |
+| A2 timezone (V21-N4): model offsets never authoritative; business-tz server-side rules; inconsistent-offset validation; DST ambiguous/nonexistent handling; UTC storage; natural local rendering | **PASS** | `resolve_business_instant` tests (A2 block) |
+| A3 multilingual facts (V21-N2/N5): 6-field i18n discount chain schema→API→DB→agent config→UI; service aliases without ambiguous matches; SQ/Gheg price routing; canonical amount/currency/duration/booking eligibility preserved; no invented translations | **PASS** | A3 tests + `business-facts.tsx` tests (3) |
+| A4 DB consistency (V21-N8): 4 nullable-JSON drifts corrected, safe idempotent migration, records preserved, no reset | **PASS** | `v22jsonnn01` + `test_migrations.py` drift test; owner DB migration path unchanged |
+
+### Phase B — speech runtime
+| Capability | Status | Evidence |
+|---|---|---|
+| Language-specific hints (German-only service names removed from EN/SQ hints; gheg→sq mapping), explicit session language, beam size, CPU threads, optional warm-up, VAD endpoint timing, low-confidence localized clarification (agent never called on refused transcripts), echo/repetition guard, configurable+documented thresholds, diagnostics (`stt_runtime`), faster-whisper preserved, no model downloads | **PASS** | `test_v22_phase_b.py` (24); `VOICE_PROFILING.md` §Speech runtime settings |
+| Real-microphone accuracy / listening claims | **NOT_RUN** | no human evidence — explicitly not claimed |
+| Piper unique temp-dir collision investigation | **PASS** (documented) | `VOICE_PROFILING.md` §Piper unique runtime temp dirs |
+
+### Phase C — portable state
+| Capability | Status | Evidence |
+|---|---|---|
+| Acceptance inventory verified vs source; versioned documented portable format (agents/personalities, draft+published versions, facts/services, knowledge+retrieval config, examples+corrections, customers, appointments/tickets/callbacks, conversations, recordings, simulations, settings, model+voice manifests, schema versions, checksums); full-instance backups + scoped agent-intelligence exports; sensitive records excludable; knowledge indexes rebuildable | **PASS** | `test_v22_backup.py` (21); `PORTABLE_BACKUP_AND_RESTORE.md` |
+
+### Phase D — secure backup/import/restore
+| Capability | Status | Evidence |
+|---|---|---|
+| Owner workflow under Settings (create, download, validate, manifest inspect, compatibility, restore preview, exact-token confirmation, progress/errors, verification, rollback-on-failure); WAL-safe SQLite snapshots; no unsafe live-DB copy; credentials never in ordinary exports (secret-leak scan aborts creation); traversal/corrupt/incomplete/malicious archives rejected; isolated temp targets for restore tests | **PASS** | `test_v22_backup.py` (21) + `test_v22_migration_acceptance.py` (7) |
+| PostgreSQL native mechanisms (cross-engine) | **PARTIAL** | SQLite↔SQLite verified end-to-end; cross-engine restore **explicitly refused** (tested) — PostgreSQL path is documented `pg_dump/psql` (`CLOUD_DEPLOYMENT.md` §10), NOT_RUN here |
+| Restore of archives containing files | **PASS (bug fixed in 7a)** | Phase I found `restore_backup` copying files after temp-dir cleanup (always `FileNotFoundError`) — fixed + covered |
+
+### Phase E — model manager
+| Capability | Status | Evidence |
+|---|---|---|
+| Qwen3-1.7B/llama.cpp/Whisper/Piper preserved; no mandatory model; manifest (name/provider, upstream identity+revision, quantization, checksum, license, role, runtime compat, hardware reqs, configured location, actual readiness); logical ids ≠ machine paths + path remapping; five runtime profiles (Windows CPU, Linux CPU, local CUDA, remote server, full cloud) with auto-derivation; secure remote endpoint config; local inference fully supported; configured vs actual availability; explicit fallback policies; no silent remote sends; owner authorization + data-flow disclosure for remote | **PASS** | `test_v22_model_manifest.py` (13) + card tests (2); `MODEL_RUNTIME_PROFILES.md` |
+| Live probe of a real external endpoint | **EXTERNAL_BLOCKED** | no accounts/billing in V2.2 — probe logic covered against closed-port/401/misdeclared fixtures |
+
+### Phase F — Linux/cloud deployment
+| Capability | Status | Evidence |
+|---|---|---|
+| Provider-neutral workflow (Ubuntu install, profile-based Compose bring-up, CPU/optional-GPU profiles, persistent DB+file+model volumes, env/secrets rules, HTTPS/reverse-proxy configs, auth, firewall rules + never-expose table, private inference endpoints, healthchecks, resource limits, backup scheduling with cron, upgrade/rollback cross-ref, Windows↔Linux migration); local-only/hybrid/full-cloud modes; internals never publicly exposed (loopback default enforced) | **PASS (design + contracts)** | `test_v22_deploy_contract.py` (12); `CLOUD_DEPLOYMENT.md`; `DEPLOYMENT.md` |
+| Docker image build / stack start / in-container migrate | **NOT_RUN** | no Docker daemon in this environment — byte-for-byte WorkBuddy commands in `CLOUD_DEPLOYMENT.md` §13 |
+| GPU profile, TLS issuance, ufw activation, week-long cron | **NOT_RUN** | no GPU/host here; documented + contract-tested only |
+| External cloud activation | **N/A — prohibited** | none exists anywhere in the workflow |
+
+### Phase G — Training Studio
+| Capability | Status | Evidence |
+|---|---|---|
+| Datasets over approved examples with variant confinement (de, en-US, sq-std, sq-gheg separated); validation+dedup with per-index reasons; deterministic train/eval split; immutable versions with canonical checksums; portable export (audio referenced, never embedded); objective two-run comparison; four-method honesty taxonomy (knowledge never called training; weight fine-tuning **available:false** with canonical reason, no fake progress); UI entry from Agent Studio, six nav groups untouched | **PASS** | `test_v22_training_studio.py` (22) + `training-console.test.tsx` (6); `TRAINING_STUDIO.md` |
+| Weight fine-tuning / LoRA / QLoRA execution | **NOT_RUN — not authorized** | no runtime bundled, no GPU, no downloads; architecture + adapter/GGUF manifest schema prepared in `TRAINING_STUDIO.md` §6 |
+| Model-version comparison quality claims | **PARTIAL** | comparison machinery PASS (objective per-case deltas); no trained versions exist to compare |
+
+### Phase H — open-source research
+| Capability | Status | Evidence |
+|---|---|---|
+| Licences/provenance/hardware/portability research: Unsloth (core Apache-2.0 vs Studio/CLI AGPL-3.0), HF PEFT/TRL/Transformers (Apache-2.0 + licence-inheritance trap), llama.cpp conversion (MIT/GGUF), Whisper fine-tuning option (MIT+CC0), CTranslate2 (MIT, inference-only), CUDA EULA vs container toolkit, multilingual datasets incl. Albanian/Gheg, alternatives | **PASS (research deliverable)** | `RESEARCH_MATRIX.md` §12 |
+| FUTO models | **EXCLUDED** | not commercially cleared — not downloaded, not integrated; Qwen3/Mistral defaults cover the slot |
+| Any install, download, training job, account, billing, external deployment | **NOT_RUN — prohibited by V2.2 rules** | §12.6 matrix |
+
+### Phase I — migration acceptance
+| Capability | Status | Evidence |
+|---|---|---|
+| Isolated A→B workflow: real state in A → export → fresh B (file + `alembic upgrade head`) → restore with A verified untouched → row-by-row record/knowledge/version/file-checksum verification → equivalent business scenarios re-run on B's rows → model-manifest travel for path remap; failed restore leaves target byte-identical; PostgreSQL target refused explicitly; same-machine vs cross-machine distinction documented | **PASS** | `test_v22_migration_acceptance.py` (7) |
+| Migration on the owner's private DB | **N/A — prohibited** | conftest temp DB + scratch files only; owner checklist in §7 |
+| Cross-machine (Windows↔Linux) two-physical-machine run | **NOT_RUN** | single environment here — exact steps in §7 |
+
+### Cross-cutting residuals (carried from V2.1, unchanged)
+| Item | Status |
+|---|---|
+| SQ/Gheg **model output quality** (real-model conversations) | **NOT_RUN** — needs owner hardware + human review |
+| Latency targets (3–5 s median / p95 < 8 s) | **goal only — NOT met/claimed**; no measurements here |
+| Human microphone/listening sessions | **NOT_RUN** |
+| WhatsApp / telephony (SIP trunk, webhooks, real customers) | **EXTERNAL_BLOCKED** — research-only, never activated |
+| Real WhatsApp activation, customer contact | **prohibited — not done** |
+
+**FAIL count: zero.** Every PARTIAL/NOT_RUN/EXTERNAL_BLOCKED entry above
+names its reason and, where possible, the exact command to close it.
+
+---
+
+## 3. Defect closure (V21 register)
+
+| Defect | Resolution | Commit |
+|---|---|---|
+| N1 SQ ticket→callback + invented phone | provenance gate before confirmation + 3 phone tools + ToolContext phones; gheg→sq reply | `c96240b` |
+| N2 `BusinessDiscount` 2→6 i18n fields | schema→API→DB→config→UI chain + FactGuard renderer | `c96240b` |
+| N3 placeholder phone reached confirmation | pre-question provenance reject (invented/placeholder/missing/ambiguous) | `c96240b` |
+| N4 `10:00+02:00` mis-localized | `resolve_business_instant` → business-local wall time, model offset discarded | `c96240b` |
+| N5 SQ/Gheg price via aliases | service aliases + variant routing tests | `c96240b` |
+| N6 calendar/TZ test (WorkBuddy) | already applied upstream — not redone | — |
+| N7 real-model reschedule/cancel | **NOT_RUN** (real-model requirement) | carried |
+| N8 4 nullable-JSON drifts | `v22jsonnn01` + drift test, idempotent, no reset | `c96240b` |
+| **New:** restore of file-bearing archives always failed | file copy moved inside extraction scope | `3fe7930` |
+
+---
+
+## 4. Deliverables index
+
+| Document | Status |
+|---|---|
+| `docs/V22_RELEASE_MANIFEST.md` (this file) | ✅ |
+| `docs/PORTABLE_BACKUP_AND_RESTORE.md` | ✅ CP3 |
+| `docs/CLOUD_DEPLOYMENT.md` | ✅ CP5 |
+| `docs/TRAINING_STUDIO.md` | ✅ CP6 |
+| `docs/MODEL_RUNTIME_PROFILES.md` | ✅ CP4 |
+| `docs/VOICE_PROFILING.md` (§Speech runtime settings, §Piper temp dirs) | ✅ CP2 |
+| `docs/RESEARCH_MATRIX.md` (§12 Phase H) | ✅ CP6 |
+| `docs/HANDOVER.md` (§19 V2.2) | ✅ this candidate |
+| `docs/BLOCKERS.md` (V2.2 update) | ✅ this candidate |
+| Evidence: `docs/evidence/v2/release_check_3fe7930.json` | ✅ |
+
+---
+
+## 5. WorkBuddy deployment & acceptance checklist
+
+Run on the owner's machine (nothing here was run by the automated
+gates — each step states its own expected evidence):
+
+1. **Pull the candidate:** `git fetch && git checkout 3fe7930…` (or the
+   final docs SHA recorded in HANDOVER §19) — verify
+   `git status` clean and `git rev-parse HEAD` matches.
+2. **Gates:** `.venv/bin/ruff check apps/api tests packages` ·
+   `python scripts/dev.py typecheck` ·
+   `.venv/bin/python -m pytest tests/ -q -o addopts= -p no:randomly`
+   (expect **872 passed**) · `cd apps/web && npx tsc --noEmit` (0) ·
+   `npm test` (41) · `npm run build`.
+3. **Migrations:** `.venv/bin/python -m alembic upgrade head && … alembic check`
+   (head `v22train01`) — on the OWNER DB only after a backup
+   (`docs/PORTABLE_BACKUP_AND_RESTORE.md` §5); the migration is
+   idempotent and additive (A4/Phase I tested).
+4. **Stack (containers):** `./scripts/docker/start.sh` →
+   `./scripts/docker/status.sh` — close every `NOT_RUN` row of
+   `CLOUD_DEPLOYMENT.md` §13 by running its exact command; record
+   outcomes (image build, postgres migrate in-container, healthchecks).
+5. **Backup → restore round-trip on real hardware:** System → Backups →
+   Create → Validate → Preview → restore into a scratch copy first
+   (never the live DB) — confirm row deltas and a login afterwards.
+6. **Cross-machine migration (if moving Windows→Linux):** follow
+   `CLOUD_DEPLOYMENT.md` §12; verify model manifest shows
+   `files_present/reachable: true` after path remap; run the Phase I
+   scenario list (price/discount answers, gheg example, contact phone,
+   appointment, knowledge query) on the target — compare against source.
+7. **Business-action spot checks (real model):** Albanian ticket →
+   callback path requires a real phone; placeholder must be refused;
+   SQ/Gheg price question must hit the right service; a `10:00+02:00`
+   request must be re-asked/normalized in business-local time.
+8. **Speech runtime:** exercise the six Settings knobs live; confirm a
+   low-confidence transcript produces the localized clarification and
+   the agent is NOT called (WS `transcript_clarification`).
+9. **Training Studio:** create a `sq-gheg` dataset — confirm it contains
+   only gheg examples; validate-import rejects an unauthorized audio
+   item; export checksum matches the version row; the fine-tuning card
+   reads **Not available in V2.2**.
+10. **Honesty audit:** no screen may claim fine-tuning, production
+    readiness, latency numbers, or WhatsApp availability.
+
+## 6. Owner migration checklist (same machine vs cross machine)
+
+- **Same machine (disaster recovery):** backup → reinstall/repair →
+  validate → preview → type exact token → restore → login + smoke.
+  `SECRET_KEY`/`SECRETS_ENCRYPTION_KEY` unchanged → credentials keep
+  decrypting.
+- **Cross machine:** (1) backup on A (download zip + note manifest
+  checksums); (2) install + `alembic upgrade head` on B; (3) set the
+  SAME `SECRETS_ENCRYPTION_KEY` (and `SECRET_KEY` for sessions) on B
+  BEFORE restore; (4) restore via console; (5) copy model weights into
+  B's `MODEL_DIR`/`PIPER_VOICES_DIR` and remap endpoints per
+  `MODEL_RUNTIME_PROFILES.md` §3; (6) verify manifest
+  readiness + row counts + one login per role; (7) run the §5.7–5.9
+  scenario spot checks. Never restore an archive onto a live DB you have
+  not backed up first.
+
+## 7. Owner cloud setup checklist (local-only → hybrid → full-cloud)
+
+1. Ubuntu host + Docker (or dev-lite) — `CLOUD_DEPLOYMENT.md` §2.
+2. Generate `SECRET_KEY` + `SECRETS_ENCRYPTION_KEY`; fill
+   `infra/docker/.env` (`POSTGRES_PASSWORD` required) and `app.env`
+   (`COOKIE_SECURE` only after TLS, `ALLOWED_ORIGINS` never `*`).
+3. `./scripts/docker/start.sh` with the CPU profile (GPU only if the
+   host has NVIDIA + toolkit); run migrations explicitly.
+4. Firewall per `CLOUD_DEPLOYMENT.md` §7 — **never** publish 5432/6379/
+   8000/11434/8080; HTTPS via Caddy/nginx; keep BIND_ADDRESS loopback
+   unless a deliberate exposure is intended.
+5. Schedule backups (cron lines in §10: SQLite archive keeper or
+   `pg_dump`); copy archives OFF the host; test-restore one per month.
+6. Optional remote inference: configure the provider row + flip the
+   `external_ai` flag = your authorization; read the model manifest's
+   disclosure statement before saving.
+7. Upgrade/rollback: `DEPLOYMENT.md` §9 contract — backup first, never
+   mix API/web revisions, `down -v` is never part of an upgrade.
+
+---
+
+## 8. Release statement
+
+V2.2 delivers Phases A–I as specified, on one branch, as seven
+checkpoint pushes plus this documentation candidate. Zero FAILs; every
+gap is named with its reason and reproduction command. **This manifest
+does not claim production readiness** — it claims tested behaviour in
+this environment, honest classification everywhere else, and a
+reproducible path for WorkBuddy and the owner to close the NOT_RUN rows
+on real hardware. Branch ownership returns to the project with this
+candidate; no intermediate deployments were performed.
