@@ -844,11 +844,13 @@ both model files preserved. Shared branch ownership returned to Arena.
 ## 19. V2.2 — infrastructure-independent AI platform (2026-12-24, Arena)
 
 **Candidate:** branch `arena/f5ba8a97-ai-call-agent-source`, code SHA
-**`3fe7930d4d949a942ac2d8423e223dc631943045`** (+ docs-only commits on
-top; final HEAD recorded by the closing evidence commit). One focused
+**`3fe7930d4d949a942ac2d8423e223dc631943045`** (release-checked
+candidate HEAD: `4e57e84ffc538aa15c3f54317a0f90fac4d3a02c`). One focused
 V2.2 candidate — seven checkpoint pushes, each gated before push:
 `c96240b` (A) → `6444e11` (B) → `050e023` (C+D) → `7c8f32a` (E) →
-`734747b` (F) → `6f9cdbc` (G+H) → `3fe7930` (I).
+`734747b` (F) → `6f9cdbc` (G+H) → `3fe7930` (I) → `4e57e84` (release
+manifest + this section; release_check all_ok on both `3fe7930` and
+`4e57e84`, evidence in `docs/evidence/v2/`).
 
 **Final gates at `3fe7930`:** ruff clean · mypy **131 files** · pytest
 **872 passed** · alembic upgrade+check **`v22train01`** · tsc **0** ·

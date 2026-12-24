@@ -8,7 +8,12 @@ only after its own gates were green.
 (Phase I complete; `release_check_v2.py --all_ok: true` — head matches
 remote, working tree clean; evidence:
 `docs/evidence/v2/release_check_3fe7930.json`).
-The documentation commits that follow are docs-only deltas on top of it.
+
+**Candidate HEAD (code + this manifest + HANDOVER/BLOCKERS), release-checked
+and pushed:** `4e57e84ffc538aa15c3f54317a0f90fac4d3a02c` —
+`release_check_v2.py --all_ok: true` (evidence:
+`docs/evidence/v2/release_check_4e57e84.json`). Any commit after it is the
+evidence-copy addendum only.
 
 **Evidence class statement:** everything marked PASS below is backed by
 automated tests executed in this build environment on the SHAs listed in
