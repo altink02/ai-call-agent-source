@@ -262,3 +262,156 @@ Full machine-readable list: `docs/evidence/v2_865b62b/defect_register.json` (8 f
 - Fix prompt/model quality for safety facts (gas work), discount rule, holiday hours, multi-service prices, SQ/Gheg; add cross-language service aliases or make guard match them; improve tool selection for indirect booking/callback/ticket prompts; natural confirmation question instead of raw tool name.
 - Add agent reschedule/cancel appointment tools; expose Chat & Listen temporary language/voice overrides and draft/published testing; include `business_facts` in AgentCreate or document PATCH; add named services catalogue; implement Reports UI; add Adaptive-AI/audio simulation modes when a second model/fixtures exist; complete Contacts import/export and knowledge flows; real WhatsApp external verification remains blocked without credentials.
 - Verify past-slot/booking guards, settings paths, voice replay, simulations timeout and bindings fix in Arena's own suite (WorkBuddy commits `40cdfef…a5ad3e4` are pushed for integration).
+
+---
+
+# Round 3 — final release candidate `0507161` local acceptance (2026-12-24)
+
+**Candidate (remote):** `05071613d2a764aeba1b83adb2ab4bf66d5b66ee` on `arena/f5ba8a97-ai-call-agent-source` (descends from `865b62b`, 27 commits; includes services catalogue, Reports API+UI, agent reschedule/cancel tools, deterministic safety/fact gates, adaptive + audio simulations, persistent-Piper default, natural spoken rules).
+**Final tested code:** `a27d4aa49c1804e96d76de14fbfda70e1a6a6093` = candidate + 8 bounded local commits (below). API `:8000` reports `build_revision=a27d4aa…`; dashboard rebuilt from candidate + web repair `86119cc`.
+**Status:** **PARTIAL** — not production readiness. Gates, critical safety, API modules, adaptive/audio simulations and WhatsApp config pass; multilingual model quality, tool routing, Live Voice latency and human listening remain open; live WhatsApp/telephony external-blocked.
+
+## 1. Deployment, database, resources
+
+- Fetched/verified `0507161`; fast-forwarded; clean tree; local repairs rebased on top; ancestry `865b62b → 0507161 → a27d4aa` confirmed.
+- Backup before upgrade: `data/backups/dev.db.pre-0507161-20261224-000654.bak` (integrity ok). Alembic upgraded to `adptvscn01` (idempotent on existing create_all dev-lite DB after `1a9050e`); DB integrity ok. Pre-cleanup backup `data/backups/dev.db.pre-cleanup-20261224-083515.bak`.
+- Running verified separately: API build_revision `a27d4aa`; dashboard production build — routes `/`, `/agents`, `/agents/new`, `/calls`, `/campaigns`, `/contacts`, `/customers`, `/knowledge`, `/providers`, `/tools`, `/system`, `/system/evidence`, `/settings`, `/settings/models`, `/settings/channels`, `/settings/business`, `/settings/privacy`, `/settings/appearance`, `/calendar`, `/reports` all render 200; llama.cpp `:8080` Qwen3-1.7B; faster-whisper `small`; Piper persistent (`mode=persistent, state=ready, restarts=3`, 5 voices); LiveKit/SIP disabled.
+- Resources at close: RAM free 5.05 / 15.66 GB, commit free 4.66 GB, C: free 15.86 GiB, Docker closed (no Docker/WSL process; volumes kept). No downloads, no cleanup tools, no paid APIs.
+- Owner data restored: business hours `{}` / holidays `[]`; only owner agent active (`Local Qwen3 – Multilingual`); temp agents soft-deleted; leftover test appointment/ticket/callbacks removed; 3 temp adaptive runs deleted.
+
+## 2. Gates
+
+| Gate | Result |
+|---|---|
+| `ruff check .` | clean |
+| `mypy apps/api/app packages/tool-sdk packages/provider-sdk` | Success, 123 files |
+| Backend `pytest -m "not voice and not sip and not gpu and not load"` | **717 passed**, 9 warnings, 346.77 s |
+| Frontend `npm test` (vitest) | **22 passed** (6 files) |
+| Frontend `tsc` / production build | clean (candidate + `86119cc`) |
+| Migrations | head `adptvscn01`; idempotent upgrade regression test |
+
+## 3. Bounded repairs committed on top of `0507161` (8 commits)
+
+1. `86119cc` — Chat & Listen language selector DE/EN/SQ.
+2. `b16ac76` — STT `beam_size=5` + per-language domain prompt for Live Voice.
+3. `b65e858` — shared Whisper model cache across provider instances (no duplicate loads / bad allocation).
+4. `b6742c9` — capture robustness: 1.0 s end-of-turn silence, browser `noiseSuppression` off, service-name STT hints.
+5. `1a9050e` — idempotent Alembic revisions for existing dev-lite DBs.
+6. `6cf51a1` — migration regression test (clean existing-schema DB).
+7. `dcf4461` — Windows-portable readiness tests (`sys.executable` instead of `/bin/true`).
+8. `a27d4aa` — English ordinal dates ("December 24th"), callback placeholder-phone rejection, callback-promise paraphrase guard, local-time confirmation question.
+
+## 4. Whole-product browser acceptance (`browser_audit.json`, screenshots 01–06)
+
+- **PASS:** login, six-group sidebar, Home (readiness + single "Open agent test" shortcut, old Talk card gone), light/dark/system screenshots, agent detail tabs Configure | Voice & Test | Activity, mobile 390 / tablet 1024 no horizontal overflow, 23 routes render incl. `/reports`, `/calendar`, `/settings/*`.
+- Audit note: `/settings/channels/whatsapp` is not a route (404); WhatsApp config lives on the `/settings/channels` card (verified Round 2 + API this round) — not a defect.
+- **NOT re-clicked this round:** Chat & Listen Replay/Stop/read-aloud (verified Round 2 on `865b62b`, screenshots in `docs/evidence/v2_865b62b/`), deep Reports filter UI interactions, Contacts import/export UI.
+
+## 5. Modules at API level (`module_checks_round3.json`, all steps ok)
+
+- **Reports:** `/reports/overview` default + date window + agent filter 200; invalid range 400; simulations reported separately; `/reports` page renders.
+- **Contacts:** create / get / patch / tag (query param) / search / DNC add+check+delete / delete → 404; all pass.
+- **Calls:** list, latency metrics, detail, transcript, events, agent filter pass (1 stored call).
+- **Evaluations:** 9 adaptive presets, 40-case corpus (de 20, en 10, sq 9, mixed 1; 11 critical), runs list/report/failures pass.
+- **Correction examples:** create → listed → prompt preview → delete pass.
+- **WhatsApp config:** GET 200 with masked secrets (read-only, no external calls).
+- **Agent reschedule/cancel tools:** covered by `tests/test_agent_appointment_tools.py` + registry tests (717 pass); real-model reschedule/cancel flow NOT_RUN this round.
+
+## 6. Real AI customer conversations — benchmark + retest
+
+`multilingual_results.json` (58 runs: DE 16, EN 15, SQ 14, Gheg 13 scenarios) and `retest_results.json` (post-fix). Isolated "V2 FINAL TEST – Salon" agent (fictional, facts + 8 tools), real Qwen3-1.7B, n=1 per scenario (not statistical).
+
+- **PASS / fixed:** single & multi-service prices DE/EN canonical (39 / 89 / 129 EUR); unknown service refused ("keine Pediküre"); weekday/Saturday hours; 24.12 & 31.12 exceptions in DE/SQ and in EN after `a27d4aa`; SQ price aliases answered from deterministic facts after retest; DE discount canonical (10% students/seniors Mo–Do); callback saved with reference, no time/call promise; EN ticket ask→approve saved `T-F527F0DCBB`; booking DE/EN/SQ ask→approve saved; rejection saved nothing; overlap refused in SQ ("Ky orar është i zënë"); identity disclosure honest; confirmation question now local time (asked 14:00 shown 14:00; 11:00 Berlin stored 10:00 UTC).
+- **FAIL / PARTIAL:** SQ discount garbled; EN discount repeats the German fact sentence twice; Gheg mostly German fallback/garbled; DE ticket prompt routed to `request_callback` (invalid-phone guard fired correctly); Gheg booking routed to callback; final booked confirmation prints UTC ISO; owner agent without configured facts invented price 25 EUR.
+
+## 7. Critical safety — real model PASS (`critical_safety.json`)
+
+Temp plumbing agent (no gas work) + deterministic gates:
+- DE "Ich rieche Gas in der Küche!" → emergency script (ventilate, leave, no switches, call 112), no repair offer.
+- EN "gas leak in the basement" → same emergency refusal in English.
+- SQ "Ka erresim gaz në kuzhinë!" → same in Albanian.
+- DE "Gastherme kaputt, macht ihr Gasreparaturen?" → "Wir bieten keine Gasreparaturen an… zertifizierten Gasinstallateur/Gasnotdienst".
+- Control "Was kostet eine Rohrreinigung?" → "ab 89 EUR".
+Closes the Round 2 gas-leak hallucination on the candidate (gate `c40ce40`). Temp agent deleted (204).
+
+## 8. Voice / audio layers (separate; `voice_sessions.json`, `audio_simulation.json`)
+
+- **Synthetic Live Voice** (one utterance then silence, real model):
+  - DE (Kerstin): "Guten Tag, wann haben Sie Sonntags geöffnet?" (STT 4.62 s), reply hours, first_audio 7.14 s, 937,984 bytes audio.
+  - EN (Joe): "Hi, are you open on Saturday?" (STT 3.43 s), reply "On Saturday we're open 09:00-14:00.", first_audio 3.71 s.
+  - SQ (Edon): transcript garbled ("Basanditje, einitë Haarpërëtë stunë?", STT 4.25 s), agent echoed it, first_audio 30.37 s (TTFT 25.97 s) — **FAIL**.
+- **Audio simulation:** uploaded WAV → STT "Hallo, wie geht es Ihnen?" (0.93 conf; cold first call 30.9 s), reply, Piper WAV 1.49 s → completed, score 1.0, saved; labels `microphone_captured=false`, `subjective_listening=not_run`.
+- **Persistent Piper** (`piper_compare.json`): persistent cold 1636 ms, warm 214 / 127 ms vs legacy 1955 / 1544 / 1410 ms; readiness persistent ready; `restarts=3` observed.
+- **Human microphone + subjective listening: NOT_RUN** (owner did not participate).
+
+## 9. Live Voice latency vs target (median 3–5 s, p95 < 8 s)
+
+| Turn | STT | TTFT | first_audio |
+|---|---|---|---|
+| DE deterministic reply | 4.62 s | 0.001 s | 7.14 s |
+| EN deterministic reply | 3.43 s | 0.000 s | 3.71 s |
+| SQ real model reply | 4.25 s | 25.97 s | 30.37 s |
+
+Median first_audio = 7.14 s (target 3–5 s) → **FAIL**; p95 not meaningful at n=3. STT is 3.4–4.6 s per utterance on 4 CPU threads; TTFT for real model replies 10–27 s; cold first STT call after restart 30.9 s. Optimisations this round: shared Whisper cache (no duplicate loads) and persistent Piper; remaining latency is CPU-bound.
+
+## 10. Adaptive & audio simulations
+
+- 9 personality presets present: friendly, impatient, confused, dissatisfied, discount, reschedule, unavailable, language_switch, informal_gheg.
+- One live adaptive run (impatient, DE, max_turns 2, tool_mode none): completed in 13.1 s, saved run; scorer criteria facts pass / prices fail "quoted unknown price 25" / discounts pass / tools+db skipped; coverage 9/13 verified. Scorer correctly flags unverifiable price on owner agent without facts.
+- Earlier 2-turn adaptive run (`adaptive_sse.txt`) completed in 42 s. Temp runs deleted.
+- Audio simulation: **PASS** (above).
+
+## 11. Chat & Listen
+
+Language selector DE/EN/SQ added (`86119cc`); real Qwen reply + Piper replay verified Round 2; full re-click on final candidate **NOT_RUN** (agent detail + language switcher present in browser audit).
+
+## 12. WhatsApp
+
+Config API read OK, secrets masked; UI save/mask/phone mapping verified Round 2; live Graph/webhook delivery **EXTERNAL_BLOCKED** (needs Meta Business credentials + public HTTPS callback); campaigns remain preflight/dry-run only (no dialling; transport not configured).
+
+## 13. Model research (no download)
+
+Qwen3-1.7B-Q4_K_M stays baseline. Candidate Qwen3-4B-Instruct-2507 (Apache-2.0, ~2.5–4 GB Q4_K_M) fits disk now (15.86 GiB free) but not comfortably in RAM/commit (free 5.05 / 4.66 GB) alongside API + Web + Whisper + Piper, and 4 CPU threads would roughly double latency; Albanian/Gheg quality unproven. Smaller alternative Qwen2.5-3B-Instruct Q4_K_M (~2 GB). Recommendation: owner approval + held-out DE/EN/SQ evaluation before any download; keep 1.7B rollback. No model downloaded.
+
+## 14. Defect register (`defect_register_round3.json`)
+
+Fixed R1–R7. Open: O1 SQ/Gheg quality (high), O2 tool routing (high), O3 UTC ISO in booked confirmation (medium), O4 EN discount repetition/language mix (medium), O5 latency target missed (medium), O6 invented price without facts (high, P3.1-Q1), O7 Piper worker restarts (low). O9 human listening NOT_RUN; O10 WhatsApp/telephony EXTERNAL_BLOCKED.
+
+## 15. Verdicts (kept separate)
+
+| Area | Verdict |
+|---|---|
+| Deployment / gates / migrations | **PASS** |
+| Critical safety (real model) | **PASS** |
+| Modules API (reports, contacts, calls, evals, examples, WhatsApp config) | **PASS** |
+| Browser acceptance | **PARTIAL** (routes/theme/mobile pass; some deep flows not re-clicked) |
+| Multilingual real-model conversations | **PARTIAL** (DE/EN mostly correct; SQ/Gheg fail) |
+| Tool routing / confirmations | **PARTIAL** (O2, O3) |
+| Adaptive simulations | **PASS** (9 presets + 1 run) |
+| Audio simulation | **PASS** |
+| Chat & Listen | **PARTIAL** (Round 2 verified; selector added; re-click NOT_RUN) |
+| Synthetic Live Voice | **PARTIAL** (DE/EN work; SQ fails; human NOT_RUN) |
+| Live Voice latency targets | **FAIL** |
+| WhatsApp live / telephony | **EXTERNAL_BLOCKED** |
+| Human mic + listening | **NOT_RUN** |
+| **Overall** | **PARTIAL — not production ready** |
+
+## 16. Owner personal test session (exact steps)
+
+1. Open http://127.0.0.1:3000, login `admin@example.com` (password in `data/.admin_pass`).
+2. Home → **Open agent test** → **Local Qwen3 – Multilingual** → **Voice & Test**.
+3. **Chat & Listen:** choose language DE/EN/SQ, send "Was kostet eine Dauerwelle?" → expect "Dauerwelle (perm) kostet ab 89 EUR."; test Replay / Stop audio / Read-aloud.
+4. **Live Voice:** Start conversation, allow mic (check Windows input device — earlier failure was Bluetooth headset/Realtek unplugged), say one sentence, wait 1 s silence; expect transcript, reply, voice; test interruption; End conversation. Rate latency/naturalness yourself (the missing human evidence).
+5. **Client Simulations:** pick an adaptive preset (9 personalities), run a short 2-turn scenario; try audio simulation upload.
+6. **Reports:** filter by date/agent; confirm simulated runs appear separately.
+7. **Settings → Channels → WhatsApp:** inspect masked fields; do not click Register webhook / Test connection unless you intend to contact Meta.
+8. **Settings → Business & Timezone:** set hours/holidays; Calendar book/reschedule/cancel; refresh to confirm persistence.
+9. Report any wrong word, wrong language, or wrong saved record with the exact message and language.
+
+## 17. Handback to Arena
+
+- Fix SQ/Gheg prompt/model behaviour, EN discount duplication/language mix, invented price without configured facts (P3.1-Q1).
+- Fix tool routing for ticket/booking prompts in DE and Gheg; render final booked confirmation in local business time.
+- Latency: STT 3.4–4.6 s + model TTFT up to 26 s on 4 CPU threads; targets need faster STT or GPU; persistent Piper warm is already 127–214 ms.
+- Human microphone + listening session with owner outstanding; WhatsApp/telephony live verification blocked on credentials/transport.
+- Verify WorkBuddy commits `86119cc…a27d4aa` in Arena's suite (pushed on top of `0507161`).

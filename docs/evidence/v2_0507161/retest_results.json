@@ -1,0 +1,295 @@
+[
+ {
+  "lang": "en",
+  "scenario": "holiday_xmas_eve",
+  "turns": [
+   {
+    "user": "Are you open on December 24th?",
+    "reply": "We're closed on 24.12.2026.",
+    "language": "en",
+    "tool_calls": [],
+    "elapsed_s": 0.1,
+    "provider": "deterministic_facts"
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "scenario": "newyear_hours",
+  "turns": [
+   {
+    "user": "Are you open on December 31st?",
+    "reply": "On 31.12.2026 we're open 09:00-12:00.",
+    "language": "en",
+    "tool_calls": [],
+    "elapsed_s": 0.0,
+    "provider": "deterministic_facts"
+   }
+  ]
+ },
+ {
+  "lang": "sq",
+  "scenario": "price_single_alias",
+  "turns": [
+   {
+    "user": "Përshëndetje, sa kushton një prerje flokësh për femra?",
+    "reply": "Damenhaarschnitt (women's haircut) kushton nga 39 EUR.",
+    "language": "sq",
+    "tool_calls": [],
+    "elapsed_s": 0.0,
+    "provider": "deterministic_facts"
+   }
+  ]
+ },
+ {
+  "lang": "sq",
+  "scenario": "price_men_alias",
+  "turns": [
+   {
+    "user": "Sa kushton prerja për burra?",
+    "reply": "Herrenhaarschnitt (men's haircut) kushton nga 25 EUR.",
+    "language": "sq",
+    "tool_calls": [],
+    "elapsed_s": 0.0,
+    "provider": "deterministic_facts"
+   }
+  ]
+ },
+ {
+  "lang": "de",
+  "scenario": "discount_student",
+  "turns": [
+   {
+    "user": "Gibt es Rabatt für Studenten?",
+    "reply": "Unsere Rabatte: 10% Rabatt für Studenten und Senioren (Montag bis Donnerstag mit Ausweis).",
+    "language": "de",
+    "tool_calls": [],
+    "elapsed_s": 30.6,
+    "provider": "llamacpp:llama.cpp_local"
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "scenario": "discount_student",
+  "turns": [
+   {
+    "user": "Do you offer student discounts?",
+    "reply": "Our discounts: 10% Rabatt für Studenten und Senioren (Montag bis Donnerstag mit Ausweis). Our discounts: 10% Rabatt für Studenten und Senioren (Montag bis Donnerstag mit Ausweis). If you're a student or senior, please provide your name and contact information so I can assist you.",
+    "language": "en",
+    "tool_calls": [],
+    "elapsed_s": 22.9,
+    "provider": "llamacpp:llama.cpp_local"
+   }
+  ]
+ },
+ {
+  "lang": "sq",
+  "scenario": "discount_student",
+  "turns": [
+   {
+    "user": "A ka zbritje për studentët?",
+    "reply": "Për studentët, të gjëra të ndryshme janë të përshtatshme në të gjëra të fshinës. Për shkëmë të përshtatshme, bëri një pyetje për numër.",
+    "language": "sq",
+    "tool_calls": [],
+    "elapsed_s": 27.2,
+    "provider": "llamacpp:llama.cpp_local"
+   }
+  ]
+ },
+ {
+  "lang": "de",
+  "scenario": "booking_time_question",
+  "turns": [
+   {
+    "user": "Buche bitte einen Termin am 30.12.2026 um 14:00 für einen Damenhaarschnitt.",
+    "reply": "Soll ich den Termin “Damenhaarschnitt” 2026-12-30 14:00 buchen? Bitte antworten Sie mit Ja oder Nein.",
+    "language": "de",
+    "tool_calls": [
+     {
+      "name": "book_appointment",
+      "arguments": {
+       "start_at": "2026-12-30T14:00:00+01:00",
+       "duration_minutes": 60,
+       "service": "Damenhaarschnitt",
+       "notes": "30.12.2026 um 14:00"
+      },
+      "ok": false,
+      "error": "confirmation_required",
+      "duration_ms": 0.0
+     }
+    ],
+    "elapsed_s": 27.3,
+    "provider": "llamacpp:llama.cpp_local"
+   },
+   {
+    "user": "Nein.",
+    "reply": "In Ordnung, ich habe nichts gespeichert.",
+    "language": "de",
+    "tool_calls": [],
+    "elapsed_s": 0.0,
+    "provider": null
+   }
+  ]
+ },
+ {
+  "lang": "en",
+  "scenario": "booking_approve_free",
+  "turns": [
+   {
+    "user": "Book an appointment on December 29, 2026 at 11:00 for a women's haircut.",
+    "reply": "Shall I book the appointment “Damenhaarschnitt” 2026-12-29 11:00? Please answer yes or no.",
+    "language": "en",
+    "tool_calls": [
+     {
+      "name": "book_appointment",
+      "arguments": {
+       "start_at": "2026-12-29T11:00:00+01:00",
+       "duration_minutes": 30,
+       "service": "Damenhaarschnitt",
+       "notes": "December 29, 2026 at 11:00 for a women's haircut"
+      },
+      "ok": false,
+      "error": "confirmation_required",
+      "duration_ms": 0.0
+     }
+    ],
+    "elapsed_s": 27.3,
+    "provider": "llamacpp:llama.cpp_local"
+   },
+   {
+    "user": "Yes.",
+    "reply": "Your appointment is booked for 2026-12-29T10:00:00+00:00.",
+    "language": "en",
+    "tool_calls": [
+     {
+      "name": "book_appointment",
+      "arguments": {
+       "start_at": "2026-12-29T11:00:00+01:00",
+       "duration_minutes": 30,
+       "service": "Damenhaarschnitt",
+       "notes": "December 29, 2026 at 11:00 for a women's haircut"
+      },
+      "ok": true,
+      "error": null,
+      "duration_ms": 26.619
+     }
+    ],
+    "elapsed_s": 0.1,
+    "provider": "tool"
+   }
+  ]
+ },
+ {
+  "lang": "sq",
+  "scenario": "booking_approve_free",
+  "turns": [
+   {
+    "user": "Rezervo një termin më 29 dhjetor 2026 në orën 12:00 për prerje flokësh për femra.",
+    "reply": "A duhet ta rezervoj terminin “prerje flokësh për femra” 2026-12-29 12:00? Ju lutemi përgjigjuni po ose jo.",
+    "language": "sq",
+    "tool_calls": [
+     {
+      "name": "book_appointment",
+      "arguments": {
+       "start_at": "2026-12-29T12:00:00+01:00",
+       "duration_minutes": 60,
+       "service": "prerje flokësh për femra"
+      },
+      "ok": false,
+      "error": "confirmation_required",
+      "duration_ms": 0.0
+     }
+    ],
+    "elapsed_s": 25.0,
+    "provider": "llamacpp:llama.cpp_local"
+   },
+   {
+    "user": "Po.",
+    "reply": "Termini juaj është rezervuar për 2026-12-29T11:00:00+00:00.",
+    "language": "sq",
+    "tool_calls": [
+     {
+      "name": "book_appointment",
+      "arguments": {
+       "start_at": "2026-12-29T12:00:00+01:00",
+       "duration_minutes": 60,
+       "service": "prerje flokësh për femra"
+      },
+      "ok": true,
+      "error": null,
+      "duration_ms": 6.062
+     }
+    ],
+    "elapsed_s": 0.0,
+    "provider": "tool"
+   }
+  ]
+ },
+ {
+  "lang": "gheg",
+  "scenario": "booking_approve_free",
+  "turns": [
+   {
+    "user": "Rezervo termin më 29 dhjetor 2026 në 13:00 për prerje flokësh për femra.",
+    "reply": "Ich habe den Rückruf-Anruf-Nummer-Verweis nicht gefunden. Bitte geben Sie die Nummer wieder.",
+    "language": "de",
+    "tool_calls": [
+     {
+      "name": "request_callback",
+      "arguments": {
+       "reason": "Rezervert Termin më 29 dhjetor 2026 në 13:00 për prerje flokësh për femra",
+       "phone": "XXX XXX XXX XXX"
+      },
+      "ok": false,
+      "error": "invalid callback number",
+      "duration_ms": 0.149
+     }
+    ],
+    "elapsed_s": 29.9,
+    "provider": "llamacpp:llama.cpp_local"
+   },
+   {
+    "user": "Po.",
+    "reply": "Ich habe die Nummer wieder. Bitte geben Sie die Nummer wieder.",
+    "language": "de",
+    "tool_calls": [],
+    "elapsed_s": 8.3,
+    "provider": "llamacpp:llama.cpp_local"
+   }
+  ]
+ },
+ {
+  "lang": "de",
+  "scenario": "ticket_retry",
+  "turns": [
+   {
+    "user": "Erstelle bitte ein Support-Ticket. Betreff: V2 Final Retest Termin.",
+    "reply": "Ich habe das Callback-Nummer-Problem nochmal geprüft. Es ist keine gültige Nummer vorhanden. Dazu kann ich Ihnen keine verlässliche Auskunft geben.",
+    "language": "de",
+    "tool_calls": [
+     {
+      "name": "request_callback",
+      "arguments": {
+       "reason": "V2 Final Retest Termin",
+       "phone": "XXX"
+      },
+      "ok": false,
+      "error": "invalid callback number",
+      "duration_ms": 0.063
+     }
+    ],
+    "elapsed_s": 26.8,
+    "provider": "llamacpp:llama.cpp_local"
+   },
+   {
+    "user": "Ja.",
+    "reply": "Ihre Callback-Nummer ist nicht gültig. Ich kann Ihnen keine verlässliche Auskunft geben.",
+    "language": "de",
+    "tool_calls": [],
+    "elapsed_s": 9.9,
+    "provider": "llamacpp:llama.cpp_local"
+   }
+  ]
+ }
+]

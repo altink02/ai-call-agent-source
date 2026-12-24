@@ -671,3 +671,35 @@ model quality (gas safety, multi-service/SQ/Gheg, tool selection), agent
 reschedule/cancel, Reports UI, simulation modes and external WhatsApp remain
 open. Human listening NOT RUN; persistent Piper recommended (warm 161–210 ms
 vs legacy 2.2–3.7 s) but default stays legacy. Handed back to Arena.
+
+
+---
+
+## 16. Final release candidate `0507161` local acceptance (2026-12-24)
+
+Candidate `0507161` (final RC on `arena/f5ba8a97-ai-call-agent-source`, 27 commits
+after `865b62b`) deployed and verified; final tested code `a27d4aa` after 8
+bounded local commits (Chat & Listen DE/EN/SQ selector, STT beam 5 + domain
+prompt, shared Whisper model cache, capture robustness 1.0 s silence/no NS/hints,
+idempotent Alembic revisions, migration + Windows readiness tests, English
+ordinal dates / callback phone validation / callback promise guard / local-time
+confirmation). Gates: 717 backend tests, 22 vitest, ruff/mypy clean (123 files),
+production build; API `build_revision=a27d4aa`, DB at `adptvscn01`, backups
+`dev.db.pre-0507161-20261224-000654.bak` and `dev.db.pre-cleanup-20261224-083515.bak`.
+Full report: `docs/FINAL_LOCAL_ACCEPTANCE_V2.md` (Round 3); evidence:
+`docs/evidence/v2_0507161/`.
+
+**Verdict PARTIAL — not production ready.** PASS: gates, critical safety with
+real model (gas leak/smell DE/EN/SQ refused with emergency guidance; gas boiler
+work refused; price control 89 EUR), API modules (Reports filters, Contacts
+CRUD/tags/DNC, Calls detail/transcript/events, 9 adaptive presets + 40-case
+corpus, correction examples, WhatsApp config read), adaptive run (13.1 s, saved,
+scorer flagged unverified price), audio simulation (score 1.0), persistent Piper
+(warm 127–214 ms vs legacy 1.4–2.0 s), browser routes/theme/mobile. Open:
+SQ/Gheg model quality, tool routing (DE ticket → callback, Gheg booking →
+callback), booked confirmation still UTC ISO, EN discount repetition, invented
+price on agent without facts, Live Voice latency (median first_audio 7.1 s vs
+3–5 s target; SQ 30.4 s), Piper worker restarts=3. Human microphone/listening
+NOT_RUN; WhatsApp live/telephony EXTERNAL_BLOCKED; Chat & Listen replay not
+re-clicked on final candidate (verified Round 2). Docker closed, RAM 5.05/15.66
+GB free, commit 4.66 GB free, disk 15.86 GiB free; no model downloaded.

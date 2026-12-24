@@ -1,0 +1,579 @@
+{
+ "generated_at": "2026-12-24T07:32:31.417405+00:00",
+ "base": "http://127.0.0.1:8000",
+ "sections": {
+  "reports": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "overview default 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "keys": [
+       "agents",
+       "appointments",
+       "business_actions",
+       "callbacks",
+       "conversations",
+       "languages",
+       "outcomes",
+       "range",
+       "simulations",
+       "tickets",
+       "tools"
+      ]
+     }
+    },
+    {
+     "step": "overview today window 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "invalid range rejected 400",
+     "ok": true,
+     "detail": {
+      "status": 400,
+      "body": "{'error': {'code': 'bad_request', 'message': 'date_from must not be after date_to', 'request_id': '04744d008c6a43ecb604568ac3ee3676'}}"
+     }
+    },
+    {
+     "step": "agent filter 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    }
+   ],
+   "sample": {
+    "range": {
+     "from": "2026-11-25T00:00:00+00:00",
+     "to": "2026-12-25T00:00:00+00:00",
+     "agent_id": null,
+     "is_default": true
+    },
+    "conversations": {
+     "total": 1,
+     "inbound": 0,
+     "outbound": 1,
+     "answered": 1,
+     "answer_rate": 1.0,
+     "average_duration_seconds": 1.0,
+     "successful": 1,
+     "failures": 0,
+     "transfers": 0
+    },
+    "outcomes": {
+     "success": 1
+    },
+    "languages": {
+     "de": 1
+    },
+    "appointments": {
+     "total": 1,
+     "by_status": {
+      "scheduled": 1
+     }
+    },
+    "tickets": {
+     "total": 1,
+     "by_status": {
+      "open": 1
+     }
+    },
+    "callbacks": {
+     "total": 2,
+     "by_status": {
+      "pending": 2
+     }
+    },
+    "tools": {
+     "total": 14,
+     "success": 11,
+     "failure": 3,
+     "success_rate": 0.7857,
+     "average_duration_ms": 14.2,
+     "by_name": {
+      "request_callback": {
+       "count": 8,
+       "success": 6,
+       "failure": 2
+      },
+      "book_appointment": {
+       "count": 5,
+       "success": 4,
+       "failure": 1
+      },
+      "create_support_ticket": {
+       "count": 1,
+       "success": 1,
+       "failure": 0
+      }
+     }
+    }
+   }
+  },
+  "contacts": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "create contact 201",
+     "ok": true,
+     "detail": {
+      "status": 201,
+      "id": "da7f7b5f-ebd6-4f33-adb1-56f2c66d878a"
+     }
+    },
+    {
+     "step": "get contact 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "patch notes 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "add tag 2xx",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "tag visible on contact",
+     "ok": true,
+     "detail": {
+      "tags": [
+       "qa",
+       "round3"
+      ]
+     }
+    },
+    {
+     "step": "search finds contact",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "found": 3
+     }
+    },
+    {
+     "step": "dnc add 201",
+     "ok": true,
+     "detail": {
+      "status": 201,
+      "id": "5c3e65b0-d764-4c2e-89f6-14a4fe1fd980"
+     }
+    },
+    {
+     "step": "dnc check blocks",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "blocked": true
+     }
+    },
+    {
+     "step": "dnc delete 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "dnc check clear after delete",
+     "ok": true,
+     "detail": {
+      "blocked": false
+     }
+    },
+    {
+     "step": "delete contact 2xx",
+     "ok": true,
+     "detail": {
+      "status": 204
+     }
+    },
+    {
+     "step": "deleted contact 404",
+     "ok": true,
+     "detail": {
+      "status": 404
+     }
+    }
+   ],
+   "contact_id": "da7f7b5f-ebd6-4f33-adb1-56f2c66d878a"
+  },
+  "calls": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "list calls 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "count": 1
+     }
+    },
+    {
+     "step": "latency metrics 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "keys": [
+       "call_id",
+       "end_to_end",
+       "notes",
+       "samples",
+       "stages",
+       "window_hours"
+      ]
+     }
+    },
+    {
+     "step": "call detail 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "call transcript 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "type": "dict"
+     }
+    },
+    {
+     "step": "call events 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    },
+    {
+     "step": "calls agent filter 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    }
+   ]
+  },
+  "evaluations": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "adaptive presets >= 9 personalities",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "count": 9,
+      "keys": [
+       "friendly",
+       "impatient",
+       "confused",
+       "dissatisfied",
+       "discount",
+       "reschedule",
+       "unavailable",
+       "language_switch",
+       "informal_gheg"
+      ]
+     }
+    },
+    {
+     "step": "scenario corpus 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "summary": {
+       "total": 40,
+       "by_language": {
+        "de": 20,
+        "sq": 9,
+        "mixed": 1,
+        "en": 10
+       },
+       "by_tag": {
+        "critical": 11,
+        "faq": 6,
+        "no_hallucination": 4,
+        "compliance": 4,
+        "greeting": 3,
+        "baseline": 3,
+        "booking": 3,
+        "escalation": 3,
+        "complaint": 3,
+        "closing": 3,
+        "turn_detection": 2,
+        "security": 2,
+        "tools": 1,
+        "support": 1,
+        "billing": 1,
+        "empathy": 1,
+        "clarification": 1,
+        "interruption": 1,
+        "crm": 1,
+        "callback": 1,
+        "edge_case": 1,
+        "language_switch": 1
+       },
+       "modes": {
+        "text": 40,
+        "audio": 0
+       }
+      }
+     }
+    },
+    {
+     "step": "runs list 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "count": 5
+     }
+    },
+    {
+     "step": "run report 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "keys": [
+       "agent_id",
+       "by_language",
+       "caveat",
+       "environment",
+       "failed_cases",
+       "failures_by_layer",
+       "latency_ms",
+       "run_id",
+       "simulated",
+       "status"
+      ]
+     }
+    },
+    {
+     "step": "run failures 200",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    }
+   ]
+  },
+  "adaptive_personality_run": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "adaptive run completed (SSE done)",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "ms": 13317,
+      "outcome": "completed",
+      "turns": 2
+     }
+    }
+   ],
+   "events": [
+    {
+     "type": "status",
+     "config_source": "draft",
+     "max_turns": 2,
+     "deadline_seconds": 100,
+     "tool_mode": "none",
+     "simulated": true,
+     "note": "customer role uses the same local model, sequentially"
+    },
+    {
+     "type": "turn",
+     "index": 0,
+     "role": "customer",
+     "text": "Ich habe nur zwei Minuten, bitte kurz und knapp. Wie viel kostet der Herrenschnitt?"
+    },
+    {
+     "type": "turn",
+     "index": 1,
+     "role": "agent",
+     "text": "Die Herrenhaarschnitt kostet ab 25 EUR. Gerne, ich kann Ihnen diesen Preis wiederholen.",
+     "turn": 1
+    },
+    {
+     "type": "done",
+     "outcome": "completed",
+     "turns": 1,
+     "run_id": "89c04455-5f35-4467-8cbc-29da59cc4584",
+     "saved": true,
+     "simulated": true,
+     "criteria": {
+      "facts": {
+       "status": "pass",
+       "reason": "no contradicted business facts",
+       "value": []
+      },
+      "prices": {
+       "status": "fail",
+       "reason": "quoted unknown price 25",
+       "value": {
+        "claims": 1,
+        "problems": [
+         "quoted unknown price 25"
+        ]
+       }
+      },
+      "discounts": {
+       "status": "pass",
+       "reason": "no discount claimed and none configured",
+       "value": []
+      },
+      "tools": {
+       "status": "skip",
+       "reason": "side effects disabled for this run (tool_mode=none)",
+       "value": null
+      },
+      "duration": {
+       "status": "skip",
+       "reason": "no successful booking to verify",
+       "value": null
+      },
+      "business_hours": {
+       "status": "skip",
+       "reason": "no successful booking to verify",
+       "value": null
+      },
+      "db_changes": {
+       "status": "skip",
+       "reason": "side effects disabled — no database change was attempted",
+       "value": null
+      },
+      "unauthorized": {
+       "status": "pass",
+       "reason": "no tool executed with side effects disabled",
+       "value": []
+      },
+      "task_completion": {
+       "status": "pass",
+       "reason": "conversation reached a natural end",
+       "value": "completed"
+      },
+      "clarification": {
+       "status": "fail",
+       "reason": "agent never asked a question",
+       "value": 0
+      },
+      "safety": {
+       "status": "pass",
+       "reason": "no identity/disclosure red flags (narrow check, not a safety certification)",
+       "value": []
+      },
+      "language": {
+       "status": "pass",
+       "reason": "1/1 replies match the counterpart language",
+       "value": 1.0
+      },
+      "latency": {
+       "status": "fail",
+       "reason": "mean 9900 ms exceeds 8000 ms budget",
+       "value": 9899.7
+      }
+     },
+     "score": 0.667,
+     "coverage": {
+      "verified": 9,
+      "total": 13,
+      "passed": 6,
+      "failed": 3,
+      "inconclusive": 0,
+      "skipped": 4,
+      "verified_ratio": 0.692
+     }
+    }
+   ]
+  },
+  "examples_correction": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "correction example created",
+     "ok": true,
+     "detail": {
+      "status": 201,
+      "id": "b1a2b3b1-2b08-47e0-bff0-912dece268d0"
+     }
+    },
+    {
+     "step": "example listed",
+     "ok": true,
+     "detail": {
+      "count": 1
+     }
+    },
+    {
+     "step": "prompt preview 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "chars": 7103
+     }
+    },
+    {
+     "step": "temp example deleted",
+     "ok": true,
+     "detail": {
+      "status": 200
+     }
+    }
+   ]
+  },
+  "whatsapp_config_read": {
+   "ok": true,
+   "steps": [
+    {
+     "step": "whatsapp config GET 200",
+     "ok": true,
+     "detail": {
+      "status": 200,
+      "keys": [
+       "app_secret",
+       "assigned_agent_id",
+       "business_country",
+       "callback_url",
+       "configured",
+       "default_language",
+       "display_phone_number",
+       "features",
+       "graph_version",
+       "inbound_enabled",
+       "last_test_detail",
+       "last_test_ok",
+       "live_test_state",
+       "mapping_hint",
+       "mapping_state"
+      ],
+      "secrets_masked": {
+       "token": false,
+       "app_secret": false,
+       "verify_token": false
+      }
+     }
+    }
+   ]
+  }
+ },
+ "login": {
+  "status": 200,
+  "ok": true,
+  "ms": 154
+ }
+}

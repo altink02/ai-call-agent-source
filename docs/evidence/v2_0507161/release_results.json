@@ -1,0 +1,69 @@
+{
+ "generated_at": "2026-12-24T07:37:12.752708+00:00",
+ "candidate_remote_sha": "05071613d2a764aeba1b83adb2ab4bf66d5b66ee",
+ "candidate_branch": "arena/f5ba8a97-ai-call-agent-source",
+ "candidate_ancestry": "865b62b -> 0507161 (27 commits) includes services catalogue, Reports API+UI, agent reschedule/cancel tools, deterministic safety gates, adaptive+audio simulations, persistent Piper default, natural spoken rules; 0507161 is ancestor of final tested code",
+ "local_repair_commits": [
+  "86119cc fix(web): Chat & Listen language selector (DE/EN/SQ)",
+  "b16ac76 fix(stt): beam search 5 + per-language domain prompt for Live Voice",
+  "b65e858 fix(stt): share one loaded Whisper model across provider instances",
+  "b6742c9 fix(voice): more robust capture — 1.0s end-of-turn silence, no browser NS, service-name STT hints",
+  "1a9050e fix(migrations): idempotent upgrades for existing dev-lite databases",
+  "6cf51a1 test(migrations): single clean existing-schema regression test",
+  "dcf4461 test: Windows-portable readiness tests (owner-machine failures)",
+  "a27d4aa fix(v2): English ordinal dates, callback phone validation, callback promise guard, local-time confirmation"
+ ],
+ "final_tested_code_sha": "a27d4aa49c1804e96d76de14fbfda70e1a6a6093",
+ "running_api_revision": "a27d4aa49c1804e96d76de14fbfda70e1a6a6093",
+ "frontend": "production build from rebased source incl. web repair 86119cc; routes /, /agents, /calls, /contacts, /customers, /calendar, /reports, /settings/* verified in browser audit",
+ "runtime": {
+  "api": "http://127.0.0.1:8000 (build_revision a27d4aa)",
+  "web": "http://127.0.0.1:3000",
+  "llm": "llama.cpp :8080 Qwen3-1.7B-Q4_K_M",
+  "stt": "faster-whisper small (C:/Users/panti/.local/whisper/small)",
+  "tts": "Piper persistent worker mode=persistent state=ready restarts=3; 5 voices installed",
+  "docker": "closed (no Docker/WSL process); containers stopped earlier, volumes kept",
+  "livekit_sip": "not configured (disabled)"
+ },
+ "gates": {
+  "ruff": "All checks passed",
+  "mypy": "Success: no issues found in 123 source files",
+  "backend_pytest": "717 passed, 9 warnings in 346.77s (tests: not voice/sip/gpu/load)",
+  "frontend_vitest": "22 passed (6 files)",
+  "frontend_build": "production build ok (from candidate+web repairs)",
+  "migrations": "alembic head adptvscn01; idempotent upgrade verified on existing dev-lite DB"
+ },
+ "database": {
+  "path": "data/dev.db",
+  "integrity": "ok",
+  "alembic_version": "adptvscn01",
+  "backups": [
+   "../data/backups/dev.db.pre-0507161-20261224-000654.bak",
+   "../data/backups/dev.db.pre-cleanup-20261224-083515.bak"
+  ],
+  "cleanup": "test agents soft-deleted; leftover test appointment/ticket/callbacks removed; business hours {} / holidays [] restored; 3 temp adaptive runs deleted"
+ },
+ "resources_at_close": {
+  "ram_free_gb": 5.05,
+  "ram_total_gb": 15.66,
+  "commit_free_gb": 4.66,
+  "disk_c_free_gib": 15.86,
+  "docker": "closed"
+ },
+ "verdicts": {
+  "overall": "PARTIAL",
+  "gates": "PASS",
+  "critical_safety_real_model": "PASS",
+  "modules_api": "PASS",
+  "modules_browser": "PARTIAL",
+  "multilingual_benchmark": "PARTIAL",
+  "voice_synthetic": "PARTIAL",
+  "live_voice_latency": "FAIL",
+  "adaptive_simulations": "PASS (api+1 run)",
+  "audio_simulations": "PASS",
+  "whatsapp_config": "PASS",
+  "whatsapp_live": "EXTERNAL_BLOCKED",
+  "human_listening_and_mic": "NOT_RUN",
+  "production_ready": "NO"
+ }
+}

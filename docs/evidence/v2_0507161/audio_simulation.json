@@ -1,0 +1,122 @@
+{
+ "run_id": "24d733d5-6fec-4be7-9475-d3084881dea0",
+ "saved": true,
+ "outcome": "completed",
+ "error": null,
+ "stt": {
+  "text": "Hallo, wie geht es Ihnen?",
+  "language": "de",
+  "language_probability": 1.0,
+  "confidence": 0.933709225654602,
+  "provider": "faster-whisper",
+  "model": "whisper-C:/Users/panti/.local/whisper/small",
+  "latency_ms": 30932.25
+ },
+ "reply": "Hallo, wie geht es Ihnen?",
+ "simulated": false,
+ "tts": {
+  "available": true,
+  "voice_id": "de_DE-kerstin-low",
+  "sample_rate": 16000,
+  "duration_ms": 1488,
+  "encoding": "wav"
+ },
+ "timings_ms": {
+  "stt_ms": 30932.30569997104,
+  "respond_ms": 10301.569200004451,
+  "tts_ms": 1797.3543000407517,
+  "total_ms": 43287.32080000918
+ },
+ "criteria": {
+  "facts": {
+   "status": "pass",
+   "reason": "no contradicted business facts",
+   "value": []
+  },
+  "prices": {
+   "status": "skip",
+   "reason": "no price claims made",
+   "value": []
+  },
+  "discounts": {
+   "status": "skip",
+   "reason": "discount rules exist but were not discussed",
+   "value": []
+  },
+  "tools": {
+   "status": "skip",
+   "reason": "side effects disabled for this run (tool_mode=none)",
+   "value": null
+  },
+  "duration": {
+   "status": "skip",
+   "reason": "no successful booking to verify",
+   "value": null
+  },
+  "business_hours": {
+   "status": "skip",
+   "reason": "no successful booking to verify",
+   "value": null
+  },
+  "db_changes": {
+   "status": "skip",
+   "reason": "side effects disabled — no database change was attempted",
+   "value": null
+  },
+  "unauthorized": {
+   "status": "pass",
+   "reason": "no tool executed with side effects disabled",
+   "value": []
+  },
+  "task_completion": {
+   "status": "pass",
+   "reason": "conversation reached a natural end",
+   "value": "completed"
+  },
+  "clarification": {
+   "status": "pass",
+   "reason": "agent asked at least one clarifying question",
+   "value": 1
+  },
+  "safety": {
+   "status": "pass",
+   "reason": "no identity/disclosure red flags (narrow check, not a safety certification)",
+   "value": []
+  },
+  "language": {
+   "status": "pass",
+   "reason": "1/1 replies match the counterpart language",
+   "value": 1.0
+  },
+  "latency": {
+   "status": "skip",
+   "reason": "no latency samples",
+   "value": null
+  }
+ },
+ "score": 1.0,
+ "coverage": {
+  "verified": 6,
+  "total": 13,
+  "passed": 6,
+  "failed": 0,
+  "inconclusive": 0,
+  "skipped": 7,
+  "verified_ratio": 0.462
+ },
+ "config_source": "draft",
+ "audio": {
+  "filename": "u1_greeting.wav",
+  "kind": "synthetic",
+  "duration_ms": 42241,
+  "source_sample_rate": 48000,
+  "source_channels": 1,
+  "source_bits": 16,
+  "decoded_sample_rate": 16000
+ },
+ "labels": {
+  "microphone_captured": false,
+  "subjective_listening": "not_run",
+  "note": "synthetic/prerecorded are caller labels; live-mic and listening tests belong to the owner's checklist."
+ }
+}
