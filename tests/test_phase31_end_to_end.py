@@ -252,7 +252,9 @@ class TestTicketConfirmationWorkflow:
             {"tool_calls": [{"name": "create_support_ticket", "arguments": {"subject": "Reklamation Haarfarbe"}}]},
         ])
         session = _make_session(router, tenant_id, db_session)
-        first = await session.respond("Mein Termin muss verschoben werden.")
+        # Ticket-intent wording: the intent layer must not intercept a model
+        # that CHOSE the ticket tool (V2.1 O2 only blocks contradictions).
+        first = await session.respond("Erstelle bitte ein Support-Ticket. Betreff: Termin verschieben.")
         assert "Termin verschieben" in first.reply
         # Caller changes the request; the model proposes the tool with new arguments.
         second = await session.respond("Eigentlich geht es um eine Reklamation meiner Haarfarbe.")
@@ -792,11 +794,21 @@ class TestCompleteDemonstration:
         await db_session.flush()
         router = _ScriptedRouter([
             {"tool_calls": [{"name": "request_callback", "arguments": {"phone": "+491705550001", "reason": "Rückruf"}}]},
-            {"text": "Your callback request is saved."},  # no reference in model text
+            {"text": "Your callback request is saved."},  # never used: approval skips the model
         ])
         session = _make_session(router, tenant_id, db_session, call_id=call.id, language="en")
         spoken: list[str] = []
-        result = await session.respond("Please call me back.", on_delta=spoken.append)
+        # V2.1 O5: the callback row is a business action — the caller must
+        # approve it first; the question names the exact number.
+        first = await session.respond("Please call me back.", on_delta=spoken.append)
+        assert session._pending_action is not None
+        assert "?" in first.reply and "yes" in first.reply.lower()
+        assert "+491705550001" in first.reply
+        rows = await _callback_rows(db_session, tenant_id)
+        assert not any(r.phone == "+491705550001" for r in rows)
+
+        spoken.clear()
+        result = await session.respond("Yes, please.", on_delta=spoken.append)
         rows = await _callback_rows(db_session, tenant_id)
         row = next(r for r in rows if r.phone == "+491705550001")
         assert row.status == CallbackStatus.PENDING

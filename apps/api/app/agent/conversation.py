@@ -49,8 +49,11 @@ from tool_sdk import ToolContext, ToolRegistry, ToolResult
 from app.agent.fact_guard import (
     FactIndex,
     TurnGuard,
+    _lang_of,
+    _scrub_iso_datetimes,
     booking_refusal,
     evidence_from_executions,
+    neutral,
     render_confirmation,
     service_duration,
 )
@@ -463,9 +466,15 @@ _ACTION_SUBJECTS: dict[str, dict[str, str]] = {
         "sq": "A duhet ta anuloj terminin {detail}? Ju lutemi përgjigjuni po ose jo.",
     },
     "request_callback": {
-        "de": "Soll ich einen Rückruf für Sie vormerken? Bitte antworten Sie mit Ja oder Nein.",
-        "en": "Shall I note a callback for you? Please answer yes or no.",
-        "sq": "A duhet të regjistroj një thirrje kthyese për ju? Ju lutemi përgjigjuni po ose jo.",
+        "de": (
+            "Soll ich einen Rückruf für {detail} vormerken? "
+            "Bitte antworten Sie mit Ja oder Nein."
+        ),
+        "en": "Shall I note a callback for {detail}? Please answer yes or no.",
+        "sq": (
+            "A duhet të regjistroj një thirrje kthyese për {detail}? "
+            "Ju lutemi përgjigjuni po ose jo."
+        ),
     },
 }
 
@@ -495,7 +504,9 @@ def _confirmation_question(
     action: str, arguments: dict[str, Any], language: str, timezone: str | None = None
 ) -> str:
     """Localized confirmation question for a proposed action (server-owned wording)."""
-    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
+    # _lang_of maps gheg/tosk → sq so an Albanian variant never falls into the
+    # German branch (Round-3 O4).
+    lang = _lang_of(language)
     subject = str(arguments.get("subject") or "").strip()[:120]
     if action == "create_support_ticket":
         if lang == "en":
@@ -519,6 +530,16 @@ def _confirmation_question(
             detail = f"“{shown}”" if not service else f"“{service}” {shown}"
         elif service:
             detail = f"“{service}”"
+        elif action == "request_callback":
+            # Name the EXACT number the caller is approving — an unreliable
+            # transcript must never choose the number silently (V2.1 O5).
+            phone = str(arguments.get("phone") or "").strip()
+            if phone:
+                detail = f"“{phone}”"
+            else:
+                detail = {"de": "Sie", "en": "you", "sq": "ju"}.get(
+                    lang if lang in ("de", "en", "sq") else "de", "Sie"
+                )
         detail = detail or ""
         template = _ACTION_SUBJECTS[action][lang if lang in ("de", "en", "sq") else "de"]
         if detail:
@@ -637,6 +658,9 @@ class AgentSession:
         #: Server-owned pending action waiting for the caller's explicit yes/no. Bound
         #: to this session/action/customer/argument set; never set from model output.
         self._pending_action: _PendingAction | None = None
+        #: Last caller turn — structured intent validation (V2.1 O2) compares
+        #: the model's chosen tool against the caller's own words.
+        self._last_user_text = ""
         self.disclosures_played: list[str] = []
         self._current_task: asyncio.Task[Any] | None = None
         self._started = time.monotonic()
@@ -891,6 +915,7 @@ class AgentSession:
         result.language = self.language
 
         self.history.append(ChatMessage.user(user_text))
+        self._last_user_text = user_text
 
         # 1b. Server-owned pending action: an explicit yes/no answer either executes
         # exactly the proposed action with its bound arguments or cancels it. Any
@@ -1087,6 +1112,11 @@ class AgentSession:
                 data.get("status"),
                 self.language,
             )
+            # Defense in depth: never speak a raw stored instant, whatever the
+            # tool put into its reference (Round-3 O3).
+            confirmation = _scrub_iso_datetimes(
+                confirmation, ZoneInfo(self.config.timezone or "UTC")
+            )
         if confirmation:
             reply = confirmation
         elif not execution.ok and execution.spoken:
@@ -1153,6 +1183,7 @@ class AgentSession:
         iterations = 0
         tool_total_ms = 0.0
         pending_question: str | None = None
+        clarification: str | None = None
 
         while iterations <= self.config.max_tool_iterations:
             iterations += 1
@@ -1256,6 +1287,12 @@ class AgentSession:
             text = "".join(text_parts).strip()
             final_text = text
 
+            if pending_calls:
+                # V2.1 O2: structured intent validation — a write tool that
+                # contradicts the caller's own words never executes (it is
+                # corrected when the right tool's arguments are derivable,
+                # otherwise replaced by a clarification question).
+                pending_calls, clarification = self._reconcile_intent(pending_calls)
             if not pending_calls:
                 break
 
@@ -1298,6 +1335,11 @@ class AgentSession:
             # text that claimed success before confirmation was held by the guard and
             # is discarded (no evidence exists yet).
             final_text = guard.emit_fallback(pending_question, evidence)
+        elif clarification is not None:
+            # V2.1 O2: the model's write tool contradicted the caller's own
+            # words; it never executed — the clarification question is the
+            # reply (any earlier executions are read-only and evidence-free).
+            final_text = guard.emit_fallback(clarification, evidence)
         else:
             approved = guard.flush(evidence)
             if approved:
@@ -1306,6 +1348,11 @@ class AgentSession:
                 final_text = guard.emit_fallback(
                     executions[-1].spoken or _tool_only_reply(self.language), evidence
                 )
+            elif text.strip():
+                # Fail-closed (V2.1 O6): the guard approved nothing while the
+                # model DID produce text — the raw text must never leak around
+                # the gate. Honest neutral instead.
+                final_text = neutral(self.language)
 
         guard_ms += (time.perf_counter() - guard_flush_started_at) * 1000
         result.latency["validation_ms"] = round(guard_ms, 1)
@@ -1338,6 +1385,64 @@ class AgentSession:
             default=str,
         )
         return hashlib.sha256(payload.encode("utf-8")).hexdigest()
+
+    def _reconcile_intent(self, calls: list[ToolCall]) -> tuple[list[ToolCall], str | None]:
+        """V2.1 O2 — validate the model's write-tool choice against the caller's words.
+
+        Returns the calls that may execute plus an optional clarification reply.
+        A write tool from a DIFFERENT action family than the one the caller
+        clearly asked for never executes:
+
+        * ticket intent + wrong tool → substituted with ``create_support_ticket``
+          (subject derived from the caller's own text — explicit ``Betreff:``);
+        * booking/callback intent + wrong tool → nothing executes; a
+          clarification question in the active language replaces the reply
+          (booking slots and phone numbers are never guessed).
+
+        Read-only tools and calls whose family matches the detected intent are
+        untouched, as is everything when no single action intent is detected.
+        """
+        from app.agent.intent import (
+            ACTION_TOOL_INTENT,
+            Intent,
+            clarification_reply,
+            detect_intent,
+            ticket_subject_from,
+        )
+
+        intent = detect_intent(self._last_user_text)
+        if intent is Intent.NONE:
+            return calls, None
+        wrong = [
+            call
+            for call in calls
+            if (family := ACTION_TOOL_INTENT.get(call.name)) is not None
+            and family is not intent
+        ]
+        if not wrong:
+            return calls, None
+        if intent is Intent.TICKET and "create_support_ticket" in set(
+            self.config.enabled_tools or []
+        ):
+            corrected = ToolCall(
+                id=f"intent-{uuid.uuid4().hex[:8]}",
+                name="create_support_ticket",
+                arguments={
+                    "subject": ticket_subject_from(self._last_user_text),
+                    "description": (self._last_user_text or "")[:4000],
+                    "priority": "normal",
+                },
+            )
+            kept = [
+                call
+                for call in calls
+                if (family := ACTION_TOOL_INTENT.get(call.name)) is None
+                or family is intent
+            ]
+            return [*kept, corrected], None
+        # Arguments are not derivable safely (booking slot, callback number):
+        # execute NOTHING this turn and ask instead.
+        return [], clarification_reply(intent, self.language)
 
     async def _execute_tool(self, call: ToolCall, *, approved: bool = False) -> ToolExecution:
         from app.agent.state import CallState
@@ -1447,6 +1552,7 @@ class AgentSession:
             call_id=self.config.call_id,
             contact_id=self.config.contact_id,
             language=self.language,
+            timezone=self.config.timezone or "UTC",
             permissions=self.config.permissions,
             confirmed=confirmed,
             services={**self.tool_services, **self._derived_services},

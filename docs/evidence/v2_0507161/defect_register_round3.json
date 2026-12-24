@@ -1,146 +1,175 @@
 [
- {
-  "id": "R1",
-  "severity": "medium",
-  "area": "stt",
-  "summary": "Live Voice STT misheard domain words; default beam 1",
-  "status": "FIXED b16ac76",
-  "regression": "tests for stt prompt/beam"
- },
- {
-  "id": "R2",
-  "severity": "high",
-  "area": "stt",
-  "summary": "Each provider instance loaded its own Whisper model -> memory pressure/bad allocation",
-  "status": "FIXED b65e858",
-  "regression": "tests/test_whisper_cache.py"
- },
- {
-  "id": "R3",
-  "severity": "high",
-  "area": "voice/capture",
-  "summary": "0.65s end-of-turn cut speech; browser noise suppression degraded mic",
-  "status": "FIXED b6742c9",
-  "regression": "voice pipeline tests + synthetic sessions"
- },
- {
-  "id": "R4",
-  "severity": "high",
-  "area": "migrations",
-  "summary": "Alembic upgrade failed 'table call_permissions already exists' on create_all dev-lite DB",
-  "status": "FIXED 1a9050e",
-  "regression": "tests/integration/test_migrations.py"
- },
- {
-  "id": "R5",
-  "severity": "low",
-  "area": "tests",
-  "summary": "Readiness tests used /bin/true and failed on Windows",
-  "status": "FIXED dcf4461",
-  "regression": "tests/test_runtime_indicators.py, tests/test_piper_persistent.py"
- },
- {
-  "id": "R6",
-  "severity": "high",
-  "area": "facts/dates",
-  "summary": "English ordinal dates (December 24th) not parsed; placeholder callback phone stored; callback promise paraphrase missed; confirmation showed raw ISO with wrong offset",
-  "status": "FIXED a27d4aa",
-  "regression": "tests/test_ai_safety_facts.py, test_phase31_correctness.py, test_phase31_end_to_end.py"
- },
- {
-  "id": "R7",
-  "severity": "medium",
-  "area": "web",
-  "summary": "Chat & Listen had no language selector (only agent default)",
-  "status": "FIXED 86119cc",
-  "regression": "browser audit"
- },
- {
-  "id": "O1",
-  "severity": "high",
-  "area": "model/language",
-  "summary": "Standard Albanian discount answer garbled; Gheg mostly German fallback/garbled; SQ synthetic utterance misrecognized and echoed",
-  "status": "OPEN",
-  "owner": "Arena (model/prompt)"
- },
- {
-  "id": "O2",
-  "severity": "high",
-  "area": "tools",
-  "summary": "Tool selection: DE ticket request routed to request_callback; Gheg booking routed to request_callback; guarded invalid phone but wrong tool",
-  "status": "OPEN",
-  "owner": "Arena (prompt/tool routing)"
- },
- {
-  "id": "O3",
-  "severity": "medium",
-  "area": "confirmation",
-  "summary": "Final booked confirmation still prints UTC ISO (2026-12-29T10:00:00+00:00) instead of local business time (question is now local)",
-  "status": "OPEN",
-  "owner": "Arena"
- },
- {
-  "id": "O4",
-  "severity": "medium",
-  "area": "model/language",
-  "summary": "EN discount reply repeats the German fact sentence twice and mixes languages",
-  "status": "OPEN",
-  "owner": "Arena"
- },
- {
-  "id": "O5",
-  "severity": "medium",
-  "area": "voice/latency",
-  "summary": "Synthetic Live Voice first_audio: DE 7.1s, EN 3.7s, SQ 30.4s; STT 3.4-4.6s; first STT call cold 30.9s; median 7.1s misses 3-5s target, p95 target unproven (n=3)",
-  "status": "OPEN",
-  "owner": "Arena"
- },
- {
-  "id": "O6",
-  "severity": "high",
-  "area": "model/quality",
-  "summary": "Owner agent without configured business facts quoted an invented price (25 EUR); adaptive scorer flagged quoted unknown price 25 (P3.1-Q1)",
-  "status": "OPEN",
-  "owner": "Arena"
- },
- {
-  "id": "O7",
-  "severity": "low",
-  "area": "voice/piper",
-  "summary": "tts_worker restarts=3 during long runs (persistent Piper recovers; state ready)",
-  "status": "OPEN",
-  "owner": "Arena"
- },
- {
-  "id": "O8",
-  "severity": "info",
-  "area": "web",
-  "summary": "/settings/channels/whatsapp is not a route (404); WhatsApp config lives on /settings/channels card; audit guessed URL",
-  "status": "NOT_A_DEFECT",
-  "owner": "-"
- },
- {
-  "id": "O9",
-  "severity": "info",
-  "area": "voice/human",
-  "summary": "Human microphone capture and subjective listening NOT_RUN (owner did not participate)",
-  "status": "NOT_RUN",
-  "owner": "owner"
- },
- {
-  "id": "O10",
-  "severity": "high",
-  "area": "whatsapp/telephony",
-  "summary": "Live WhatsApp Graph/webhook delivery needs Meta credentials + public HTTPS callback; live campaign dialling needs telephony transport and voice-worker conversation loop",
-  "status": "EXTERNAL_BLOCKED",
-  "owner": "owner/Arena"
- },
- {
-  "id": "O11",
-  "severity": "low",
-  "area": "reports",
-  "summary": "Reports API+UI now present (1cca307); filters verified at API level; report numbers for simulated vs live separated; deep UI filter interactions NOT_RUN",
-  "status": "PARTIAL",
-  "owner": "Arena"
- }
+  {
+    "id": "R1",
+    "severity": "medium",
+    "area": "stt",
+    "summary": "Live Voice STT misheard domain words; default beam 1",
+    "status": "FIXED b16ac76",
+    "regression": "tests for stt prompt/beam"
+  },
+  {
+    "id": "R2",
+    "severity": "high",
+    "area": "stt",
+    "summary": "Each provider instance loaded its own Whisper model -> memory pressure/bad allocation",
+    "status": "FIXED b65e858",
+    "regression": "tests/test_whisper_cache.py"
+  },
+  {
+    "id": "R3",
+    "severity": "high",
+    "area": "voice/capture",
+    "summary": "0.65s end-of-turn cut speech; browser noise suppression degraded mic",
+    "status": "FIXED b6742c9",
+    "regression": "voice pipeline tests + synthetic sessions"
+  },
+  {
+    "id": "R4",
+    "severity": "high",
+    "area": "migrations",
+    "summary": "Alembic upgrade failed 'table call_permissions already exists' on create_all dev-lite DB",
+    "status": "FIXED 1a9050e",
+    "regression": "tests/integration/test_migrations.py"
+  },
+  {
+    "id": "R5",
+    "severity": "low",
+    "area": "tests",
+    "summary": "Readiness tests used /bin/true and failed on Windows",
+    "status": "FIXED dcf4461",
+    "regression": "tests/test_runtime_indicators.py, tests/test_piper_persistent.py"
+  },
+  {
+    "id": "R6",
+    "severity": "high",
+    "area": "facts/dates",
+    "summary": "English ordinal dates (December 24th) not parsed; placeholder callback phone stored; callback promise paraphrase missed; confirmation showed raw ISO with wrong offset",
+    "status": "FIXED a27d4aa",
+    "regression": "tests/test_ai_safety_facts.py, test_phase31_correctness.py, test_phase31_end_to_end.py"
+  },
+  {
+    "id": "R7",
+    "severity": "medium",
+    "area": "web",
+    "summary": "Chat & Listen had no language selector (only agent default)",
+    "status": "FIXED 86119cc",
+    "regression": "browser audit"
+  },
+  {
+    "id": "O1",
+    "severity": "high",
+    "area": "model/language",
+    "summary": "Standard Albanian discount answer garbled; Gheg mostly German fallback/garbled; SQ synthetic utterance misrecognized and echoed",
+    "status": "OPEN",
+    "owner": "Arena (model/prompt)",
+    "v21_status": "PARTIAL",
+    "v21_detail": "Gheg/Tosk now map to the Albanian (sq) renderers everywhere (fact_guard._lang_of, tool_catalogue._say, confirmation questions) — a gheg session can no longer fall through to German. Discount questions answer deterministically in sq/gheg. Residual: garbled SQ/Gheg free-form model output remains a local-model limit.",
+    "v21_regression": "tests/test_v21_repairs.py (gheg neutral/price/discount)"
+  },
+  {
+    "id": "O2",
+    "severity": "high",
+    "area": "tools",
+    "summary": "Tool selection: DE ticket request routed to request_callback; Gheg booking routed to request_callback; guarded invalid phone but wrong tool",
+    "status": "OPEN",
+    "owner": "Arena (prompt/tool routing)",
+    "v21_status": "REPAIRED",
+    "v21_detail": "New app.agent.intent structured intent validation: the caller's own words are classified (booking/ticket/callback, 4 languages); a contradicting write tool never executes — ticket intent substitutes create_support_ticket with the caller's subject, booking/callback intent replaces the turn with a localized clarification question. Read tools and matching tools are untouched.",
+    "v21_regression": "tests/test_v21_repairs.py::TestO2IntentValidation (7 tests incl. verbatim DE + Gheg Round-3 inputs)"
+  },
+  {
+    "id": "O3",
+    "severity": "medium",
+    "area": "confirmation",
+    "summary": "Final booked confirmation still prints UTC ISO (2026-12-29T10:00:00+00:00) instead of local business time (question is now local)",
+    "status": "OPEN",
+    "owner": "Arena",
+    "v21_status": "REPAIRED",
+    "v21_detail": "Booked/rescheduled/cancelled references and spoken lines render the business-local wall clock (ToolContext.timezone; storage keeps UTC); TurnGuard scrubs any raw ISO instant in emitted text; the approved confirmation path scrubs too. Guard test proves 10:00Z -> 11:00 Berlin.",
+    "v21_regression": "tests/test_v21_repairs.py::TestO3BusinessTimezone, updated tests/test_agent_appointment_tools.py, tests/test_calendar_booking.py"
+  },
+  {
+    "id": "O4",
+    "severity": "medium",
+    "area": "model/language",
+    "summary": "EN discount reply repeats the German fact sentence twice and mixes languages",
+    "status": "OPEN",
+    "owner": "Arena",
+    "v21_status": "REPAIRED",
+    "v21_detail": "Discount questions answer from the owner's records in the active language (per-language description_en/conditions_en overrides); identical replacement sentences are emitted once (triple-neutral fixed); unchanged foreign-language fact sentences are re-rendered canonically in the active language and non-fact foreign sentences are dropped so one reply is one language.",
+    "v21_regression": "tests/test_v21_repairs.py::TestO4MultilingualConsistency (7 tests)"
+  },
+  {
+    "id": "O5",
+    "severity": "medium",
+    "area": "voice/latency",
+    "summary": "Synthetic Live Voice first_audio: DE 7.1s, EN 3.7s, SQ 30.4s; STT 3.4-4.6s; first STT call cold 30.9s; median 7.1s misses 3-5s target, p95 target unproven (n=3)",
+    "status": "OPEN",
+    "owner": "Arena",
+    "v21_status": "PARTIAL",
+    "v21_detail": "Transcript-safety: request_callback now requires_confirmation like book/ticket/send — no business action can be created from an unreliable transcript alone, and the confirmation question names the exact number. Latency: investigated at app level only (WorkBuddy's beam5/domain-prompt/shared-cache/1.0s-silence stand; persistent Piper warm 214ms vs legacy 1544ms; remaining first_audio/TTFT is CPU-bound on the owner machine) — no hardware claim without WorkBuddy measurement; owner-hardware retest still required.",
+    "v21_regression": "tests/test_v21_repairs.py::TestO5CallbackConfirmationGate + rewritten callback workflows in test_phase31_connections.py / test_phase31_end_to_end.py"
+  },
+  {
+    "id": "O6",
+    "severity": "high",
+    "area": "model/quality",
+    "summary": "Owner agent without configured business facts quoted an invented price (25 EUR); adaptive scorer flagged quoted unknown price 25 (P3.1-Q1)",
+    "status": "OPEN",
+    "owner": "Arena",
+    "v21_status": "REPAIRED (hardened)",
+    "v21_detail": "Reproduction first: on the current tree the exact Round-3 sentence 'Die Herrenhaarschnitt kostet ab 25 EUR.' with empty business_facts is replaced by the honest neutral — the direct session repro did NOT leak, so the historical emission could not be recreated (most likely a stale API process during the Round-3 run; build_revision reports the checkout, not loaded code). Application-level guarantee added anyway: the fail-open branch where the guard returns nothing while the model produced text now speaks the neutral instead of raw text.",
+    "v21_regression": "tests/test_v21_repairs.py::TestO6InventedPriceNeverSpeaks (4 tests incl. the exact leak string + fail-open)"
+  },
+  {
+    "id": "O7",
+    "severity": "low",
+    "area": "voice/piper",
+    "summary": "tts_worker restarts=3 during long runs (persistent Piper recovers; state ready)",
+    "status": "OPEN",
+    "owner": "Arena",
+    "v21_status": "INVESTIGATED",
+    "v21_detail": "restarts is a counted LIFECYCLE counter, not a crash tally: voice model switch (_ensure_worker spec change), barge-in discard after CANCEL_GRACE_S, and synthesis timeout each increment it; the worker recovers to state=ready (MAX_CONSECUTIVE_FAILURES=3 bounds real failure). No defect at application level. Owner action: enable PIPER_TTS_MODE=persistent (warm 214ms vs legacy 1544ms; rollback = unset env).",
+    "v21_regression": "n/a — source: packages/provider-sdk/provider_sdk/builtin/piper_worker.py + docs/evidence/v2_0507161/piper_compare.json"
+  },
+  {
+    "id": "O8",
+    "severity": "info",
+    "area": "web",
+    "summary": "/settings/channels/whatsapp is not a route (404); WhatsApp config lives on /settings/channels card; audit guessed URL",
+    "status": "NOT_A_DEFECT",
+    "owner": "-",
+    "v21_status": "NOT_A_DEFECT (unchanged)",
+    "v21_detail": "WhatsApp config lives on the /settings/channels card; the audit guessed a non-existent route."
+  },
+  {
+    "id": "O9",
+    "severity": "info",
+    "area": "voice/human",
+    "summary": "Human microphone capture and subjective listening NOT_RUN (owner did not participate)",
+    "status": "NOT_RUN",
+    "owner": "owner",
+    "v21_status": "NOT_RUN (unchanged, owner)",
+    "v21_detail": "Human microphone capture and subjective listening still require the owner. Browser deep-workflow coverage (separate CEO item) added as apps/web/app/(app)/calendar/calendar-manager.test.tsx (7 tests)."
+  },
+  {
+    "id": "O10",
+    "severity": "high",
+    "area": "whatsapp/telephony",
+    "summary": "Live WhatsApp Graph/webhook delivery needs Meta credentials + public HTTPS callback; live campaign dialling needs telephony transport and voice-worker conversation loop",
+    "status": "EXTERNAL_BLOCKED",
+    "owner": "owner/Arena",
+    "v21_status": "EXTERNAL_BLOCKED + research plan delivered",
+    "v21_detail": "Research-only phased implementation plan added to docs/WHATSAPP_CAPABILITIES.md (§10). No webhooks, no credentials, no billing, no customer contact performed."
+  },
+  {
+    "id": "O11",
+    "severity": "low",
+    "area": "reports",
+    "summary": "Reports API+UI now present (1cca307); filters verified at API level; report numbers for simulated vs live separated; deep UI filter interactions NOT_RUN",
+    "status": "PARTIAL",
+    "owner": "Arena",
+    "v21_status": "PARTIAL (unchanged)",
+    "v21_detail": "Reports deep UI filter interactions still NOT_RUN; deep calendar workflow (book/cancel/reschedule/error paths) now covered by the new vitest suite."
+  }
 ]

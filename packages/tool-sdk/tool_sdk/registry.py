@@ -79,6 +79,9 @@ class ToolContext(BaseModel):
     contact_id: str | None = None
     campaign_id: str | None = None
     language: str = "de"
+    #: Business timezone of the agent — tools render stored instants for the
+    #: caller in this zone (storage itself stays UTC).
+    timezone: str = "UTC"
     caller_number: str | None = None
     #: Granted permissions for the current actor (agent bindings ∩ tenant permissions).
     permissions: frozenset[str] = frozenset()

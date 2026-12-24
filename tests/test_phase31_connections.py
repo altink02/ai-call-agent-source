@@ -554,20 +554,27 @@ class TestCallbackConversationWorkflow:
         db_session: Any,
         tenant: uuid.UUID,
     ) -> None:
-        """Requirement-6B chain at conversation level: a validated number yields
-        ONE pending record, the spoken reply carries the stored reference and the
-        honest pending status (request_callback is a validated write that does
-        not require a prior confirmation round — unlike the ticket tool)."""
+        """Requirement-6B chain at conversation level, V2.1 O5 contract:
+
+        a callback row is a BUSINESS ACTION — the caller must approve it
+        explicitly before anything is stored (an unreliable STT transcript can
+        never create the record by itself). After the explicit yes, exactly ONE
+        pending record exists and the spoken reply carries the stored reference
+        and the honest pending status.
+        """
         session = _session(
             tenant,
             db_session,
             [
                 ("", [_callback_call("+491705550002")]),
-                ("", []),
             ],
         )
 
-        reply = await session.respond("Bitte anrufen um drei.")
+        first = await session.respond("Bitte anrufen um drei.")
+        # The server asks first — naming the number it would store.
+        assert session._pending_action is not None
+        assert "?" in first.reply and "Ja" in first.reply and "Nein" in first.reply
+        assert "+491705550002" in first.reply
         stmt = (
             select(Callback)
             .where(
@@ -576,6 +583,9 @@ class TestCallbackConversationWorkflow:
             )
             .order_by(Callback.created_at.desc())
         )
+        assert (await db_session.execute(stmt)).scalars().first() is None
+
+        reply = await session.respond("Ja, bitte.")
         row = (await db_session.execute(stmt)).scalars().first()
         assert row is not None
         assert reply.reply
@@ -734,36 +744,41 @@ class TestStreamingPaths:
     async def test_model_claim_with_execution_resolves_at_flush_across_chunks(
         self, db_session: Any, tenant: uuid.UUID
     ) -> None:
+        """A claim stated BEFORE the tool ran is held, then resolved against the
+        execution's evidence at flush (text chunked at 6-char boundaries above).
+
+        Uses transfer_call — the one action tool that executes on the model turn
+        without a prior confirmation round (V2.1 O5 made callbacks/tickets/
+        bookings confirmation-gated, so the claim-then-flush path is exercised
+        through transfer).
+        """
         session = _session(
             tenant,
             db_session,
             [
                 (
-                    # The model states the save BEFORE the tool has run — the claim
-                    # is held, resolved against the execution's evidence at flush,
-                    # and must survive (text chunked at 6-char boundaries above).
-                    "Ihre Rückrufanfrage ist gespeichert. Ich nenne die Referenz gleich.",
-                    [_callback_call("+491705550111")],
+                    "Einen Moment bitte, ich verbinde Sie gleich.",
+                    [
+                        ToolCall(
+                            id="t-transfer",
+                            name="transfer_call",
+                            arguments={"target": "support"},
+                        )
+                    ],
                 ),
                 ("", []),
             ],
+            enabled_tools=["transfer_call"],
         )
-        result = await session.respond("Bitte rufen Sie mich zurück.")
-        row = (
-            await db_session.execute(
-                select(Callback).where(
-                    Callback.tenant_id == tenant,
-                    Callback.phone == "+491705550111",
-                )
-            )
-        ).scalar_one()
-        assert row.reference  # stored for real; owner-visible tests cover the listing
-        assert "Ihre Rückrufanfrage ist gespeichert" in result.reply
+        result = await session.respond("Verbinden Sie mich bitte mit dem Support.")
+        assert "ich verbinde Sie" in result.reply
         assert neutral("de") not in result.reply
 
     async def test_tool_only_fallback_speaks_the_callback_reference(
         self, db_session: Any, tenant: uuid.UUID
     ) -> None:
+        """Tool-only model turn → the server asks for confirmation first (O5);
+        the approved turn speaks the stored reference and honest status."""
         session = _session(
             tenant,
             db_session,
@@ -771,7 +786,20 @@ class TestStreamingPaths:
                 ("", [_callback_call("+491705550999")]),  # model emits ONLY a tool call
             ],
         )
-        result = await session.respond("Rufen Sie mich zurück.")
+        first = await session.respond("Rufen Sie mich zurück.")
+        assert session._pending_action is not None
+        assert "?" in first.reply and "Ja" in first.reply
+        row = (
+            await db_session.execute(
+                select(Callback).where(
+                    Callback.tenant_id == tenant,
+                    Callback.phone == "+491705550999",
+                )
+            )
+        ).scalars().first()
+        assert row is None  # nothing stored before the caller's yes
+
+        result = await session.respond("Ja.")
         row = (
             await db_session.execute(
                 select(Callback).where(

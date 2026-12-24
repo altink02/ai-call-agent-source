@@ -168,8 +168,11 @@ async def test_reschedule_moves_the_stored_row(db_session: Any, tenant_id: uuid.
     assert row.start_at == new_start
     assert row.status == AppointmentStatus.RESCHEDULED
     assert result.data["action"] == "appointment_rescheduled"
-    assert result.data["reference"] == row.start_at.isoformat()
-    assert new_start.isoformat() in (result.spoken or "")
+    # V2.1 O3: what the caller hears is the business-local wall clock; the
+    # stored row keeps the full UTC instant, and the raw ISO never speaks.
+    assert result.data["reference"] == row.start_at.strftime("%Y-%m-%d %H:%M")
+    assert new_start.isoformat() not in (result.spoken or "")
+    assert new_start.strftime("%Y-%m-%d %H:%M") in (result.spoken or "")
 
 
 @pytest.mark.asyncio
@@ -380,7 +383,10 @@ def test_cancel_claim_with_evidence_is_canonical() -> None:
         )
     ]
     out = _guard().approve("Der Termin wurde storniert.", evidence=evidence)
-    assert out == "Ihr Termin am 2026-12-28T11:00:00+00:00 ist storniert."
+    # V2.1 O3: the stored UTC instant is spoken in the business timezone
+    # (Europe/Berlin in this guard — 11:00Z becomes 12:00 local), never as ISO.
+    assert out == "Ihr Termin am 2026-12-28 12:00 ist storniert."
+    assert "T11:00" not in out
 
 
 def test_reschedule_claim_with_evidence_is_canonical() -> None:
@@ -393,7 +399,9 @@ def test_reschedule_claim_with_evidence_is_canonical() -> None:
         )
     ]
     out = _guard().approve("Ich habe den Termin verschoben.", evidence=evidence)
-    assert out == "Ihr Termin wurde verschoben auf 2026-12-29T14:00:00+00:00."
+    # V2.1 O3: business timezone (Europe/Berlin) — 14:00Z is 15:00 local.
+    assert out == "Ihr Termin wurde verschoben auf 2026-12-29 15:00."
+    assert "T14:00" not in out
 
 
 def test_cancel_claim_for_other_action_stays_neutral() -> None:

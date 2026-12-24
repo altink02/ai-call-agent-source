@@ -414,7 +414,10 @@ async def test_booking_tool_returns_guard_evidence(
     assert result.ok, result.error
     assert result.data["action"] == "appointment_booked"
     assert result.data["record_id"]
-    assert result.data["reference"] == result.data["start_at"]
+    # V2.1 O3: reference is the spoken business-local wall clock; start_at
+    # keeps the full stored UTC instant.
+    assert result.data["reference"] == result.data["start_at"].replace("T", " ")[:16]
+    assert "T" not in result.data["reference"]
     assert result.data["status"] == "scheduled"
     execution = SimpleNamespace(
         ok=True, simulated=False, name="book_appointment", result=result.data

@@ -27,6 +27,53 @@ document may claim otherwise.
   external calling path anywhere in this product, and none may be advertised.
 * Sources and links: `docs/WHATSAPP_OUTBOUND.md` §6.
 
+## Implementation plan (research only — V2.1 item 9; nothing implemented)
+
+This is the execution order an owner-approved WhatsApp rollout would take.
+**No step below has been executed**: no webhook registered, no credentials
+requested, no billing activated, no customer contacted. Each phase ends at a
+gate that only the owner can open (credentials/approval/money), so the plan
+cannot silently progress into a live state.
+
+**Phase 0 — prerequisites (owner, external).**
+Meta business verification; a WABA number migrated to the Cloud API with
+calling enabled; Cloud API access token + phone-number-id + app secret stored
+as tenant secrets (never in the repo); a public HTTPS callback URL for
+webhooks. Gate: tokens present AND `test-connection` returns verified — the
+readiness UI must show *verified*, not *configured*.
+
+**Phase 1 — inbound text (smallest live surface).**
+Register `POST /api/v1/whatsapp/webhook` with Meta after Phase 0; run the
+existing HMAC/verification test suite against Meta's subscription challenge;
+flip the per-tenant inbound gate; observe one real inbound message land in the
+envelope log (bodies still not stored — that decision needs its own privacy
+review). Exit gate: one verified inbound round-trip, audit entry written.
+
+**Phase 2 — outbound messages (permission flow only).**
+Reuse the already-implemented `wa_calling.py` permission request/reply path
+with a throwaway internal number the owner controls; watch the throttles and
+auto-revoke rules from `docs/WHATSAPP_OUTBOUND.md` §2; confirm error `138013`
+maps to hard stop. Exit gate: one owner-to-owner permission cycle, zero
+customer contacts.
+
+**Phase 3 — business-initiated calling.**
+Follow `docs/WHATSAPP_OUTBOUND.md` §4 launch checklist item by item (each item
+flips a specific guard); first live call only to the owner's own number;
+campaign placement stays refused until transport readiness reports verified;
+the 500-call target remains aspirational until Meta metering costs are
+accepted in writing by the owner. Exit gate: one completed owner call with
+connect/status/terminate webhooks observed.
+
+**Phase 4 — voice notes (product decision first).**
+Requires an explicit owner decision plus a privacy review (audio downloads,
+STT of customer audio, retention) before any media download code exists; the
+current documented gap stays visible in UI and docs until then.
+
+**Continuous constraints (all phases):** metered-by-Meta costs surface in the
+UI before any send; readiness never claims *connected* from a saved token;
+every live claim in docs/UI is evidence-backed with the actual run id; no
+phase may be executed from an unattended agent session.
+
 ## Honesty rules (pinned by review)
 
 1. Readiness UI shows **configured vs verified vs blocked** — a saved token

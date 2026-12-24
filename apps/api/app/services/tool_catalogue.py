@@ -39,9 +39,32 @@ DEFAULT_HTTP_ALLOWLIST: tuple[str, ...] = ()
 
 
 def _say(language: str | None, variants: dict[str, str]) -> str:
-    """Pick the spoken phrase for the call language (de/en/sq), German as the base."""
-    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
-    return variants.get(lang, variants["de"])
+    """Pick the spoken phrase for the call language (de/en/sq), German as the base.
+
+    Albanian variants (gheg/tosk) map to sq — they must never fall back to the
+    German phrase (Round-3 O4).
+    """
+    from app.agent.fact_guard import _lang_of
+
+    return variants.get(_lang_of(language), variants["de"])
+
+
+def _local_instant(iso: str, timezone: str | None) -> str:
+    """Render a stored ISO instant in the business timezone for speech.
+
+    Storage keeps UTC; only what the caller HEARS is localized (Round-3 O3:
+    ``2026-12-29T10:00:00+00:00`` leaked into a booked confirmation).
+    """
+    try:
+        parsed = dt.datetime.fromisoformat(iso)
+        from zoneinfo import ZoneInfo
+
+        tz = ZoneInfo(timezone or "UTC")
+        if parsed.tzinfo is None:
+            parsed = parsed.replace(tzinfo=tz)
+        return parsed.astimezone(tz).strftime("%Y-%m-%d %H:%M")
+    except Exception:
+        return iso.replace("T", " ")[:16]
 
 
 def _uuid_or_none(value: Any) -> Any:
@@ -185,6 +208,10 @@ def _register_call_control(registry: ToolRegistry) -> None:
             },
         },
         side_effect=SideEffect.WRITE,
+        # V2.1 O5: a callback row is a business action — an unreliable STT
+        # transcript must never create one without the caller's explicit yes
+        # (bookings, tickets and messages already behave this way).
+        requires_confirmation=True,
     )
     async def request_callback(arguments: dict[str, Any], context: ToolContext) -> ToolResult:
         # Phase 3.1 correctness (D3): a callback REQUEST is a row in `callbacks` with
@@ -1573,13 +1600,16 @@ def _register_calendar(registry: ToolRegistry) -> None:
             logger.warning("appointment write failed: %s", exc)
             return ToolResult(ok=False, error=f"booking failed: {type(exc).__name__}")
         stored_start = str(created.get("start_at") or raw_start)
+        # What the caller HEARS is the business-local wall clock; the stored
+        # row (created/start_at above) keeps UTC unchanged (Round-3 O3).
+        spoken_start = _local_instant(stored_start, context.timezone)
         # Evidence fields for the output guard: a successful booking must be
         # provable from the STORED row, never from the model's own claim.
         data = {
             **created,
             "action": "appointment_booked",
             "record_id": str(created.get("id") or ""),
-            "reference": stored_start,
+            "reference": spoken_start,
             "status": created.get("status"),
         }
         return ToolResult(
@@ -1588,9 +1618,9 @@ def _register_calendar(registry: ToolRegistry) -> None:
             spoken=_say(
                 context.language,
                 {
-                    "de": f"Der Termin ist gebucht für {stored_start}.",
-                    "en": f"Your appointment is booked for {stored_start}.",
-                    "sq": f"Termini është rezervuar për {stored_start}.",
+                    "de": f"Der Termin ist gebucht für {spoken_start}.",
+                    "en": f"Your appointment is booked for {spoken_start}.",
+                    "sq": f"Termini është rezervuar për {spoken_start}.",
                 },
             ),
         )
@@ -1727,11 +1757,12 @@ def _register_calendar(registry: ToolRegistry) -> None:
             logger.warning("appointment reschedule failed: %s", exc)
             return ToolResult(ok=False, error=f"reschedule failed: {type(exc).__name__}")
         stored_start = str(moved.get("start_at") or raw_start)
+        spoken_start = _local_instant(stored_start, context.timezone)
         data = {
             **moved,
             "action": "appointment_rescheduled",
             "record_id": str(moved.get("id") or ""),
-            "reference": stored_start,
+            "reference": spoken_start,
             "status": moved.get("status"),
         }
         return ToolResult(
@@ -1740,9 +1771,9 @@ def _register_calendar(registry: ToolRegistry) -> None:
             spoken=_say(
                 context.language,
                 {
-                    "de": f"Ihr Termin ist verschoben auf {stored_start}.",
-                    "en": f"Your appointment has been moved to {stored_start}.",
-                    "sq": "Termini juaj është zhvendosur për " + stored_start + ".",
+                    "de": f"Ihr Termin ist verschoben auf {spoken_start}.",
+                    "en": f"Your appointment has been moved to {spoken_start}.",
+                    "sq": "Termini juaj është zhvendosur për " + spoken_start + ".",
                 },
             ),
         )
@@ -1781,11 +1812,12 @@ def _register_calendar(registry: ToolRegistry) -> None:
             logger.warning("appointment cancel failed: %s", exc)
             return ToolResult(ok=False, error=f"cancel failed: {type(exc).__name__}")
         stored_start = str(cancelled.get("start_at") or "")
+        spoken_start = _local_instant(stored_start, context.timezone)
         data = {
             **cancelled,
             "action": "appointment_cancelled",
             "record_id": str(cancelled.get("id") or ""),
-            "reference": stored_start,
+            "reference": spoken_start,
             "status": cancelled.get("status"),
         }
         return ToolResult(
@@ -1794,9 +1826,9 @@ def _register_calendar(registry: ToolRegistry) -> None:
             spoken=_say(
                 context.language,
                 {
-                    "de": f"Ihr Termin am {stored_start} ist storniert.",
-                    "en": f"Your appointment on {stored_start} is cancelled.",
-                    "sq": f"Termini juaj më {stored_start} është anuluar.",
+                    "de": f"Ihr Termin am {spoken_start} ist storniert.",
+                    "en": f"Your appointment on {spoken_start} is cancelled.",
+                    "sq": f"Termini juaj më {spoken_start} është anuluar.",
                 },
             ),
         )

@@ -703,3 +703,99 @@ price on agent without facts, Live Voice latency (median first_audio 7.1 s vs
 NOT_RUN; WhatsApp live/telephony EXTERNAL_BLOCKED; Chat & Listen replay not
 re-clicked on final candidate (verified Round 2). Docker closed, RAM 5.05/15.66
 GB free, commit 4.66 GB free, disk 15.86 GiB free; no model downloaded.
+
+## 17. V2.1 focused repairs (2026-12-24, Arena branch `arena/f5ba8a97-ai-call-agent-source`)
+
+Assignment: reproduce-then-repair Round-3 defects O2–O6 at application level,
+with regression tests, full gates, and one candidate back to WorkBuddy.
+**No production-readiness claim.**
+
+### Repairs delivered
+
+* **O6 invented price (repro-first).** The exact Round-3 leak sentence
+  (`Die Herrenhaarschnitt kostet ab 25 EUR.`) with empty `business_facts` is
+  replaced by the honest neutral on the current tree — the direct session
+  repro did NOT leak, so the historical emission was most likely produced by a
+  stale API process (build_revision reports the checkout, not loaded code).
+  Application-level hardening added regardless: when the guard returns nothing
+  while the model produced text, the reply is the neutral (fail-closed), never
+  raw model text. Regressions: `tests/test_v21_repairs.py::TestO6InventedPriceNeverSpeaks`.
+* **O2 tool routing.** New `apps/api/app/agent/intent.py` classifies the
+  CALLER's words (booking/ticket/callback; DE/EN/SQ + Gheg cues) and validates
+  the model's write-tool choice before dispatch. Clear ticket intent with a
+  wrong tool → substituted `create_support_ticket` (subject from `Betreff:` /
+  `Subject:` / `Titulli:` or the caller's text) flowing into the normal
+  confirmation question. Booking/callback intent with a wrong tool → nothing
+  executes; a localized clarification question replaces the turn. Read tools
+  and matching tools untouched; ambiguous wording (e.g. "Ich habe ein Problem
+  mit meinem Termin.") is deliberately left to the model.
+  Regressions: `TestO2IntentValidation` (7 tests, incl. the verbatim DE and
+  Gheg Round-3 inputs).
+* **O3 UTC ISO in confirmations.** `ToolContext.timezone` added;
+  booked/rescheduled/cancelled `reference` + `spoken` render the business-local
+  wall clock (`2026-12-29 11:00`) while stored rows keep UTC; TurnGuard scrubs
+  any raw ISO instant from emitted text; the approved-confirmation path scrubs
+  as well. Guard test proves 10:00Z → 11:00 Europe/Berlin.
+  Regressions: `TestO3BusinessTimezone` + updated appointment/calendar tests.
+* **O4 multilingual consistency.** Discount questions now answer
+  deterministically from the owner's records in the ACTIVE language (optional
+  per-language `description_en`/`conditions_en` overrides; German terms stay
+  German inside the German frame). Identical replacement sentences are emitted
+  once (the EN triple-neutral is gone). An unchanged foreign-language fact
+  sentence is re-rendered canonically in the active language (price/discount/
+  hours), a non-fact foreign sentence is dropped — one reply is one language.
+  Gheg/Tosk map to sq everywhere (renderers, neutrals, confirmation questions,
+  tool phrases) so a Gheg session can no longer answer in German.
+  Regressions: `TestO4MultilingualConsistency` (7 tests).
+* **O5 STT/latency (bounded app-level).** Transcript safety: `request_callback`
+  now `requires_confirmation=True` like book/ticket/send/opt-out — an
+  unreliable transcript alone can never create a business record — and the
+  confirmation question names the exact number. Latency: investigated only;
+  WorkBuddy's beam5 / per-language domain prompt / shared Whisper cache /
+  1.0 s end-of-turn silence stand; persistent Piper warm 214 ms vs legacy
+  1544 ms; remaining first_audio/TTFT is CPU-bound on the owner machine.
+  No hardware claim without WorkBuddy measurement.
+* **O7 Piper restarts (investigated).** `restarts` is a counted lifecycle
+  counter (voice-model switch, barge-in discard after `CANCEL_GRACE_S`,
+  synthesis timeout), not a crash tally; the worker recovers to `state=ready`
+  and `MAX_CONSECUTIVE_FAILURES=3` bounds real failure. Owner action:
+  `PIPER_TTS_MODE=persistent` (rollback = unset).
+* **O8** stays NOT_A_DEFECT. **O9** human listening stays NOT_RUN (owner).
+* **O10 WhatsApp** — research-only phased implementation plan added as
+  `docs/WHATSAPP_CAPABILITIES.md` §"Implementation plan"; nothing implemented
+  (no webhook, no credentials, no billing, no customer contact).
+* **Browser deep-workflow coverage (item 8):**
+  `apps/web/app/(app)/calendar/calendar-manager.test.tsx` — 7 tests over the
+  owner scheduling surface: no-time validation, manual booking with explicit
+  offset, slot booking, server failure rendering, cancel, inline reschedule,
+  missing-availability warning.
+
+### Gates at this candidate
+
+ruff clean · typecheck **Success,124 files** · pytest **741** (717 baseline +
+24 new V2.1 regressions) · alembic `upgrade head` + `check` (no new
+operations) · `npx tsc --noEmit` 0 · vitest **29 (7 files)** (22 baseline +
+7 calendar) · `npm run build` clean. Evidence + updated defect register:
+`docs/evidence/v2_0507161/defect_register_round3.json` (v21 fields per entry).
+
+### WorkBuddy retest checklist (next round)
+
+1. O6: run the adaptive persona scenario on an agent with EMPTY facts; the
+   reply must contain no price; confirm the API process was restarted at the
+   candidate SHA before comparing (`build_revision` alone does not prove
+   loaded code).
+2. O2: the verbatim DE ticket and Gheg booking inputs from
+   `retest_results.json` — expect a ticket confirmation question (subject =
+   `V2 Final Retest Termin`) and a booking clarification in Albanian;
+   zero `request_callback` executions for both.
+3. O3: complete a booking; the final confirmation must read
+   `YYYY-MM-DD HH:MM` in the business timezone, stored `start_at` unchanged
+   (UTC), no `T`/offset anywhere in speech or transcript.
+4. O4: `discount_student` in EN/DE/SQ/Gheg — one canonical sentence per
+   reply in the active language; no repeated fallbacks; EN with
+   `description_en` present must be fully English.
+5. O5: `request_callback` must ask a confirmation naming the phone number
+   before any row exists; latency re-measured on owner hardware only.
+6. O7: read `restarts` as lifecycle events; recommend the owner switch
+   `PIPER_TTS_MODE=persistent`.
+7. Full gates + a fresh browser audit including `/calendar`.

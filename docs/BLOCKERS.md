@@ -246,3 +246,46 @@ HANDOVER §12).
 - **NOT_RUN:** human microphone capture and subjective listening; Chat & Listen replay re-click on final candidate; deep Reports UI filter interactions; Contacts import/export UI; real-model reschedule/cancel flow.
 - **EXTERNAL_BLOCKED:** WhatsApp live Graph/webhook delivery (Meta credentials + public HTTPS callback); live campaign dialling (telephony transport + voice-worker conversation loop).
 - **Resources:** Docker closed; RAM free 5.05/15.66 GB, commit free 4.66 GB, disk C: 15.86 GiB free. Model download still deferred (Qwen3-4B-Instruct-2507 needs RAM/commit headroom + held-out DE/EN/SQ evaluation; 4 CPU threads would worsen latency).
+
+## Update 2026-12-24 — V2.1 focused repairs (application level)
+
+Repaired at application level with regressions (exact changes + tests:
+`docs/HANDOVER.md` §17): O2 tool routing (intent validation), O3 UTC ISO in
+confirmations (business-timezone rendering, storage unchanged), O4 multilingual
+consistency (deterministic discount answers, single-language replies, gheg→sq
+renderers), O6 invented price (repro showed the current guard blocks the exact
+leak sentence; fail-open raw-text branch hardened + locked by tests), O5
+transcript safety (`request_callback` now confirmation-gated — no business
+action from an unreliable transcript alone).
+
+Still blocking a production claim — unchanged or new details:
+
+* **O1 / O4 residual — local model language quality.** Garbled SQ/Gheg
+  free-form output and mixed-language model replies outside fact sentences
+  remain a Qwen3-1.7B limit on this CPU. App layer now guarantees one language
+  per reply (foreign non-fact sentences are dropped) and answers fact questions
+  deterministically, but fluent SQ/Gheg conversation needs a stronger model or
+  owner-approved hardware. Unblocked by: owner hardware decision.
+* **O5 latency — hardware measurement required.** first_audio median 7.1 s
+  (target 3–5 s), TTFT 10–27 s, cold STT 30.9 s — CPU-bound. App-level
+  optimisations already in (beam5, domain prompt, shared Whisper cache, 1.0 s
+  silence, persistent Piper 214 ms warm). No hardware performance claim is made
+  without WorkBuddy's measurement on the target machine. Unblocked by:
+  WorkBuddy retest with timing evidence.
+* **O9 human microphone / subjective listening — NOT_RUN (owner).** Synthetic
+  mic only so far. Unblocked by: owner participation.
+* **O10 WhatsApp / telephony — EXTERNAL_BLOCKED.** Research-only plan now in
+  `docs/WHATSAPP_CAPABILITIES.md` (Phase 0 needs Meta verification, Cloud API
+  WABA number, tokens, public HTTPS). Nothing was registered, billed or sent.
+  Unblocked by: owner credentials + written cost approval.
+* **O6 root-cause caveat.** The exact historical emission could not be
+  reproduced on the current tree (guard blocks it); a stale API process during
+  Round 3 is the leading hypothesis — `build_revision` reports the checkout,
+  not the loaded code. The fail-closed hardening + regressions stand regardless;
+  WorkBuddy should restart the API at the candidate SHA before retesting.
+* **O11 Reports deep UI filters — still NOT_RUN** (API-level verified earlier;
+  deep calendar workflow now covered by vitest).
+
+Candidate gates: ruff clean, typecheck 124 files, pytest 741, alembic clean,
+tsc 0, vitest 29 (7 files), production build clean. NOT production ready —
+WorkBuddy retest checklist in `docs/HANDOVER.md` §17.

@@ -29,7 +29,7 @@ import hashlib
 import re
 import unicodedata
 from collections.abc import Callable
-from dataclasses import dataclass
+from dataclasses import dataclass, field
 from datetime import datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from typing import Any
@@ -68,10 +68,16 @@ class ServiceFact:
 
 @dataclass(frozen=True)
 class DiscountFact:
-    """One owner-approved discount rule (verbatim text, never computed)."""
+    """One owner-approved discount rule (verbatim text, never computed).
+
+    ``i18n`` carries optional per-language owner overrides (``text_en`` /
+    ``conditions_en`` … keys of the raw discount dict) so an English session
+    can render English terms instead of mixing languages (Round-3 O4).
+    """
 
     text: str
     conditions: str
+    i18n: dict[str, tuple[str, str]] = field(default_factory=dict)
 
 
 @dataclass(frozen=True)
@@ -172,10 +178,18 @@ class FactIndex:
             description = str(raw.get("description") or "").strip()
             if not description:
                 continue
+            # Optional per-language owner overrides: description_en/conditions_en …
+            # let an English session render English terms (no mixed-language reply).
+            i18n: dict[str, tuple[str, str]] = {}
+            for lg in ("de", "en", "sq"):
+                alt = str(raw.get(f"description_{lg}") or "").strip()
+                if alt:
+                    i18n[lg] = (alt, str(raw.get(f"conditions_{lg}") or "").strip())
             discounts.append(
                 DiscountFact(
                     text=description,
                     conditions=str(raw.get("conditions") or "").strip(),
+                    i18n=i18n,
                 )
             )
         return cls(services, hours, exceptions, discounts)
@@ -440,7 +454,71 @@ _NEUTRAL = {
 
 
 def _lang_of(language: str | None) -> str:
-    return (language or "de").strip().lower().split("-")[0].split("_")[0]
+    lang = (language or "de").strip().lower().split("-")[0].split("_")[0]
+    # Gheg/Tosk are Albanian variants. Renderers only exist for sq — without
+    # this mapping a gheg session fell through every ``.get(lang, "de")`` branch
+    # and answered in GERMAN (Round-3 O4: gheg reply spoken in German).
+    return "sq" if lang in {"gheg", "tosk"} else lang
+
+
+#: Raw ISO-8601 instants must never reach the caller (Round-3 O3: a booked
+#: confirmation echoed ``2026-12-29T10:00:00+00:00`` — UTC storage leaked into
+#: speech). Re-rendered here in the business timezone; stored values are untouched.
+_ISO_INSTANT = re.compile(
+    r"\b\d{4}-\d{2}-\d{2}T\d{2}:\d{2}(?::\d{2})?(?:Z|[+-]\d{2}:?\d{2})?\b"
+)
+
+
+def _scrub_iso_datetimes(text: str, zone: ZoneInfo) -> str:
+    if "T" not in text:
+        return text
+
+    def _repl(match: re.Match[str]) -> str:
+        raw = match.group(0)
+        try:
+            parsed = datetime.fromisoformat(raw.replace("Z", "+00:00"))
+            if parsed.tzinfo is None:
+                # No offset: already a wall-clock reading — only de-ISO the shape.
+                return raw.replace("T", " ")
+            return parsed.astimezone(zone).strftime("%Y-%m-%d %H:%M")
+        except ValueError:
+            return raw.replace("T", " ")
+
+    return _ISO_INSTANT.sub(_repl, text)
+
+
+#: High-precision cue sets for the reply-wide single-language rule (O4).
+#: Deliberately conservative: only a clear dominance fires, so short or
+#: ambiguous sentences are never touched.
+_LANG_CUES: dict[str, frozenset[str]] = {
+    "de": frozenset(
+        ["der", "die", "das", "und", "ich", "nicht", "bitte", "haben", "sind", "wird", "wird", "kostet", "gebucht", "für", "mit", "auch", "noch", "schon", "kann", "keine", "keinen", "unseren", "ihre", "ihre", "mir", "zum", "zur", "den", "dem"]
+    ),
+    "en": frozenset(
+        ["the", "and", "you", "your", "please", "have", "what", "when", "where", "which", "there", "their", "would", "could", "about", "discount", "appointment", "booked", "costs", "sorry", "hello", "thanks"]
+    ),
+    "sq": frozenset(
+        ["dhe", "është", "eshte", "lutem", "të", "që", "nuk", "për", "këtu", "ketu", "keni", "mund", "kjo", "këtë", "kete", "rezervuar", "termini", "juaj", "zbritje", "shërbim", "studentët", "studentet", "orare", "faleminderit", "mirëdita", "miredita"]
+    ),
+}
+
+
+def _sentence_language(text: str) -> str | None:
+    """Language of ``text`` when one cue set clearly dominates; else None."""
+    tokens = set(re.findall(r"[\w']+", (text or "").lower()))
+    if len(tokens) < 3:
+        return None
+    scores = {
+        lang: sum(1 for cue in cues if cue in tokens)
+        for lang, cues in _LANG_CUES.items()
+    }
+    best = max(scores, key=scores.get)  # type: ignore[arg-type]
+    if scores[best] < 2:
+        return None
+    runner = max(v for k, v in scores.items() if k != best)
+    if scores[best] <= runner:
+        return None
+    return best
 
 
 def _parse_amount(text: str) -> Decimal | None:
@@ -641,7 +719,8 @@ def render_discount_join(discounts: list[DiscountFact], language: str) -> str:
     )
     parts: list[str] = []
     for d in discounts:
-        entry = d.text if not d.conditions else f"{d.text} ({d.conditions})"
+        text, conditions = d.i18n.get(lang, (d.text, d.conditions))
+        entry = text if not conditions else f"{text} ({conditions})"
         parts.append(entry)
     return f"{prefix} " + "; ".join(parts) + "."
 
@@ -921,7 +1000,62 @@ class TurnGuard:
     # -- sentence approval ---------------------------------------------------------------
 
     def approve(self, sentence: str, evidence: list[Evidence]) -> str:
-        """Return the approved form of ``sentence`` (original, replacement, or neutral)."""
+        """Approved form of ``sentence``, plus the reply-wide guarantees.
+
+        Runs after the per-claim checks and adds three cross-cutting rules
+        (V2.1 O3/O4):
+
+        * **no raw ISO instants** — any ``2026-12-29T10:00:00+00:00`` is
+          re-rendered in the business timezone (stored values stay UTC);
+        * **no repeated replacement** — the same canonical/neutral sentence is
+          emitted once, not once per blocked sentence (O4 triple-neutral);
+        * **one language per reply** — an unchanged sentence detected in a
+          foreign language is re-rendered canonically in the active language
+          when it carries fact content, otherwise dropped.
+        """
+        stripped = sentence.strip()
+        out = self._approve_core(stripped, evidence)
+        if not out:
+            return ""
+        unchanged = out == stripped
+        out = _scrub_iso_datetimes(out, self.zone)
+        if unchanged:
+            # Original sentence passed the claim checks — still re-render it if
+            # it is in a foreign language (meaning kept, language fixed).
+            out = self._relanguage(out)
+        if not out:
+            return ""
+        if len(_norm(out)) > 16 and _norm(out) in _norm(" ".join(self.emitted)):
+            return ""
+        return out
+
+    def _relanguage(self, sentence: str) -> str:
+        """Foreign-language sentence → canonical active-language render, else drop.
+
+        Conservative detection: only fires when another language's cue set
+        clearly dominates, so ordinary short or ambiguous sentences pass
+        through untouched.
+        """
+        detected = _sentence_language(sentence)
+        active = _lang_of(self.language)
+        if detected is None or detected == active:
+            return sentence
+        # Fact content is re-rendered in the ACTIVE language — meaning kept,
+        # language fixed (O4: German price sentence inside an English reply).
+        if self._price_claims(sentence):
+            services = [s for s in self.index.services_mentioned(sentence) if s.price]
+            if services:
+                return render_price_join(services, self.language)
+        if _DISCOUNT_WORD.search(sentence) and self.index.discounts:
+            return render_discount_join(self.index.discounts, self.language)
+        decision = self._hours_decision(sentence)
+        if decision:
+            return decision
+        # Non-fact foreign sentence: drop it so the reply stays single-language.
+        self._record("language_mismatch", "language", sentence)
+        return ""
+
+    def _approve_core(self, sentence: str, evidence: list[Evidence]) -> str:
         stripped = sentence.strip()
         if not stripped:
             return ""

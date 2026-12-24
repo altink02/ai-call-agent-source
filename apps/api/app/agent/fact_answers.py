@@ -31,6 +31,7 @@ from app.agent.fact_guard import (
     _sentence_date,
     _sentence_days,
     render_discontinued,
+    render_discount_join,
     render_exception,
     render_hours,
     render_price,
@@ -50,6 +51,14 @@ _PRICE_VOCAB = re.compile(
 _HOURS_VOCAB = re.compile(
     r"\b(?:öffnungszeiten|geöffnet|geschlossen|uhrzeiten|zeiten|open(?:ing)?|closed|"
     r"hours|when\s+(?:are|is|do|did)|ut[eë]|hapur|mbyllur|orari|orare|sa\s+or[eë])\b",
+    re.IGNORECASE,
+)
+# Discount questions answered from the owner's records — never from the model
+# (Round-3 O4: the model duplicated and mixed languages on exactly this case).
+_DISCOUNT_VOCAB = re.compile(
+    r"\b(?:rabatt\w*|erm[äa]ßig\w*|preisnachlass\w*|studenten\w*|senioren\w*|"
+    r"discount\w*|students?|seniors?|reduced|zdritje|zbritje|ulje\s+cmimi|"
+    r"pensionist\w*)\b",
     re.IGNORECASE,
 )
 _WEEKDAY_OR_DATE = re.compile(
@@ -187,9 +196,10 @@ def answer_from_facts(text: str, index: FactIndex, language: str, now) -> str | 
 
     has_price = bool(_PRICE_VOCAB.search(body))
     has_hours = bool(_HOURS_VOCAB.search(body)) or bool(_WEEKDAY_OR_DATE.search(body))
-    if not has_price and not has_hours:
+    has_discount = bool(_DISCOUNT_VOCAB.search(body))
+    if not has_price and not has_hours and not has_discount:
         return None
-    if not index.services and not index.hours and not index.exceptions:
+    if not index.services and not index.hours and not index.exceptions and not index.discounts:
         return None  # no structured records — the model must answer (or not)
 
     answers: list[str] = []
@@ -201,6 +211,10 @@ def answer_from_facts(text: str, index: FactIndex, language: str, now) -> str | 
         hours = _hours_answer(body, index, language, now)
         if hours:
             answers.append(hours)
+    if has_discount and index.discounts:
+        # Canonical rendering of the owner's records in the ACTIVE language —
+        # the model never composes this sentence (no duplication, no mixing).
+        answers.append(render_discount_join(index.discounts, language))
 
     if not answers:
         return None
