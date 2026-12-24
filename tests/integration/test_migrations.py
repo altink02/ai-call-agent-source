@@ -207,7 +207,7 @@ def test_upgrade_head_is_safe_on_existing_dev_lite_schema(scratch_db: Path) -> N
         f"STDOUT://n{result.stdout}//nSTDERR://n{result.stderr}"
     )
     current = _alembic("current", db_path=scratch_db)
-    assert "v22jsonnn01" in (current.stdout + current.stderr)
+    assert "v22train01" in (current.stdout + current.stderr)
 
 
 def test_v22_closes_nullable_json_drifts(scratch_db: Path) -> None:

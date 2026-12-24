@@ -20,6 +20,7 @@ from app.api.v1 import (
     system,
     telephony,
     tools,
+    training,
     voice,
     voice_stream,
     webhooks,
@@ -43,6 +44,7 @@ api_router.include_router(providers.router)
 api_router.include_router(tools.router)
 api_router.include_router(webhooks.router)
 api_router.include_router(evals.router)
+api_router.include_router(training.router)
 api_router.include_router(voice.router)
 api_router.include_router(voice_stream.router)
 api_router.include_router(whatsapp.router)

@@ -31,6 +31,7 @@ from app.models import (  # noqa: F401  (side effect: register tables)
     provider,
     telephony,
     tenant,
+    training,
     user,
 )
 

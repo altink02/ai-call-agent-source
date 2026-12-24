@@ -194,6 +194,13 @@ export function AgentStudio(props: StudioProps) {
         >
           ← {t("action.back")}
         </Link>
+        <Link
+          href={`/agents/${props.agent.id}/training`}
+          data-testid="training-studio-link"
+          className="rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
+        >
+          {t("training.title")}
+        </Link>
         <h1 className="text-xl font-semibold tracking-tight text-ink-primary">
           {props.agent.name}
         </h1>
