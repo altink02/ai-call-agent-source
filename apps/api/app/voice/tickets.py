@@ -37,6 +37,9 @@ class VoiceTicket:
     use_published: bool = False
     model: str | None = None
     auto_language: bool = False
+    #: Session-provided calling line (authenticated request metadata; see
+    #: app/agent/provenance.py for the trusted-source rules).
+    caller_number: str | None = None
     created_at: float = field(default_factory=time.monotonic)
     expires_at: float = 0.0
     used: bool = False
@@ -64,6 +67,7 @@ class TicketStore:
         use_published: bool = False,
         model: str | None = None,
         auto_language: bool = False,
+        caller_number: str | None = None,
     ) -> VoiceTicket:
         now = time.monotonic()
         ticket = VoiceTicket(
@@ -77,6 +81,7 @@ class TicketStore:
             use_published=use_published,
             model=(model or "").strip() or None,
             auto_language=auto_language,
+            caller_number=(caller_number or "").strip() or None,
             created_at=now,
             expires_at=now + self.ttl_s,
         )

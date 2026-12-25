@@ -262,17 +262,20 @@ class TestA1BusinessActionAuthorization:
             db_session,
             [("", [_cb("+491709999999")]), ("", [])],
         )
-        before = len(await _callback_rows(db_session, tenant))
+        before_ids = {r.id for r in await _callback_rows(db_session, tenant)}
         first = await session.respond(
             "Bitte rufen Sie mich zurück. Meine Nummer ist +491709999999."
         )
         assert session._pending_action is not None
         assert "+491709999999" in first.reply
-        assert len(await _callback_rows(db_session, tenant)) == before
+        assert len(await _callback_rows(db_session, tenant)) == len(before_ids)
         await session.respond("Ja.")
         rows = await _callback_rows(db_session, tenant)
-        assert len(rows) == before + 1
-        assert rows[-1].phone == "+491709999999"
+        # order-independent: identify THE new row by id, never rows[-1]
+        # (the tenant is shared with other test modules)
+        created = [r for r in rows if r.id not in before_ids]
+        assert len(created) == 1
+        assert created[0].phone == "+491709999999"
 
     @pytest.mark.asyncio
     async def test_contact_record_number_is_authorized(
@@ -292,14 +295,15 @@ class TestA1BusinessActionAuthorization:
             language="sq",
             contact_id=str(contact.id),
         )
-        before = len(await _callback_rows(db_session, tenant))
+        before_ids = {r.id for r in await _callback_rows(db_session, tenant)}
         first = await session.respond("Më duhet një kthim telefonatë.")
         assert session._pending_action is not None
         assert "+38344777001" in first.reply
         await session.respond("Po.")
         rows = await _callback_rows(db_session, tenant)
-        assert len(rows) == before + 1
-        assert rows[-1].phone == "+38344777001"
+        created = [r for r in rows if r.id not in before_ids]
+        assert len(created) == 1
+        assert created[0].phone == "+38344777001"
 
     @pytest.mark.asyncio
     async def test_cross_customer_number_is_not_authorized(
@@ -428,6 +432,11 @@ class TestA1BusinessActionAuthorization:
         assert looks_like_placeholder("maybe")
         assert looks_like_placeholder("0170")
         assert not looks_like_placeholder("+491701234567")
+        # F14: calendar values carry ≥5 digits but are never destinations
+        assert looks_like_placeholder("29.12.2026")
+        assert looks_like_placeholder("2026-12-29")
+        assert looks_like_placeholder("12/25/26")
+        assert not looks_like_placeholder("+43 664 1234567")
 
     def test_verify_destination_phone_rules(self) -> None:
         auth = {"491701234567"}
@@ -544,7 +553,17 @@ class TestA2BusinessTimezoneAuthority:
             )
         ).scalars().all()
         assert len(rows) == len(before) + 1
-        stored = rows[-1].start_at
+        # order-independent: the new row is the one whose start_at is the
+        # business-local wall time this test booked (tenant is shared with
+        # other modules — never assume rows[-1] is ours)
+        matches = [
+            r for r in rows
+            if r.start_at is not None
+            and (r.start_at if r.start_at.tzinfo else r.start_at.replace(tzinfo=UTC))
+            == datetime(2026, 12, 29, 9, 0, tzinfo=UTC)
+        ]
+        assert len(matches) >= 1, "booked appointment not found by its exact start_at"
+        stored = matches[0].start_at
         if stored.tzinfo is None:
             stored = stored.replace(tzinfo=UTC)
         assert stored == datetime(2026, 12, 29, 9, 0, tzinfo=UTC)

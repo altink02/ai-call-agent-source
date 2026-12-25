@@ -51,6 +51,11 @@ class StreamTicketRequest(BaseModel):
     use_published: bool = False
     model: str | None = Field(default=None, max_length=160)
     auto_language: bool = False
+    #: The calling line for THIS session — session metadata supplied by the
+    #: authenticated dashboard request (never model output). Trusted-source
+    #: policy: app/agent/provenance.py documents why operator/session
+    #: metadata is trusted while model-generated digits are not.
+    caller_number: str | None = Field(default=None, max_length=40)
 
 
 class StreamTicketResponse(BaseModel):
@@ -111,6 +116,7 @@ async def create_stream_ticket(
         use_published=payload.use_published,
         model=payload.model,
         auto_language=payload.auto_language,
+        caller_number=(payload.caller_number or "").strip() or None,
     )
     return StreamTicketResponse(
         ticket=ticket.ticket,

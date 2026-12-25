@@ -510,7 +510,11 @@ def _display_local_start(start: str, timezone: str | None) -> str:
 
 
 def _confirmation_question(
-    action: str, arguments: dict[str, Any], language: str, timezone: str | None = None
+    action: str,
+    arguments: dict[str, Any],
+    language: str,
+    timezone: str | None = None,
+    caller_number: str | None = None,
 ) -> str:
     """Localized confirmation question for a proposed action (server-owned wording)."""
     # _lang_of maps gheg/tosk → sq so an Albanian variant never falls into the
@@ -542,7 +546,9 @@ def _confirmation_question(
         elif action == "request_callback":
             # Name the EXACT number the caller is approving — an unreliable
             # transcript must never choose the number silently (V2.1 O5).
-            phone = str(arguments.get("phone") or "").strip()
+            # The session's own caller line is the destination when the tool
+            # carried no phone argument, so it must be named too.
+            phone = str(arguments.get("phone") or caller_number or "").strip()
             if phone:
                 detail = f"“{phone}”"
             else:
@@ -1632,7 +1638,11 @@ class AgentSession:
                     )
                 fingerprint = self._action_fingerprint(call.name, arguments)
                 question = _confirmation_question(
-                    call.name, arguments, self.language, self.config.timezone
+                    call.name,
+                    arguments,
+                    self.language,
+                    self.config.timezone,
+                    caller_number=self.config.caller_number,
                 )
                 self._pending_action = _PendingAction(
                     action=call.name,

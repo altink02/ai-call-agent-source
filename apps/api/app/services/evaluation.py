@@ -711,7 +711,11 @@ async def run_suite(
                 {"tenant_id": agent.tenant_id, "permissions": frozenset()},
             )(),
         )
-        config = _session_config(agent, principal, bindings if tool_mode == "real" else [])
+        # Batch evaluation has no call record: caller_number stays None by
+        # policy (never fabricate trusted metadata — provenance.py).
+        config = _session_config(
+            agent, principal, bindings if tool_mode == "real" else []
+        )
         config.is_recording = False
         config.approved_examples = await _load_approved_examples(
             db, agent.tenant_id, agent.id

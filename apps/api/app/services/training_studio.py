@@ -112,6 +112,33 @@ def content_key(customer_says: str, assistant_should_say: str) -> str:
     return hashlib.sha256(basis.encode("utf-8")).hexdigest()
 
 
+def deduplicate_by_content_key(
+    items: list[dict[str, Any]],
+) -> tuple[list[dict[str, Any]], list[dict[str, Any]]]:
+    """Split items into unique-first-occurrence and duplicates.
+
+    The ONE canonical content_key dedup used by every path that admits
+    items: dataset creation (approved examples), append/import (via
+    ``validate_items``'s ``seen``/``existing_keys`` — same key function)
+    and any future bulk loader. Order matters: the first occurrence wins.
+    """
+    seen: set[str] = set()
+    unique: list[dict[str, Any]] = []
+    duplicates: list[dict[str, Any]] = []
+    for item in items:
+        key = str(item.get("content_key") or "")
+        if not key:
+            key = content_key(
+                str(item.get("customer_says", "")), str(item.get("assistant_should_say", ""))
+            )
+        if key in seen:
+            duplicates.append(item)
+            continue
+        seen.add(key)
+        unique.append(item)
+    return unique, duplicates
+
+
 def validate_items(
     items: list[dict[str, Any]],
     *,

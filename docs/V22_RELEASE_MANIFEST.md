@@ -15,6 +15,17 @@ and pushed:** `4e57e84ffc538aa15c3f54317a0f90fac4d3a02c` —
 `docs/evidence/v2/release_check_4e57e84.json`). Any commit after it is the
 evidence-copy addendum only.
 
+**Audit-repair candidate (C1–C6 + F14, 2026-12-25):** the independent
+acceptance audit returned ACCEPT WITH CONDITIONS; all conditions were
+repaired with regression tests on the same branch (condition → fix → test
+table: `docs/HANDOVER.md` §20). Gates at the repair candidate: ruff 0 ·
+mypy **131 files** · pytest **925 passed ×2** (JUnit:
+`docs/evidence/v2/junit_audit_run{1,2}.xml`) · both C1 module orders
+**38 passed** · alembic `v22train01` check ✓ · tsc **0** · vitest **41
+(10)** · build ✓ · `release_check_v2.py` rewritten to run the suites
+itself (evidence JSON below). The audit file itself was not present in
+the workspace/remote/PR — see BLOCKERS for the one un-reproducible item.
+
 **Evidence class statement:** everything marked PASS below is backed by
 automated tests executed in this build environment on the SHAs listed in
 §1. **Automated tests are not a production-readiness claim** — hardware
@@ -36,9 +47,10 @@ PASS from documentation alone.
 | 5 | **F** — Linux/cloud deployment | `734747b` | pytest 843 · mypy 128 · vitest 35 · build ✓ |
 | 6 | **G+H** — Training Studio, open-source research | `6f9cdbc` | pytest 865 · mypy 131 · alembic `v22train01` ✓ · vitest 41 (10) · build ✓ |
 | 7a | **I** — migration acceptance + restore bug fix | `3fe7930` | **pytest 872** · ruff ✓ · mypy **131** · alembic check ✓ · tsc **0** · vitest **41 (10)** · build ✓ · **release_check all_ok** |
+| 8 | **Audit repairs C1–C6 + F14** | *this section's SHA* | **pytest 925 ×2 (JUnit)** · both C1 orders 38 ✓ · ruff 0 · mypy 131 · alembic check ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner executes suites itself) |
 
 **Final gate numbers (at `3fe7930`):** ruff clean · mypy **Success, 131
-files** · pytest **872 passed** · alembic upgrade+check at **`v22train01`**
+files** · pytest **925 passed** · alembic upgrade+check at **`v22train01`**
 · `tsc --noEmit` **0** · vitest **41 passed (10 files)** · `next build`
 clean · release_check **all_ok**.
 
@@ -74,7 +86,7 @@ environment · **PARTIAL** = core covered, a named slice is not ·
 ### Phase D — secure backup/import/restore
 | Capability | Status | Evidence |
 |---|---|---|
-| Owner workflow under Settings (create, download, validate, manifest inspect, compatibility, restore preview, exact-token confirmation, progress/errors, verification, rollback-on-failure); WAL-safe SQLite snapshots; no unsafe live-DB copy; credentials never in ordinary exports (secret-leak scan aborts creation); traversal/corrupt/incomplete/malicious archives rejected; isolated temp targets for restore tests | **PASS** | `test_v22_backup.py` (21) + `test_v22_migration_acceptance.py` (7) |
+| Owner workflow under Settings (create, download, validate, manifest inspect, compatibility, restore preview, exact-token confirmation, progress/errors, verification, rollback-on-failure); WAL-safe SQLite snapshots; no unsafe live-DB copy; credentials never in ordinary exports (secret-leak scan aborts creation); traversal/corrupt/incomplete/malicious/undeclared/duplicate/symlink archives rejected; superadmin-only restore/preview/validate (real non-superadmin session tests); isolated temp targets for restore tests | **PASS** | `test_v22_backup.py` (21) + `test_v22_migration_acceptance.py` (7) + `test_v22_restore_integrity.py` (18) |
 | PostgreSQL native mechanisms (cross-engine) | **PARTIAL** | SQLite↔SQLite verified end-to-end; cross-engine restore **explicitly refused** (tested) — PostgreSQL path is documented `pg_dump/psql` (`CLOUD_DEPLOYMENT.md` §10), NOT_RUN here |
 | Restore of archives containing files | **PASS (bug fixed in 7a)** | Phase I found `restore_backup` copying files after temp-dir cleanup (always `FileNotFoundError`) — fixed + covered |
 
@@ -109,7 +121,7 @@ environment · **PARTIAL** = core covered, a named slice is not ·
 ### Phase I — migration acceptance
 | Capability | Status | Evidence |
 |---|---|---|
-| Isolated A→B workflow: real state in A → export → fresh B (file + `alembic upgrade head`) → restore with A verified untouched → row-by-row record/knowledge/version/file-checksum verification → equivalent business scenarios re-run on B's rows → model-manifest travel for path remap; failed restore leaves target byte-identical; PostgreSQL target refused explicitly; same-machine vs cross-machine distinction documented | **PASS** | `test_v22_migration_acceptance.py` (7) |
+| Isolated A→B workflow: real state in A → export → fresh B (file + `alembic upgrade head`) → restore with A verified untouched → row-by-row record/knowledge/version/file-checksum verification → equivalent business scenarios re-run on B's rows → model-manifest travel for path remap; pre-write failures (corrupt/incompatible/unauthorized/engine-mismatch) leave the target byte-identical; a genuine mid-transaction file failure rolls the DB back and compensates files to pre-restore content (`test_v22_restore_integrity.py`); PostgreSQL target refused explicitly; same-machine vs cross-machine distinction documented | **PASS** | `test_v22_migration_acceptance.py` (7) |
 | Migration on the owner's private DB | **N/A — prohibited** | conftest temp DB + scratch files only; owner checklist in §7 |
 | Cross-machine (Windows↔Linux) two-physical-machine run | **NOT_RUN** | single environment here — exact steps in §7 |
 
@@ -171,7 +183,7 @@ gates — each step states its own expected evidence):
 2. **Gates:** `.venv/bin/ruff check apps/api tests packages` ·
    `python scripts/dev.py typecheck` ·
    `.venv/bin/python -m pytest tests/ -q -o addopts= -p no:randomly`
-   (expect **872 passed**) · `cd apps/web && npx tsc --noEmit` (0) ·
+   (expect **925 passed**) · `cd apps/web && npx tsc --noEmit` (0) ·
    `npm test` (41) · `npm run build`.
 3. **Migrations:** `.venv/bin/python -m alembic upgrade head && … alembic check`
    (head `v22train01`) — on the OWNER DB only after a backup

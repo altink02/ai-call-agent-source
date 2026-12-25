@@ -112,15 +112,22 @@ class Settings(BaseSettings):
     #: Optional preload of STT+TTS before the first caller turn (the model load
     #: cost is paid at session start instead of the first utterance).
     stt_warmup_enabled: bool = True
-    #: Transcript confidence below this (0-1, from avg_logprob — a heuristic,
-    #: not a calibrated probability) triggers a localized clarification
-    #: instead of driving the agent. Unknown confidence never blocks.
+    #: Transcript confidence below this (0-1) triggers a localized
+    #: clarification instead of driving the agent. The score is the
+    #: composite STT confidence (Round-3-calibrated avg_logprob window ×
+    #: no_speech_prob × compression_ratio × repetition — see
+    #: provider_sdk.builtin.local_models.composite_segment_confidence), NOT
+    #: the old 1 + avg_logprob/5 that accepted garbled output. Unknown
+    #: confidence never blocks.
     stt_low_confidence_threshold: float = 0.55
     #: End-of-turn silence in ms for the energy VAD. Higher = fewer
     #: interruptions, slower turns.
     vad_endpoint_silence_ms: int = 1000
-    #: Echo/repetition guard: the same transcript twice in a row gets a
-    #: localized clarification instead of being executed again.
+    #: Echo/repetition guard: the same transcript twice in a row — or the
+    #: assistant's own last reply coming back through the mic — gets a
+    #: localized clarification instead of being executed again. Short
+    #: affirmatives (≤ 4 characters) are exempt so legitimate repeats of
+    #: "ja"/"ok"/"po" are never interrogated; markers clear after one hit.
     stt_echo_guard_enabled: bool = True
     tts_engine: str = "sherpa-onnx"
     piper_voices_dir: Path = REPO_ROOT / "models" / "piper"

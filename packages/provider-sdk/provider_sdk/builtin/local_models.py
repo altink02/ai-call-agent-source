@@ -59,6 +59,90 @@ def reset_whisper_cache_for_tests() -> None:
     _WHISPER_MODEL_CACHE.clear()
 
 
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def composite_segment_confidence(
+    *,
+    avg_logprob: float | None,
+    no_speech_prob: float | None,
+    compression_ratio: float | None,
+    text: str,
+) -> float:
+    """Evidence-based per-segment confidence in [0, 1].
+
+    V2.2 audit C3: the old ``1 + avg_logprob/5`` mapped every realistic
+    logprob into 0.80-1.00, so the 0.55 gate accepted the garbled SQ/Gheg
+    transcriptions recorded in Round 3 (``avg_logprob`` -0.62...-1.0 scored
+    0.80-0.876 there). This composite keeps the calibrated logprob window
+    and multiplies in the other signals faster-whisper already reports:
+
+    * **avg_logprob** — Round-3 calibration: good DE/EN utterances measured
+      -0.24...-0.38, garbled SQ/Gheg -0.62...-1.0, so the decision edge sits
+      between them (linear 1.0 at >= -0.35 -> 0.0 at <= -0.90).
+    * **no_speech_prob** — silence/vad residue penalised (1.0 at <= 0.30,
+      0.0 at >= 0.65).
+    * **compression_ratio** — Whisper's own gibberish marker (looping text
+      compresses; 1.0 at <= 2.0, 0.0 at >= 3.0 — the classic 2.4 detector
+      lands mid-ramp).
+    * **repetition** — token-frequency runaway inside the segment ("po po
+      po po ..."), independent of compression.
+
+    The product (not an average) is deliberate: ONE collapsing signal must
+    drag the score under the gate; four healthy signals stay near 0.9. The
+    transcript-level echo/previous-turn guard lives in
+    ``app.voice.pipeline._transcript_verdict`` where the conversation state
+    is, and a detected-language mismatch is applied on the result by
+    :func:`apply_language_mismatch`.
+    """
+    # logprob factor (calibrated window)
+    lp = float(avg_logprob if avg_logprob is not None else 0.0)
+    lp_score = _clamp01((lp + 0.90) / 0.55)
+
+    # silence factor
+    nsp = float(no_speech_prob if no_speech_prob is not None else 0.0)
+    nsp_score = _clamp01((0.65 - nsp) / 0.35)
+
+    # gibberish/loop factor
+    cr = float(compression_ratio if compression_ratio is not None else 0.0)
+    # no reported ratio → no evidence → no penalty
+    cr_score = 1.0 if cr <= 0.0 else _clamp01((3.0 - cr) / 1.0)
+
+    # repetition factor from the text itself
+    tokens = str(text or "").casefold().split()
+    if len(tokens) < 4:
+        rep_score = 1.0
+    else:
+        top = max(tokens.count(t) for t in set(tokens))
+        rep_score = _clamp01((0.75 - (top / len(tokens))) / 0.42)
+
+    score = lp_score * nsp_score * cr_score * rep_score
+    return _clamp01(score)
+
+
+def apply_language_mismatch(
+    confidence: float,
+    *,
+    requested: str | None,
+    detected: str | None,
+    probability: float | None,
+) -> float:
+    """Penalise a confident WRONG-language decode (C3 language-mismatch).
+
+    When the caller asked for a language, the decoder confidently returned
+    another one, and the result still claims high probability, the
+    transcript is likely cross-language noise — scale the score down but
+    never to zero (mismatch alone is not proof of garbage).
+    """
+    if not requested or not detected or requested == detected:
+        return confidence
+    prob = float(probability if probability is not None else 0.0)
+    if prob < 0.6:
+        return confidence  # decoder itself is unsure about ITS language
+    return _clamp01(confidence * 0.75)
+
+
 class FasterWhisperSTT(STTProvider):
     """Whisper inference via CTranslate2.
 
@@ -208,8 +292,16 @@ class FasterWhisperSTT(STTProvider):
                 text=segment.text.strip(),
                 start_ms=int(segment.start * 1000),
                 end_ms=int(segment.end * 1000),
-                # faster-whisper exposes avg_logprob; map it to a rough 0-1 confidence.
-                confidence=max(0.0, min(1.0, 1.0 + (segment.avg_logprob or 0.0) / 5.0)),
+                # V2.2 C3: calibrated composite (avg_logprob window from the
+                # Round-3 recordings × no_speech × compression × repetition)
+                # instead of the old 1 + avg_logprob/5 that scored garbled
+                # SQ/Gheg output 0.80–0.876.
+                confidence=composite_segment_confidence(
+                    avg_logprob=segment.avg_logprob,
+                    no_speech_prob=segment.no_speech_prob,
+                    compression_ratio=getattr(segment, "compression_ratio", None),
+                    text=segment.text,
+                ),
                 uncertain=bool(segment.no_speech_prob and segment.no_speech_prob > 0.5),
             )
             for segment in raw_segments
@@ -218,6 +310,15 @@ class FasterWhisperSTT(STTProvider):
         confidence = (
             sum(s.confidence or 0.0 for s in segments) / len(segments) if segments else None
         )
+        if confidence is not None:
+            # language mismatch (C3): a confident wrong-language decode is
+            # not trustworthy even when its logprob looks fine
+            confidence = apply_language_mismatch(
+                confidence,
+                requested=(language or self.default_language),
+                detected=getattr(info, "language", None),
+                probability=getattr(info, "language_probability", None),
+            )
 
         return TranscriptionResult(
             text=text,

@@ -316,6 +316,9 @@ class TestMessageRequest(BaseModel):
     model: str | None = Field(default=None, max_length=160)
     #: Test the *published* version snapshot instead of the current draft.
     use_published: bool = False
+    #: Calling line for this console session — authenticated request
+    #: metadata from the owner's browser, never model-generated text.
+    caller_number: str | None = Field(default=None, max_length=40)
 
 
 class TestMessageResponse(BaseModel):

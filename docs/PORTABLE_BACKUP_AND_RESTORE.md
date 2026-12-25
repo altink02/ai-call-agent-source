@@ -117,32 +117,63 @@ revision, row counts, includes, file checksums).
    the token back verbatim. `POST /api/v1/restore` re-checks
    `confirmation == token` server-side; a wrong or missing token fails
    before any data is touched.
-3. **Restore** — `restore_backup()`:
-   * extracts into a fresh temp directory (traversal-checked again),
+3. **Restore** — `restore_backup()` (one restore at a time: a module-level
+   lock refuses a second concurrent restore):
+   * **engine proof first** — `manifest.db_engine` must be sqlite (or
+     absent on pre-v1 archives) AND the snapshot payload must start with
+     the SQLite magic; PostgreSQL archives are refused here, inside the
+     restore path itself (not only by preview),
+   * extracts **only manifest-declared members** into a fresh temp
+     directory (traversal/absolute/symlink/duplicate/undeclared rejected
+     before extraction),
    * prepares the snapshot **in isolation**: `PRAGMA integrity_check`,
      then `alembic upgrade head` (or `stamp head` for dev-lite schemas)
-     against the *snapshot copy* — never the live DB,
+     against the *snapshot copy* — never the live DB. A snapshot revision
+     that cannot be brought to this build's head (older, newer or
+     diverged history) is refused outright,
+   * **compatibility gate** — after preparation the snapshot's table set
+     must equal the instance's: an archive missing an instance table or
+     covering only part of the schema is rejected (a restore is a FULL
+     replacement; stale target-only rows can never survive next to fresh
+     ones). An instance still on a different migration revision is told
+     to `alembic upgrade head` first,
+   * **stages every storage file** into a same-filesystem
+     `.aca-restore-*` directory, re-verifying each sha256 against the
+     manifest **immediately before it can be applied**,
    * opens the live DB with `BEGIN IMMEDIATE`, `foreign_keys=OFF`,
-     `ATTACH`es the prepared snapshot, deletes and re-inserts **every table
-     in one transaction**, re-counts each table against the snapshot
-     **before committing**, and only then commits,
-   * any failure at any point → `ROLLBACK`; the live data is untouched
-     (covered by the hostile-archive rollback test),
-   * knowledge/recording files are copied in **after** the commit
-     (idempotent copies; the DB is the source of truth).
-4. **Verify** — the response reports `tables_restored` and
-   `files_applied`; row counts equal the manifest by construction of the
-   pre-commit check.
+     `ATTACH`es the prepared snapshot, deletes and re-inserts **every
+     table in one transaction**, re-counts each table against the
+     snapshot,
+   * **applies the staged files while that transaction is still open**
+     (each existing destination first moved aside into the stage dir),
+     then commits — a file failure at that point rolls the transaction
+     back AND moves every touched file back to its pre-restore content,
+   * on success the stage directory (including the saved-aside copies) is
+     discarded.
+4. **Verify** — the response reports `tables_restored`, `rows_restored`
+   and `files_applied` (`replacement: "full"`); row counts equal the
+   snapshot by construction of the pre-commit check.
 
 `alembic_version` is never taken from the archive: the target keeps its own
 (the schema is already at head by step 3).
 
 ### Failure behaviour
 
-Every failure path (bad token, incompatible schema, missing table,
-checksum, verification mismatch) raises before or inside the single
-transaction — there is no partial-restore state to clean up. The UI shows
-the API's own error text and the rollback note verbatim.
+* **Pre-write rejections** (bad token, wrong engine, corrupt/incompatible
+  archive, undeclared member, target not at head, lock busy) raise before
+  the transaction opens — the target is untouched **byte-for-byte**; there
+  is nothing to roll back and the API says so honestly.
+* **Mid-transaction failures** (a file cannot be moved into place while
+  the DB transaction is open) roll the open transaction back and
+  compensate every touched file from the save-aside copies — the response
+  reports the rollback explicitly. Covered by the injected disk-failure
+  test in `tests/test_v22_restore_integrity.py`.
+* **Crash window (documented limit)** — a hard process death *between*
+  the file application and the commit can leave files newer than the
+  database. The next restore first recovers any saved-aside file whose
+  destination is missing (`_recover_stale_stages`); otherwise take a fresh
+  backup before attempting another restore. This window exists because
+  files and SQLite commit cannot share one atomic primitive.
 
 ---
 
@@ -224,7 +255,15 @@ Both belong in the target's `.env`, never in chat, tickets or Git.
 | Secret in a DB column aborts creation | `test_secret_in_a_db_column_aborts_creation` |
 | Archive bytes contain no configured secret | `test_archive_bytes_never_contain_environment_secrets` |
 | Wrong confirmation token never reaches the DB | `test_restore_requires_the_exact_confirmation_token` |
-| Failed restore rolls back, live data untouched | `test_restore_from_incompatible_schema_rolls_back` |
+| Pre-write failure leaves live data untouched | `test_restore_from_incompatible_schema_rolls_back` |
+| Mid-transaction file failure → DB rollback + file compensation | `test_file_apply_failure_rolls_back_db_and_compensates_files` |
+| Undeclared / duplicate / symlink / absolute members rejected | `TestArchiveIntegrity` (`test_v22_restore_integrity.py`) |
+| Checksum re-verified immediately before apply | `test_checksum_is_reverified_immediately_before_apply` |
+| Declared engine + SQLite byte-proof enforced inside `restore_backup` | `TestEngineValidation` |
+| Full-replacement policy (target-only tables rejected, never kept) | `TestReplacementPolicy` |
+| Real non-superadmin session refused on restore/preview/validate | `TestRestoreAuthorization` (second-organisation owner + anonymous) |
+| Concurrent restore refused (single-run lock) | `test_concurrent_restore_is_refused` |
+| Chunked scans — snapshots/secrets/uploads never loaded whole | `_assert_no_secret_leak_file`, `_sha256_zip_member`, `_stream_sha256` |
 | Snapshot atomic under a live writer | `test_snapshot_is_atomic_while_writer_commits` |
 | Upload size cap (2 GiB) | `_store_upload` in the route |
 
@@ -251,7 +290,12 @@ there when it runs.
 * The pre-commit verification compares **row counts** per table, not a
   full content hash of every cell (checksums cover the archive; counts
   cover the applied copy).
-* No scheduled/automatic backup exists yet — creation is an explicit
-  owner action (scheduling lands with the Phase F deployment docs).
+* Scheduled backups exist (`scripts/scheduled_backup.py` + cron examples
+  in `DEPLOYMENT.md` §5 and `CLOUD_DEPLOYMENT.md` §11) but they run only
+  where an operator installs the cron entry — the platform cannot install
+  it for you.
+* The crash window between file application and commit (§4) is
+  fundamental to combining file moves with a SQLite transaction; it is
+  narrowed by save-aside + recovery, not eliminated.
 * Automated tests ≠ production proof: the first restore onto the owner's
   real data happens only in the Phase I acceptance run, on a copy.

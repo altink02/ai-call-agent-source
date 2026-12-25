@@ -45,11 +45,14 @@ from __future__ import annotations
 import hashlib
 import json
 import os
+import secrets
 import shutil
 import sqlite3
+import stat
 import subprocess
 import sys
 import tempfile
+import threading
 import uuid
 import zipfile
 from datetime import UTC, datetime
@@ -60,6 +63,10 @@ from app.core.config import settings
 from app.core.logging import get_logger
 
 logger = get_logger(__name__)
+
+#: One restore at a time — a second concurrent restore would interleave
+#: file compensation with another transaction's staging.
+_RESTORE_LOCK = threading.Lock()
 
 FORMAT_NAME = "aca-backup"
 FORMAT_VERSION = 1
@@ -194,6 +201,51 @@ def _assert_no_secret_leak(data: bytes, *, where: str) -> None:
             )
 
 
+def _assert_no_secret_leak_file(path: Path, *, where: str) -> None:
+    """Streamed leak scan for large files (snapshots, recordings).
+
+    Chunks with an overlap of ``max(len(secret)) - 1`` bytes so a secret
+    straddling a chunk boundary is still found — without ever loading the
+    whole file into memory.
+    """
+    secrets = [secret.encode("utf-8") for secret in _secret_values()]
+    if not secrets:
+        return
+    overlap = max(len(secret) for secret in secrets) - 1
+    carry = b""
+    with path.open("rb") as fh:
+        while True:
+            chunk = fh.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            window = carry + chunk
+            for secret in secrets:
+                if secret in window:
+                    raise BackupSecretLeak(
+                        f"backup aborted: a configured secret appears inside {where} — "
+                        "remove it from the data or rotate the secret before exporting"
+                    )
+            carry = window[-overlap:] if overlap else b""
+
+
+def _sha256_zip_member(zf: zipfile.ZipFile, name: str) -> str:
+    """Streamed sha256 of one archive member (never whole-member reads)."""
+    digest = hashlib.sha256()
+    with zf.open(name) as fh:
+        while True:
+            chunk = fh.read(8 * 1024 * 1024)
+            if not chunk:
+                break
+            digest.update(chunk)
+    return digest.hexdigest()
+
+
+def _declared_members(manifest: dict[str, Any]) -> set[str]:
+    """The ONLY members a well-formed archive may contain."""
+    declared = set((manifest.get("files") or {}).keys())
+    return {"manifest.json"} | declared
+
+
 # --------------------------------------------------------------------------------------
 # create
 # --------------------------------------------------------------------------------------
@@ -294,8 +346,7 @@ def create_backup(
             revision = _alembic_revision(conn)
         finally:
             conn.close()
-        snapshot_bytes = snapshot.read_bytes()
-        _assert_no_secret_leak(snapshot_bytes, where="the database snapshot")
+        _assert_no_secret_leak_file(snapshot, where="the database snapshot")
 
         files_meta: dict[str, dict[str, Any]] = {}
         staging = work_path / "staging"
@@ -323,9 +374,11 @@ def create_backup(
                 dest.parent.mkdir(parents=True, exist_ok=True)
                 shutil.copy2(path, dest)
                 arc = f"files/{rel.as_posix()}"
-                data = path.read_bytes()
-                _assert_no_secret_leak(data, where=arc)
-                files_meta[arc] = {"sha256": _sha256_bytes(data), "bytes": len(data)}
+                _assert_no_secret_leak_file(dest, where=arc)
+                files_meta[arc] = {
+                    "sha256": _sha256_file(dest),
+                    "bytes": dest.stat().st_size,
+                }
 
         config_dir = staging / "config"
         config_dir.mkdir()
@@ -392,7 +445,13 @@ def validate_backup(path: Path) -> dict[str, Any]:
     if not zipfile.is_zipfile(path):
         raise BackupInvalid("not a ZIP archive (corrupt or wrong file)")
     with zipfile.ZipFile(path) as zf:
-        names = set(zf.namelist())
+        name_list = zf.namelist()
+        names = set(name_list)
+        # zip files may legally contain the same name twice — the LAST write
+        # wins on extraction, so a duplicate is a smuggling vector.
+        if len(name_list) != len(names):
+            dupes = sorted({n for n in name_list if name_list.count(n) > 1})[:5]
+            raise BackupInvalid(f"duplicate archive members: {dupes}")
         if "manifest.json" not in names:
             raise BackupInvalid("incomplete archive: manifest.json is missing")
         try:
@@ -418,38 +477,60 @@ def validate_backup(path: Path) -> dict[str, Any]:
         declared = manifest.get("files") or {}
         if not isinstance(declared, dict) or not declared:
             raise BackupInvalid("manifest.files is missing — cannot verify checksums")
+        allowed = _declared_members(manifest)
         for rel, meta in declared.items():
             if rel not in names:
                 raise BackupInvalid(f"incomplete archive: {rel} is missing")
-            info = zf.getinfo(rel)
-            data = zf.read(rel)
             expected = (meta or {}).get("sha256")
-            if expected and _sha256_bytes(data) != expected:
+            if expected and _sha256_zip_member(zf, rel) != expected:
                 raise BackupInvalid(f"checksum mismatch for {rel} (corrupt archive)")
             declared_bytes = (meta or {}).get("bytes")
-            if declared_bytes is not None and int(declared_bytes) != len(data):
-                raise BackupInvalid(f"size mismatch for {rel} (truncated archive)")
-            del info
+            if declared_bytes is not None:
+                actual = zf.getinfo(rel).file_size
+                if int(declared_bytes) != actual:
+                    raise BackupInvalid(f"size mismatch for {rel} (truncated archive)")
 
-        # traversal check on every member BEFORE anyone extracts
+        # Structure checks on every member BEFORE anyone extracts:
+        # traversal, absolute/drive paths, symlinks, and — critically —
+        # members the manifest does not declare (anything else would be
+        # applied without a checksum or an owner-visible record of it).
         for member in zf.infolist():
             name = member.filename
             if name.startswith("/") or name.startswith("\\"):
                 raise BackupInvalid(f"unsafe archive member path: {name!r}")
+            if len(name) >= 2 and name[1] == ":":
+                raise BackupInvalid(f"unsafe archive member path: {name!r}")
             if ".." in Path(name).parts:
                 raise BackupInvalid(f"unsafe archive member path: {name!r}")
+            mode = member.external_attr >> 16
+            if mode and stat.S_ISLNK(mode):
+                raise BackupInvalid(f"symlink archive member forbidden: {name!r}")
+            if name.endswith("/"):
+                continue  # directory entry — no payload
+            if name not in allowed:
+                raise BackupInvalid(
+                    f"undeclared archive member: {name!r} — only manifest.json and "
+                    "manifest.files entries may travel"
+                )
 
         if "snapshot/app.sqlite" not in names:
             raise BackupInvalid("incomplete archive: snapshot/app.sqlite is missing")
 
         # the snapshot itself must open and pass an integrity check
+        # (streamed — snapshots may be gigabytes)
         with tempfile.NamedTemporaryFile(suffix=".sqlite", delete=False) as tmp:
             tmp_path = Path(tmp.name)
         try:
-            tmp_path.write_bytes(zf.read("snapshot/app.sqlite"))
+            with zf.open("snapshot/app.sqlite") as src, tmp_path.open("wb") as out:
+                shutil.copyfileobj(src, out, length=8 * 1024 * 1024)
             conn = sqlite3.connect(tmp_path)
             try:
-                result = conn.execute("PRAGMA integrity_check").fetchone()
+                try:
+                    result = conn.execute("PRAGMA integrity_check").fetchone()
+                except sqlite3.DatabaseError as exc:
+                    raise BackupInvalid(
+                        f"snapshot is not a valid SQLite database file: {exc}"
+                    ) from exc
                 if not result or str(result[0]).lower() != "ok":
                     raise BackupInvalid(
                         f"snapshot failed the SQLite integrity check: {result}"
@@ -518,10 +599,20 @@ def _prepare_snapshot(archive_path: Path, work: Path) -> Path:
     extracted = work / "extracted"
     extracted.mkdir()
     with zipfile.ZipFile(archive_path) as zf:
+        # Defense in depth: even though validate_backup already rejected
+        # undeclared members, extraction applies exactly the manifest's list —
+        # nothing else can ever reach the staging area.
+        try:
+            manifest = json.loads(zf.read("manifest.json"))
+        except (ValueError, KeyError) as exc:
+            raise BackupInvalid(f"manifest.json is unreadable: {exc}") from exc
+        allowed = _declared_members(manifest)
         for member in zf.infolist():
             name = member.filename
             if name.startswith("/") or name.startswith("\\") or ".." in Path(name).parts:
                 raise BackupInvalid(f"unsafe archive member path: {name!r}")
+            if not name.endswith("/") and name not in allowed:
+                raise BackupInvalid(f"undeclared archive member: {name!r}")
             target = (extracted / name).resolve()
             if not str(target).startswith(
                 str(extracted.resolve()) + os.sep
@@ -537,6 +628,16 @@ def _prepare_snapshot(archive_path: Path, work: Path) -> Path:
     snapshot = extracted / "snapshot" / "app.sqlite"
     if not snapshot.exists():
         raise BackupInvalid("snapshot/app.sqlite missing after extraction")
+    # Byte-level engine proof: whatever the manifest claims, the payload must
+    # actually start with the SQLite magic. PostgreSQL dumps are rejected here
+    # before a single statement runs against the target.
+    with snapshot.open("rb") as fh:
+        magic = fh.read(16)
+    if magic != b"SQLite format 3\x00":
+        raise BackupInvalid(
+            "snapshot payload is not a SQLite database file "
+            "(wrong engine or corrupted archive)"
+        )
 
     # upgrade the ISOLATED snapshot to the code's head — the live database is
     # never a migration target
@@ -582,12 +683,54 @@ def _prepare_snapshot(archive_path: Path, work: Path) -> Path:
             timeout=300,
         )
         if result.returncode != 0:
+            detail = (result.stderr or result.stdout)[-400:]
+            if revision and head:
+                raise BackupInvalid(
+                    f"snapshot schema revision {revision} cannot be brought to "
+                    f"head {head} (older/newer or diverged migration history) — "
+                    f"refusing a partial restore. alembic said: {detail}"
+                )
             raise BackupInvalid(
-                "could not upgrade the snapshot to the current schema: "
-                + (result.stderr or result.stdout)[-400:]
+                "could not upgrade the snapshot to the current schema: " + detail
             )
         snapshot = upgraded
     return snapshot
+
+
+def _compensate_files(applied: list[tuple[Path, Path | None]]) -> None:
+    """Put every touched file back the way it was (newest first)."""
+    for dest, prev in reversed(applied):
+        try:
+            if prev is not None and prev.exists():
+                os.replace(prev, dest)  # old file back
+            else:
+                dest.unlink(missing_ok=True)  # file did not exist before
+        except OSError:  # pragma: no cover - best effort, logged
+            logger.warning(
+                "restore compensation could not revert %s", dest, exc_info=True
+            )
+
+
+def _recover_stale_stages(storage_root: Path) -> None:
+    """Crash recovery for stage directories left by an interrupted restore.
+
+    Files that were moved aside but never re-placed (destination missing) are
+    put back; anything else keeps its on-disk state (see the crash-window
+    note in docs/PORTABLE_BACKUP_AND_RESTORE.md).
+    """
+    for stale in storage_root.glob(".aca-restore-*"):
+        prev_root = stale / "_prev"
+        if prev_root.is_dir():
+            for prev in prev_root.rglob("*"):
+                if not prev.is_file():
+                    continue
+                dest = storage_root / prev.relative_to(prev_root)
+                try:
+                    if not dest.exists():
+                        os.replace(prev, dest)
+                except OSError:  # pragma: no cover
+                    logger.warning("stale-stage recovery failed for %s", dest)
+        shutil.rmtree(stale, ignore_errors=True)
 
 
 def restore_backup(
@@ -596,77 +739,181 @@ def restore_backup(
     confirmation: str,
     expected_token: str,
 ) -> dict[str, Any]:
-    """Replace the live database contents from the archive, transactionally.
+    """Replace this instance's state with a validated ``aca-backup`` archive.
 
-    ``confirmation`` must equal ``expected_token`` (the preview token) — a
-    restore can never be triggered by an unconfirmed upload alone.
+    Failure-atomicity contract (V2.2 audit C2):
+
+    * **Replacement policy** — a restore replaces the *whole* relational
+      state: every table the archive covers is cleared and repopulated, and
+      an archive that does not cover exactly the instance's table set is
+      rejected outright (no silent stale rows, no partial restores).
+    * **Staging** — every storage file is checksum-verified against the
+      manifest and copied into a staging directory *before* the database
+      transaction starts; the transaction stays open while staged files are
+      moved into place, so a file failure rolls the database back.
+    * **Save-aside** — each destination file that already exists is renamed
+      aside first; on any failure both the transaction and every file are
+      compensated back to the pre-restore state.
+    * **Engine proof** — the manifest's declared engine and the snapshot's
+      actual bytes must both be SQLite before anything is touched.
+    * **Crash window** — a hard process death between file application and
+      commit can leave files newer than the database; the next restore
+      recovers saved-aside files whose destination is missing (see
+      ``_recover_stale_stages``). Documented in PORTABLE_BACKUP_AND_RESTORE.
     """
-    if confirmation != expected_token or not expected_token:
-        raise BackupInvalid("restore confirmation token missing or wrong")
+    # the confirmation must be THIS upload's preview token (the console types
+    # it back; the route computes it from the file bytes) — never a guessable
+    # phrase and never accepted without a preview round-trip.
+    if not secrets.compare_digest(
+        str(confirmation or "").strip(), str(expected_token or "")
+    ):
+        raise BackupInvalid("confirmation token does not match this file")
+    if not _RESTORE_LOCK.acquire(blocking=False):
+        raise BackupError(
+            "another restore is already running on this instance — retry after "
+            "it finishes"
+        )
+    try:
+        return _restore_locked(archive_path)
+    finally:
+        _RESTORE_LOCK.release()
 
+
+def _restore_locked(archive_path: Path) -> dict[str, Any]:
+    # 1. structural validation (streamed reads, member policy, checksums)
+    manifest = validate_backup(archive_path)
+
+    # 2. C2-D: engine gate INSIDE the restore path itself — the declared
+    #    engine must be sqlite (None only for pre-v1 archives) and the byte
+    #    sniff inside _prepare_snapshot proves the payload really is SQLite.
+    engine = manifest.get("db_engine")
+    if engine not in (None, "sqlite"):
+        raise BackupInvalid(
+            f"archive declares database engine {engine!r} — only sqlite archives "
+            "can be restored here (PostgreSQL instances use pg_dump, see "
+            "docs/PORTABLE_BACKUP_AND_RESTORE.md)"
+        )
+
+    # 3. this build must know its own schema head before touching anything
+    if not manifest.get("target_alembic_head"):
+        raise BackupInvalid(
+            "could not determine this instance's migration head — "
+            "refusing to guess a compatible schema"
+        )
+
+    # 4. sqlite-only target (same rule as create_backup)
     source = sqlite_path_from_url()
     if source is None:
         raise BackupError(
-            "restores are SQLite-only in format v1; on PostgreSQL use pg_dump/psql "
-            "(see docs/PORTABLE_BACKUP_AND_RESTORE.md)"
+            "full-file restores are SQLite-only in format v1; on PostgreSQL use "
+            "pg_dump (see docs/PORTABLE_BACKUP_AND_RESTORE.md)"
         )
+    if not source.exists():
+        raise BackupError(f"database file not found: {source}")
 
-    manifest = validate_backup(archive_path)
+    storage_root = Path(settings.storage_local_root)
+    storage_root.mkdir(parents=True, exist_ok=True)
+    _recover_stale_stages(storage_root)
 
-    with tempfile.TemporaryDirectory(prefix="aca-restore-") as work_str:
-        work = Path(work_str)
+    with tempfile.TemporaryDirectory(prefix="aca-restore-") as tmpdir:
+        work = Path(tmpdir)
         snapshot = _prepare_snapshot(archive_path, work)
 
-        # copy the knowledge files aside first (applied only after the DB txn commits)
-        extracted_files = work / "extracted" / "files"
+        # 4b. stage storage files: verify each checksum IMMEDIATELY before it
+        # can be applied, into a same-filesystem staging area (atomic renames).
+        stage_root = storage_root / f".aca-restore-{uuid.uuid4().hex}"
         files_to_apply: list[tuple[Path, Path]] = []
-        if extracted_files.is_dir():
-            storage_root = Path(settings.storage_local_root)
-            for path in extracted_files.rglob("*"):
-                if path.is_file():
-                    rel = path.relative_to(extracted_files)
-                    files_to_apply.append((path, storage_root / rel))
-
-        target_conn = sqlite3.connect(source)
         try:
-            # manual transaction control: no implicit BEGIN from the driver
-            target_conn.isolation_level = None
-            target_conn.execute("PRAGMA foreign_keys=OFF")
-            target_conn.execute("BEGIN IMMEDIATE")
+            extracted_files = work / "extracted" / "files"
+            if extracted_files.is_dir():
+                stage_root.mkdir(parents=True, exist_ok=True)
+                for src in sorted(extracted_files.rglob("*")):
+                    if not src.is_file():
+                        continue
+                    rel = src.relative_to(extracted_files)
+                    manifest_key = f"files/{rel.as_posix()}"
+                    meta = (manifest.get("files") or {}).get(manifest_key) or {}
+                    expected_sha = meta.get("sha256")
+                    if expected_sha and _sha256_file(src) != expected_sha:
+                        raise BackupInvalid(
+                            f"checksum mismatch for {manifest_key} immediately "
+                            "before apply (tampered or corrupt archive)"
+                        )
+                    staged = stage_root / rel
+                    staged.parent.mkdir(parents=True, exist_ok=True)
+                    shutil.copy2(src, staged)
+                    files_to_apply.append((staged, storage_root / rel))
+
+            # 5. database transaction — held OPEN across the file application
+            target_conn = sqlite3.connect(source)
+            applied: list[tuple[Path, Path | None]] = []
             try:
+                target_conn.execute("PRAGMA foreign_keys = OFF")
+                target_conn.execute("BEGIN IMMEDIATE")
                 target_conn.execute(
-                    f"ATTACH DATABASE {snapshot.as_posix()!r} AS restore_src"
+                    "ATTACH DATABASE ? AS restore_src", (str(snapshot),)
                 )
-                # Everything reads through the ATTACHed snapshot on THIS
-                # connection — a second open handle would make DETACH fail
-                # with "database is locked".
-                snap_tables = [
+
+                snap_tables = {
                     row[0]
                     for row in target_conn.execute(
-                        "SELECT name FROM restore_src.sqlite_master WHERE type='table' "
-                        "AND name NOT LIKE 'sqlite_%' AND name != 'alembic_version'"
+                        "SELECT name FROM restore_src.sqlite_master "
+                        "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+                        "AND name != 'alembic_version'"
                     )
-                ]
+                }
                 target_tables = {
                     row[0]
                     for row in target_conn.execute(
-                        "SELECT name FROM sqlite_master WHERE type='table' "
-                        "AND name NOT LIKE 'sqlite_%'"
+                        "SELECT name FROM main.sqlite_master "
+                        "WHERE type = 'table' AND name NOT LIKE 'sqlite_%' "
+                        "AND name != 'alembic_version'"
                     )
                 }
-                missing = [t for t in snap_tables if t not in target_tables]
+
+                # 5a. compatibility gate: exact table-set equality. The
+                # archive was upgraded/stamped to this build's head in
+                # _prepare_snapshot, so any difference means an incompatible
+                # or incomplete snapshot — refuse instead of partially
+                # applying it (and never leave target-only tables holding
+                # stale rows from an older generation).
+                missing = sorted(snap_tables - target_tables)
                 if missing:
                     raise BackupInvalid(
                         "archive carries tables this schema does not have: "
-                        + ", ".join(sorted(missing)[:8])
+                        + ", ".join(missing[:6])
                     )
-                # clear current rows (foreign_keys=OFF inside one txn)
-                for table in snap_tables:
+                extra = sorted(target_tables - snap_tables)
+                if extra:
+                    raise BackupInvalid(
+                        "refusing a partial restore: this instance has tables "
+                        "the archive does not cover: "
+                        + ", ".join(extra[:6])
+                        + " — a restore replaces the whole schema state"
+                    )
+
+                # 5b. target revision gate: a dev/test database without
+                # alembic metadata is accepted only when the table sets match
+                # (evidence-based); otherwise the instance must be migrated
+                # to this build's head first.
+                target_rev = _alembic_revision(target_conn)
+                head = manifest.get("target_alembic_head")
+                if target_rev is not None and head and target_rev != head:
+                    raise BackupInvalid(
+                        f"target database is at schema revision {target_rev} but "
+                        f"this build expects {head} — run 'alembic upgrade head' "
+                        "before restoring"
+                    )
+
+                # 5c. explicit replacement: clear + repopulate every covered
+                # table inside one transaction (FKs off → order independent).
+                # Column names come from the snapshot cursor, so a column that
+                # moved position between schema generations still lands right.
+                for table in sorted(snap_tables):
                     quoted = table.replace('"', '""')
-                    target_conn.execute(f'DELETE FROM "{quoted}"')
-                copied = 0
-                expected_counts: dict[str, int] = {}
-                for table in snap_tables:
+                    target_conn.execute(f'DELETE FROM main."{quoted}"')
+                counts: dict[str, int] = {}
+                for table in sorted(snap_tables):
                     quoted = table.replace('"', '""')
                     cursor = target_conn.execute(
                         f'SELECT * FROM restore_src."{quoted}" LIMIT 0'
@@ -685,61 +932,76 @@ def restore_backup(
                             f'SELECT COUNT(*) FROM restore_src."{quoted}"'
                         ).fetchone()[0]
                     )
-                    expected_counts[table] = want
-                    copied += want
-                # verify BEFORE commit
-                for table, want in expected_counts.items():
+                    counts[table] = want
+                # verify BEFORE the file phase / commit
+                for table, want in counts.items():
                     quoted = table.replace('"', '""')
-                    verify_cur = target_conn.execute(
-                        f'SELECT COUNT(*) FROM "{quoted}"'
+                    got = int(
+                        target_conn.execute(
+                            f'SELECT COUNT(*) FROM main."{quoted}"'
+                        ).fetchone()[0]
                     )
-                    got = int(verify_cur.fetchone()[0])
-                    verify_cur.close()
                     if got != want:
                         raise BackupInvalid(
                             f"post-restore verification failed for {table}: "
-                            f"{got} rows != {want} expected"
+                            f"expected {want} rows, found {got}"
                         )
-                # No DETACH: CPython's sqlite3 statement cache keeps prepared
-                # statements on the attachment, which makes DETACH fail with
+
+                # No DETACH/DROP: CPython's sqlite3 statement cache keeps
+                # prepared statements on the attachment and DETACH fails with
                 # "database is locked". The attachment is released when the
-                # connection closes; we never write to restore_src, and
-                # main.alembic_version (excluded from snap_tables) keeps the
-                # target's own row.
-                target_conn.commit()
-            except Exception:
-                target_conn.rollback()
-                raise
-        finally:
-            target_conn.close()
+                # connection closes; main.alembic_version (excluded from
+                # snap_tables) keeps the target's own row.
 
-        # DB txn committed — apply knowledge/recording files now, WHILE the
-        # extraction temp dir still exists (it is deleted when this `with`
-        # block exits; copying afterwards would read already-removed paths).
-        # Copies are idempotent and happen only after the DB verified clean.
-        applied = 0
-        for src, dest in files_to_apply:
-            dest.parent.mkdir(parents=True, exist_ok=True)
-            shutil.copy2(src, dest)
-            applied += 1
+                # 5d. apply staged files WHILE THE TRANSACTION IS STILL OPEN —
+                # a file failure below rolls the database back as well.
+                try:
+                    for staged, dest in files_to_apply:
+                        dest.parent.mkdir(parents=True, exist_ok=True)
+                        prev: Path | None = None
+                        if dest.exists():
+                            prev = stage_root / "_prev" / dest.relative_to(storage_root)
+                            prev.parent.mkdir(parents=True, exist_ok=True)
+                            os.replace(dest, prev)  # save-aside (same filesystem)
+                        # register BEFORE placement: if the very next replace
+                        # fails, compensation must still put `prev` back
+                        applied.append((dest, prev))
+                        os.replace(staged, dest)  # atomic place
+                    target_conn.commit()
+                except BaseException as exc:
+                    target_conn.rollback()
+                    _compensate_files(applied)
+                    raise BackupError(
+                        f"restore aborted during file application: {exc} — the "
+                        "database transaction was rolled back and touched files "
+                        "were restored to their pre-restore state"
+                    ) from exc
 
-    logger.info(
-        "backup restored",
-        extra={"archive": str(archive_path), "tables": len(manifest.get("row_counts") or {})},
-    )
-    return {
-        "ok": True,
-        "tables_restored": len(
-            [t for t in (manifest.get("row_counts") or {}) if t != "alembic_version"]
-        ),
-        "files_applied": applied,
-        "manifest": manifest,
-    }
-
-
-# --------------------------------------------------------------------------------------
-# scoped agent-intelligence export
-# --------------------------------------------------------------------------------------
+                logger.info(
+                    "restore complete",
+                    extra={
+                        "archive": archive_path.name,
+                        "tables": len(counts),
+                        "rows": sum(counts.values()),
+                        "files": len(files_to_apply),
+                    },
+                )
+                return {
+                    "ok": True,
+                    "database": "restored",
+                    "tables_restored": len(counts),
+                    "rows_restored": sum(counts.values()),
+                    "counts": counts,
+                    "files_applied": len(files_to_apply),
+                    "replacement": "full",
+                    "manifest": manifest,
+                }
+            finally:
+                target_conn.close()
+                shutil.rmtree(stage_root, ignore_errors=True)
+        except BaseException:
+            shutil.rmtree(stage_root, ignore_errors=True)
+            raise
 
 
 async def agent_export_payload(

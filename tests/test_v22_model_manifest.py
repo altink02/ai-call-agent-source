@@ -13,6 +13,7 @@ one real probe test targets a closed loopback port (connection refused).
 from __future__ import annotations
 
 import hashlib
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -450,3 +451,197 @@ class TestFileModels:
         tts = next(e for e in resp.json()["entries"] if e["route"] == "settings.tts_engine")
         assert tts["availability"]["files_present"] is False
         assert "nothing is downloaded" in tts["availability"]["detail"]
+
+
+class TestSttConfiguredPath:
+    """Audit C4-B — STT ``files_present`` must inspect the CONFIGURED
+    faster-whisper reference (provider row ``extra.model_size`` / path),
+    not only guess well-known cache locations.
+
+    Five states: configured dir with payload · configured dir without
+    payload (authoritative even when a fallback copy exists) · logical name
+    resolved against the model dir · logical name with nothing installed ·
+    no provider row falling back to ``settings.stt_model``.
+    """
+
+    async def _seed_stt_row(
+        self, db: AsyncSession, tenant_id: Any, *, model_size: str, name: str
+    ) -> None:
+        from app.models.provider import ProviderConfig, ProviderKindEnum
+
+        db.add(
+            ProviderConfig(
+                tenant_id=tenant_id,
+                provider_type="faster_whisper",
+                kind=ProviderKindEnum.STT,
+                display_name=name,
+                base_url=None,
+                is_local=True,
+                default_model="whisper",
+                extra={"model_size": model_size},
+            )
+        )
+        await db.commit()
+
+    async def _stt_entry(self, client: Any, admin_session: dict[str, str]) -> dict:
+        resp = client.get("/api/v1/system/model-manifest", headers=admin_session)
+        assert resp.status_code == 200, resp.text
+        return next(
+            e
+            for e in resp.json()["entries"]
+            if e["role"] == "stt" and e["route"] == "settings.stt_model"
+        )
+
+    @pytest.mark.asyncio
+    async def test_configured_path_with_payload_is_present(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        tenant: Any,
+        tmp_path: Path,
+    ) -> None:
+        model_dir = tmp_path / "fw-configured"
+        model_dir.mkdir()
+        (model_dir / "model.bin").write_bytes(b"weights")
+        name = f"fw-path-ok-{uuid.uuid4().hex[:6]}"
+        await self._seed_stt_row(
+            db_session, tenant, model_size=str(model_dir), name=name
+        )
+        try:
+            stt = await self._stt_entry(client, admin_session)
+            assert stt["availability"]["files_present"] is True
+            assert stt["configured_reference"] == str(model_dir)
+            assert stt["configured_reference_source"] == "provider_row"
+            assert "model.bin" in stt["availability"]["detail"]
+        finally:
+            await _cleanup_rows(db_session, name)
+
+    @pytest.mark.asyncio
+    async def test_configured_path_without_payload_is_absent_authoritatively(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        tenant: Any,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """The configured directory wins even when a fallback copy exists
+        elsewhere — the runtime would load the configured path, so an empty
+        one is NOT 'present'."""
+        empty = tmp_path / "fw-empty"
+        empty.mkdir()
+        # a perfectly good fallback in the settings model dir
+        fallback = tmp_path / "models" / "faster-whisper-small"
+        fallback.mkdir(parents=True)
+        (fallback / "model.bin").write_bytes(b"weights")
+        monkeypatch.setattr(
+            "app.core.config.settings.model_dir", tmp_path / "models", raising=False
+        )
+        monkeypatch.setenv("HF_HOME", str(tmp_path / "no-hf"))
+        name = f"fw-path-empty-{uuid.uuid4().hex[:6]}"
+        await self._seed_stt_row(
+            db_session, tenant, model_size=str(empty), name=name
+        )
+        try:
+            stt = await self._stt_entry(client, admin_session)
+            assert stt["availability"]["files_present"] is False, (
+                "an empty configured path must not be reported as present "
+                "just because another copy exists"
+            )
+            assert "missing or has no model.bin" in stt["availability"]["detail"]
+        finally:
+            await _cleanup_rows(db_session, name)
+
+    @pytest.mark.asyncio
+    async def test_logical_name_resolves_against_model_dir(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        tenant: Any,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("HF_HOME", str(tmp_path / "no-hf"))
+        models = tmp_path / "models"
+        (models / "faster-whisper-base").mkdir(parents=True)
+        (models / "faster-whisper-base" / "model.bin").write_bytes(b"weights")
+        monkeypatch.setattr(
+            "app.core.config.settings.model_dir", models, raising=False
+        )
+        name = f"fw-logical-{uuid.uuid4().hex[:6]}"
+        await self._seed_stt_row(db_session, tenant, model_size="base", name=name)
+        try:
+            stt = await self._stt_entry(client, admin_session)
+            assert stt["availability"]["files_present"] is True
+            assert stt["configured_reference"] == "base"
+        finally:
+            await _cleanup_rows(db_session, name)
+
+    @pytest.mark.asyncio
+    async def test_logical_name_with_nothing_installed_is_absent(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        tenant: Any,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        monkeypatch.setenv("HF_HOME", str(tmp_path / "no-hf"))
+        monkeypatch.setattr(
+            "app.core.config.settings.model_dir", tmp_path / "empty-models", raising=False
+        )
+        name = f"fw-none-{uuid.uuid4().hex[:6]}"
+        await self._seed_stt_row(db_session, tenant, model_size="large", name=name)
+        try:
+            stt = await self._stt_entry(client, admin_session)
+            assert stt["availability"]["files_present"] is False
+        finally:
+            await _cleanup_rows(db_session, name)
+
+    @pytest.mark.asyncio
+    async def test_no_provider_row_falls_back_to_settings(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        tmp_path: Path,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """No faster_whisper row → the settings default is inspected, and
+        with no files anywhere the answer is honestly False."""
+        from app.models.provider import ProviderConfig
+        from sqlalchemy import delete, select
+
+        rows = (
+            (
+                await db_session.execute(
+                    select(ProviderConfig).where(
+                        ProviderConfig.provider_type == "faster_whisper"
+                    )
+                )
+            )
+            .scalars()
+            .all()
+        )
+        names = [r.display_name for r in rows]
+        await db_session.execute(
+            delete(ProviderConfig).where(
+                ProviderConfig.provider_type == "faster_whisper"
+            )
+        )
+        await db_session.commit()
+        monkeypatch.setenv("HF_HOME", str(tmp_path / "no-hf"))
+        monkeypatch.setattr(
+            "app.core.config.settings.model_dir", tmp_path / "empty-models", raising=False
+        )
+        try:
+            stt = await self._stt_entry(client, admin_session)
+            assert stt["configured_reference_source"] == "settings.stt_model"
+            assert stt["availability"]["files_present"] is False
+        finally:
+            for name in names:
+                await _cleanup_rows(db_session, name)

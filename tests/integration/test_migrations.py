@@ -297,3 +297,24 @@ def test_v22_closes_nullable_json_drifts(scratch_db: Path) -> None:
     finally:
         con.close()
 
+
+
+def test_alembic_history_has_exactly_one_head(scratch_db: Path) -> None:
+    """Audit F14 — branch merges must not leave multiple heads.
+
+    Two heads mean ``alembic upgrade head`` refuses (or silently picks one)
+    and two deployments could diverge. This asserts the LINEAR history the
+    release contract assumes, without pinning a revision literal.
+    """
+    result = _alembic("heads", db_path=scratch_db)
+    assert result.returncode == 0, result.stderr
+    # `alembic heads` prints one "<revision> (head)" line per head
+    revision_heads = [
+        line.strip()
+        for line in (result.stdout + result.stderr).splitlines()
+        if "(head)" in line and line.strip()
+    ]
+    assert len(revision_heads) == 1, (
+        f"expected exactly one alembic head, found {len(revision_heads)}: "
+        f"{revision_heads}"
+    )

@@ -677,6 +677,9 @@ async def adaptive_simulation(
         overlay = dict(version.config or {})
         config_source = "published"
 
+    # Evaluation runs have no call record and no verified customer binding:
+    # caller_number stays None on purpose — an eval must never fabricate a
+    # trusted line (provenance policy in app/agent/provenance.py).
     config = _session_config(agent, principal, bindings, overlay=overlay)
     config.approved_examples = await _load_approved_examples(
         db, principal.tenant_id, agent.id

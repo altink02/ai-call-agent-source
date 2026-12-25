@@ -34,6 +34,13 @@ _PLACEHOLDER = re.compile(
     re.IGNORECASE,
 )
 
+#: Dates spoken instead of a number ("29.12.2026", "2026-12-29", "12/25/26")
+#: carry ≥5 digits and would otherwise pass the length check — they are
+#: calendar values, never telephone destinations (audit F14).
+_DATE_LIKE = re.compile(
+    r"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2})$"
+)
+
 
 def normalize_digits(value: str | None) -> str:
     """Digits only — formatting (spaces, dashes, brackets, plus) is irrelevant."""
@@ -46,6 +53,8 @@ def looks_like_placeholder(value: str | None) -> bool:
     if not raw:
         return True
     if _PLACEHOLDER.match(raw):
+        return True
+    if _DATE_LIKE.match(raw):
         return True
     digits = normalize_digits(raw)
     # A "number" with almost no digits (e.g. "maybe", "0170 5550", "?")

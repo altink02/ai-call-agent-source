@@ -287,7 +287,14 @@ async def prepare_voice_session(
     )
     examples = await _load_approved_examples(db, principal.tenant_id, ticket.agent_id)
     config = _session_config(
-        agent, cast("Any", principal), bindings, model_override=ticket.model, overlay=overlay
+        agent,
+        cast("Any", principal),
+        bindings,
+        model_override=ticket.model,
+        overlay=overlay,
+        # the ticket's caller line is authenticated session metadata, never
+        # something the model produced
+        caller_number=ticket.caller_number,
     )
     config.approved_examples = examples
 

@@ -329,3 +329,18 @@ WorkBuddy retest checklist in `docs/HANDOVER.md` §17.
     defaults unaffected.
   * Free-GPU/account/billing paths — **prohibited by V2.2 rules**, not
     pursued (`RESEARCH_MATRIX.md` §12.5).
+
+### Update 2026-12-25 — WorkBuddy audit conditions C1–C6 + F14: CLOSED (pending re-audit)
+
+All conditions repaired on `arena/f5ba8a97-ai-call-agent-source` with
+regression tests (see `docs/HANDOVER.md` §20 for the condition → fix →
+test table). Open items that are NOT code defects:
+
+* The audit file `V22_INDEPENDENT_ACCEPTANCE_AUDIT.md` was not present in
+  the workspace, remote, or PR comments — repairs executed from the
+  message text; "dead provenance code" could not be reproduced and every
+  provenance symbol was verified live (pointer welcome).
+* "Production readiness" is still not claimed — same residuals as the
+  V2.2 release statement (§19 of HANDOVER): owner-DB restore rehearsal,
+  real-model SQ/Gheg quality, latency goals, human-mic, WhatsApp/telephony
+  external blocks.

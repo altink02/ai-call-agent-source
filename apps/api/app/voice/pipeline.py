@@ -138,6 +138,10 @@ class VoicePipeline:
             echo_guard if echo_guard is not None else bool(_settings.stt_echo_guard_enabled)
         )
         self._last_user_text = ""
+        #: normalized text of the assistant's last spoken reply — compared
+        #: by the echo guard so speaker echo (AEC residue of OUR voice) is
+        #: caught, matching the documented behaviour (V2.2 C3)
+        self._last_assistant_text = ""
         self.chunker_factory = chunker_factory
         #: When False (no verified real LLM provider), deltas are buffered and speech only
         #: starts after the turn is confirmed non-simulated — a scripted stand-in can never
@@ -421,6 +425,7 @@ class VoicePipeline:
                     if value is not None:
                         self._timing[key] = value
             reply = (getattr(turn, "reply", "") or "").strip()
+            self._last_assistant_text = " ".join(reply.casefold().split())
             self.recorder.provider = getattr(turn, "provider", None) or self.recorder.provider
             self.recorder.model = getattr(turn, "model", None) or self.recorder.model
             self.recorder.add(
@@ -468,24 +473,33 @@ class VoicePipeline:
                 await self._set_state("listening")
 
     def _transcript_verdict(self, text: str, confidence: float | None) -> str:
-        """``"ok"``, ``"low_confidence"`` or ``"echo"`` (V2.2 Phase B).
+        """``"ok"``, ``"low_confidence"`` or ``"echo"`` (V2.2 Phase B/C3).
 
-        * echo — the normalized text equals the previous user transcript
-          (repetition loop / speaker echo of the assistant's own words). The
-          marker is cleared so a deliberate rephrase gets one free attempt.
+        * echo — the normalized text equals EITHER the previous user
+          transcript (repetition loop) OR the assistant's last spoken reply
+          (speaker echo of our own words through the mic). The marker is
+          cleared on trigger, so the next identical utterance gets one free
+          attempt — a deliberate repeat is never blocked twice in a row.
+          Very short affirmatives (≤ 4 normalized characters: "ja", "ok",
+          "po"…) are exempt: users legitimately repeat them constantly and
+          an echo prompt on them would be noise, not safety.
         * low_confidence — confidence is known AND below the configured
-          heuristic threshold. ``None`` (unknown) never blocks: refusing every
-          transcript from a provider that reports no score would break voice
-          entirely.
+          heuristic threshold (the composite STT score from
+          ``provider_sdk.builtin.local_models.composite_segment_confidence``,
+          calibrated on the Round-3 recordings). ``None`` (unknown) never
+          blocks: refusing every transcript from a provider that reports no
+          score would break voice entirely.
         """
         normalized = " ".join(str(text or "").casefold().split())
-        if (
-            self._echo_guard
-            and normalized
-            and normalized == self._last_user_text
-        ):
-            self._last_user_text = ""
-            return "echo"
+        short_affirmative = len(normalized) <= 4
+        if self._echo_guard and normalized and not short_affirmative:
+            if normalized == self._last_user_text:
+                self._last_user_text = ""
+                return "echo"
+            if normalized == self._last_assistant_text:
+                # caught OUR OWN words coming back through the microphone
+                self._last_assistant_text = ""
+                return "echo"
         self._last_user_text = normalized
         if (
             confidence is not None

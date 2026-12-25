@@ -9,6 +9,7 @@ form).
 from __future__ import annotations
 
 import json
+import re
 import uuid
 from typing import Any
 
@@ -30,6 +31,7 @@ from app.services.training_studio import (
     VARIANT_LANGUAGES,
     TrainingStudioError,
     assign_splits,
+    deduplicate_by_content_key,
     items_from_examples,
     load_approved_examples,
     snapshot_payload,
@@ -88,6 +90,7 @@ def _item_dict(it: TrainingDatasetItem) -> dict[str, Any]:
     return {
         "id": str(it.id),
         "kind": it.kind,
+        "content_key": it.content_key,
         "split": it.split,
         "customer_says": it.customer_says,
         "assistant_should_say": it.assistant_should_say,
@@ -187,6 +190,17 @@ async def create_dataset(
         )
     except TrainingStudioError as exc:
         raise BadRequest(str(exc)) from exc
+
+    # Canonical content_key dedup (same key function as append/import): a
+    # duplicated approved example must fail HERE, at creation — not surface
+    # later as a dataset that validates dirty. Nothing is written yet.
+    _, dupes = deduplicate_by_content_key(tagged)
+    if dupes:
+        raise Conflict(
+            f"{len(dupes)} duplicated approved example(s) — identical "
+            "customer/assistant pairs cannot enter a dataset; remove the "
+            "duplicate approved examples first"
+        )
 
     dataset = TrainingDataset(
         tenant_id=principal.tenant_id,
@@ -458,7 +472,10 @@ async def export_version(
     document["items"] = row.items
     document["split"] = row.split
     document["checksum_sha256"] = row.checksum_sha256
-    filename = f"{dataset.name}-v{version}.json".replace(" ", "_")
+    # Header-safe filename: dataset names are user input — quotes, CR/LF
+    # or path separators must never reach Content-Disposition (audit F14).
+    safe_name = re.sub(r"[^A-Za-z0-9._-]+", "_", dataset.name).strip("._-") or "dataset"
+    filename = f"{safe_name}-v{version}.json"
     return Response(
         content=json.dumps(document, ensure_ascii=False, indent=2),
         media_type="application/json",

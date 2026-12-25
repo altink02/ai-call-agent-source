@@ -890,3 +890,82 @@ no customer contact, no destructive resets — all honored.
 **Branch ownership:** Arena returns the branch to the project with this
 ONE V2.2 candidate. Owner DB untouched by acceptance runs (temp DBs
 only); owner checklist = manifest §6–7; WorkBuddy checklist = §5.
+
+---
+
+## 20. WorkBuddy independent-audit repairs C1–C6 + F14 (2026-12-25, Arena)
+
+The independent acceptance audit returned **ACCEPT WITH CONDITIONS**. All
+conditions were repaired on this branch with regression tests for every
+reproduced defect; no architecture was changed, nothing was deployed, no
+branch was force-pushed.
+
+### Condition → fix → regression test
+
+| # | Defect | Fix | Regression test |
+| --- | --- | --- | --- |
+| **C1** | Order-dependent `rows[-1]` assertions in `test_v22_phase_a.py` (phone ×2, appointment ×1) failed when the migration-acceptance module ran first | All three scoped by set-difference / exact `start_at` — never row order | C1 acceptance: full suite **twice**, both module orders (`migration_acceptance → phase_a` **and** reverse: **38 passed** each), JUnit recorded (`docs/evidence/v2/junit_audit_run{1,2}.xml`, **925/925** both full-suite runs) |
+| **C2** | Restore could keep stale target-only tables; archive integrity gaps; files applied after commit; engine only checked in preview; no concurrency guard | **Full-replacement policy** (exact table-set equality or reject); target-revision gate; declared-members-only extraction + dup/symlink/absolute/undeclared rejection; streamed checksums; **stage → save-aside → DB txn open → apply files → commit** with compensation; `db_engine` + SQLite byte-sniff inside `restore_backup`; single-run restore lock; stale-stage recovery; documented crash window | `tests/test_v22_restore_integrity.py` (**18**): replacement policy, migration-history rejection, member-integrity matrix, apply-time checksum, **injected mid-transaction disk failure → rollback + file compensation**, engine gates, real non-superadmin/anonymous authorization, concurrent-restore refusal |
+| **C3** | `1 + avg_logprob/5` scored the Round-3 garbled band (−0.62…−1.0) 0.80–0.876 → the 0.55 gate accepted it | Composite `composite_segment_confidence`: Round-3-calibrated logprob window × `no_speech_prob` × `compression_ratio` × repetition (product), plus language-mismatch scaling; echo guard now also catches the assistant's own reply returning through the mic, exempts short affirmatives (≤4 chars), marker clears after one hit | `tests/test_v22_stt_confidence.py` (**14**): both Round-3 bands vs threshold, old-formula regression proof, silence/compression/repetition cases, language mismatch, pipeline gate end-to-end, echo (assistant + short-repeat exemption + one-free-attempt) |
+| **C4** | `caller_number` never wired (always None); manifest STT `files_present` guessed cache paths only | Console `caller_number` request field, voice-ticket field, simulation resolves the **verified contact record**; eval/batch explicitly None by policy; confirmation question names the resolved line; manifest STT inspects the **configured provider reference** (`extra.model_size` / path, authoritative) | `tests/test_v22_caller_provenance.py` (**8**, per surface: console session config, callback fallback + refusal, ticket, prepared voice session, simulation with/without contact, eval never fabricates) + `TestSttConfiguredPath` (**5 states**) in `test_v22_model_manifest.py` |
+| **C5** | Duplicate approved examples entered datasets via201; doc overstatements | Canonical `content_key` dedup on create → **409**, nothing written; shared `deduplicate_by_content_key`; `content_key` exposed in item API; honest failure-semantics wording in manifest + route docs | `TestCreateDeduplication` (**6**): duplicate→409+no row, exact content keys + count integrity, import dup report, multilingual non-duplicates, injected mid-create crash → no commit, cross-tenant refusal + `TestExportFilenameSafety` |
+| **C6** | `release_check_v2.py` could report `all_ok` with an empty suite list and without remote match | Rewritten: **runs the suites itself** (required `lint`/`types`/`tests`/`alembic` + web build→tsc→vitest by default), per-suite exact commands/timestamps/exit codes/**test counts**, evidence written only after suites, `all_ok` requires expected HEAD + clean tree + **remote == tested** + required suites green + non-zero test count | Script self-test via the two evidence runs below; usage docs updated in `DEPLOYMENT.md` §3.5/§9 |
+| **F14** | Export filename header injection; no multi-head check; whole-file loads; date-as-phone; restore concurrency | Header-safe filename charset; `alembic heads`-exactly-one test; chunked secret/member/upload scans (`_assert_no_secret_leak_file`, `_sha256_zip_member`, `_stream_sha256`); `_DATE_LIKE` placeholder rule; restore lock (in C2) | `TestExportFilenameSafety`, `test_alembic_history_has_exactly_one_head`, date assertions in `test_v22_phase_a.py`, C2 lock test |
+
+**Not reproduced:** "dead provenance code" — the audit file itself was not
+present in the workspace, remote, or PR comments; the full provenance
+surface (`agent/provenance.py` + both consumers) was audited symbol by
+symbol and every symbol is live. If WorkBuddy can point at the exact
+symbol, removal is a one-line follow-up.
+
+### Gates at this candidate (fresh environment, exact commands)
+
+```
+.venv/bin/ruff check apps/api tests packages          → 0 errors
+.venv/bin/python scripts/dev.py typecheck             → Success: 131 files
+.venv/bin/python -m pytest tests/ -q -o addopts= -p no:randomly
+                                                       → 925 passed (×2, JUnit below)
+.venv/bin/python -m alembic upgrade head && … check    → no new operations (head v22train01)
+cd apps/web && npm run build && npx tsc --noEmit && npm test
+                                                       → build ✓, tsc 0, vitest 41 (10 files)
+python scripts/release_check_v2.py --revision <full-sha>
+                                                       → evidence JSON (suites run by the script)
+```
+
+### Evidence files
+
+* `docs/evidence/v2/junit_audit_run1.xml`, `junit_audit_run2.xml` — two
+  consecutive full-suite runs (925 tests each, deterministic order).
+* `docs/evidence/v2/release_check_<sha>.json` — runner-produced evidence
+  (suites, commands, timestamps, exit codes, test counts, remote match).
+* `tests/test_v22_restore_integrity.py`, `test_v22_stt_confidence.py`,
+  `test_v22_caller_provenance.py` — the three new audit test modules.
+
+### WorkBuddy retest instructions
+
+1. `git fetch origin && git checkout <candidate-sha>` (history is linear;
+   no force-push, branch unchanged).
+2. Fresh env: `uv sync` (or `.venv` recreate), `npm ci`.
+3. Run the gate block above verbatim — the runner must print
+   `all_ok: true` with non-empty `test_counts`.
+4. **C1 order check:** run
+   `pytest tests/test_v22_migration_acceptance.py tests/test_v22_phase_a.py`
+   and the reverse order — both green; then the full suite twice.
+5. **C2:** exercise `tests/test_v22_restore_integrity.py`; manually:
+   upload an archive with one extra zip member → rejected; restore while
+   another restore runs → refused; kill -9 during a restore → re-running
+   restore recovers saved-aside files (crash-window note in
+   `PORTABLE_BACKUP_AND_RESTORE.md` §4).
+6. **C3:** feed the Round-3 recorded bands (good −0.24…−0.38, garbled
+   −0.62…−1.0) through `composite_segment_confidence` — garbled must fall
+   below `stt_low_confidence_threshold`; repeat the same transcript twice
+   (long) → one echo clarification; "Ja" repeated → never.
+7. **C4:** console test with `caller_number` → callback fallback uses it;
+   simulation with a contact → contact's phone; eval run → `None`.
+8. **C5:** create a dataset from two identical approved examples → 409,
+   no dataset row; hostile dataset name → export header has no CR/LF.
+9. **F14:** `alembic heads` prints exactly one head.
+
+**Not claimed:** production readiness. These are automated local gates;
+owner-database restore, real-model SQ/Gheg quality, latency goals and
+human-mic trials remain the same honest residuals as §19.

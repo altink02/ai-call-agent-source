@@ -398,6 +398,12 @@ async def build_model_manifest(
     has_remote = False
     llm_rows = 0
     llm_external = 0
+    #: The faster-whisper reference the RUNTIME will actually load: the STT
+    #: provider row's ``extra.model_size`` (or ``model_path``) — a directory
+    #: path or a logical name like "small". Captured from the configured
+    #: rows below so ``files_present`` inspects what is configured instead
+    #: of only guessing well-known cache locations (audit C4-B).
+    stt_configured_ref: str | None = None
 
     # ---- configured provider rows (the authoritative "what is configured") --------
     rows = (
@@ -422,6 +428,12 @@ async def build_model_manifest(
         logical_id = row.default_model
         catalog_key = _catalog_key(provider_type, logical_id)
         catalog = PROVENANCE.get(catalog_key, {})
+
+        if kind is ProviderKind.STT and provider_type == "faster_whisper":
+            extra = dict(row.extra) if isinstance(row.extra, dict) else {}
+            stt_configured_ref = str(
+                extra.get("model_size") or row.model_path or ""
+            ).strip() or None
 
         external = is_external_ai(provider_type, is_local=row.is_local)
         location_class = classify_endpoint(row.base_url) if row.base_url else "none"
@@ -504,18 +516,41 @@ async def build_model_manifest(
         )
 
     # ---- file-backed settings models -----------------------------------------------
-    stt_size = str(settings.stt_model)
-    stt_catalog = PROVENANCE.get(f"whisper-{stt_size}", {})
-    stt_candidates = _stt_candidates(stt_size)
+    # The configured provider reference (extra.model_size / model_path) wins
+    # over the settings default: that is what WhisperProvider will load.
+    configured_ref = (stt_configured_ref or str(settings.stt_model)).strip()
+    stt_size = configured_ref
+    stt_catalog = PROVENANCE.get(f"whisper-{configured_ref}", {})
+    ref_path = Path(configured_ref)
+    ref_is_path = ref_path.is_absolute() or "/" in configured_ref or "\\" in configured_ref
+    if ref_is_path:
+        # a configured directory is authoritative: it must contain the
+        # faster-whisper payload (model.bin), exactly like voice readiness
+        stt_candidates = [ref_path]
+        stt_files_present = ref_path.is_dir() and any(
+            f.name == "model.bin" for f in ref_path.glob("*")
+        )
+        stt_files_detail = (
+            f"configured faster-whisper path {ref_path} "
+            + ("contains model.bin" if stt_files_present else "is missing or has no model.bin")
+        )
+    else:
+        # a logical name ("small", "base", …) resolves where faster-whisper
+        # looks: HF cache first, then the configured model dir
+        stt_candidates = _stt_candidates(configured_ref)
+        stt_files_present = any(c.exists() for c in stt_candidates)
+        stt_files_detail = (
+            f"model files for '{configured_ref}' must already exist — nothing is downloaded"
+        )
     entries.append(
         {
             "role": "stt",
             "route": "settings.stt_model",
             "provider": "faster_whisper",
             "is_fallback": False,
-            "logical_id": f"whisper-{stt_size}",
+            "logical_id": f"whisper-{configured_ref}",
             "label": (
-                f"faster-whisper {stt_size} "
+                f"faster-whisper {configured_ref} "
                 f"({settings.stt_device}/{settings.stt_compute_type})"
             ),
             "upstream": stt_catalog.get("upstream"),
@@ -523,6 +558,10 @@ async def build_model_manifest(
             "quantization": settings.stt_compute_type,
             "license": stt_catalog.get("license"),
             "commercial_allowed": stt_catalog.get("commercial_allowed"),
+            "configured_reference": configured_ref,
+            "configured_reference_source": (
+                "provider_row" if stt_configured_ref else "settings.stt_model"
+            ),
             "runtime": (
                 f"{stt_catalog.get('runtime')} (beam={settings.stt_beam_size}, "
                 f"cpu_threads={settings.stt_cpu_threads}, "
@@ -538,8 +577,8 @@ async def build_model_manifest(
             ],
             "availability": {
                 "reachable": None,
-                "files_present": any(c.exists() for c in stt_candidates),
-                "detail": "model files must already exist — nothing is downloaded",
+                "files_present": stt_files_present,
+                "detail": stt_files_detail,
             },
             "notes": stt_catalog.get("notes"),
         }

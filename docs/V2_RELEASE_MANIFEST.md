@@ -25,7 +25,7 @@ handover message; verify with `git rev-parse origin/arena/f5ba8a97-ai-call-agent
 
 | Area | Where | Gate evidence |
 | --- | --- | --- |
-| Module inventory | `docs/module_manifest.json` | `python scripts/release_check_v2.py --revision <sha> --suite tests` |
+| Module inventory | `docs/module_manifest.json` | `python scripts/release_check_v2.py --revision <sha>` |
 | Backend | `apps/api`, `packages/*` | ruff clean · mypy **123 files** · pytest **712** · `alembic upgrade head` + `alembic check` clean |
 | Frontend | `apps/web` | `tsc --noEmit` 0 · vitest **22 (6 files)** · `next build` clean |
 | Migrations | `apps/api/migrations/versions` | head resolved dynamically in tests (never pinned) |

@@ -651,7 +651,22 @@ async def run_text_simulation(
             {"tenant_id": tenant.id, "permissions": frozenset()},
         )(),
     )
-    config = _session_config(agent, principal, bindings)
+    # Trusted source: the VERIFIED customer record bound to this simulation
+    # (contact_id), never a model-generated number. No contact → None.
+    caller: str | None = None
+    if contact_id is not None:
+        from app.models.contact import Contact
+
+        contact = (
+            await db.execute(
+                select(Contact).where(
+                    Contact.id == contact_id, Contact.tenant_id == tenant.id
+                )
+            )
+        ).scalar_one_or_none()
+        if contact is not None and getattr(contact, "phone", None):
+            caller = str(contact.phone)
+    config = _session_config(agent, principal, bindings, caller_number=caller)
     if language:
         config.default_language = language
     config.is_recording = False  # a simulation records nothing

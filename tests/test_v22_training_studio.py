@@ -474,3 +474,325 @@ class TestDatasetApi:
         assert comp["unchanged"] == ["case-0"]
         assert comp["right_mean"] < comp["left_mean"]
         assert "not a training effect" in body["note"]
+
+
+class TestCreateDeduplication:
+    """Audit C5 — duplicates must fail AT creation (409), never slip into a
+    dataset to be discovered later by validation. Append/import share the
+    same canonical content_key dedup and skip (with a report) instead."""
+
+    async def _make_agent(
+        self, client: Any, admin_session: dict[str, str], db_session: AsyncSession
+    ) -> tuple[uuid.UUID, uuid.UUID]:
+        created = client.post(
+            "/api/v1/agents",
+            headers=admin_session,
+            json={
+                "name": f"CreateDedup {uuid.uuid4().hex[:8]}",
+                "system_prompt": "clean",
+                "default_language": "de",
+            },
+        )
+        assert created.status_code == 201, created.text
+        aid = uuid.UUID(created.json()["id"])
+        from app.models.agent import Agent
+        from sqlalchemy import select
+
+        agent = (
+            await db_session.execute(select(Agent).where(Agent.id == aid))
+        ).scalar_one()
+        return aid, agent.tenant_id
+
+    async def _approve(
+        self,
+        db_session: AsyncSession,
+        tenant_id: uuid.UUID,
+        agent_id: uuid.UUID,
+        says: str,
+        should: str,
+        language: str = "gheg",
+    ) -> None:
+        db_session.add(
+            AgentExample(
+                tenant_id=tenant_id,
+                agent_id=agent_id,
+                customer_says=says,
+                assistant_should_say=should,
+                language=language,
+                status="approved",
+            )
+        )
+        await db_session.commit()
+
+    async def test_duplicate_approved_examples_conflict_and_write_nothing(
+        self, client: Any, admin_session: dict[str, str], db_session: AsyncSession
+    ) -> None:
+        """Two identical approved pairs →409 and NO dataset row — a failed
+        creation must not commit anything."""
+        aid, tenant = await self._make_agent(client, admin_session, db_session)
+        await self._approve(db_session, tenant, aid, "A po vini nesër?", "Po, vij nesër.")
+        await self._approve(db_session, tenant, aid, "A po vini nesër?", "Po, vij nesër.")
+
+        before = client.get("/api/v1/training/datasets", headers=admin_session).json()
+        names_before = {d["name"] for d in before}
+
+        resp = client.post(
+            "/api/v1/training/datasets",
+            headers=admin_session,
+            json={
+                "agent_id": str(aid),
+                "name": "DupApproved",
+                "variant": "sq-gheg",
+            },
+        )
+        assert resp.status_code == 409, resp.text
+        assert "duplicate" in str(resp.json()["error"]["message"]).lower()
+
+        after = client.get("/api/v1/training/datasets", headers=admin_session).json()
+        assert "DupApproved" not in {d["name"] for d in after}
+        assert names_before == {d["name"] for d in after}, (
+            "failed creation must not leave a dataset row behind"
+        )
+
+    async def test_unique_examples_create_with_exact_content_keys(
+        self, client: Any, admin_session: dict[str, str], db_session: AsyncSession
+    ) -> None:
+        """Integrity: item_count/eval_count match the stored rows and every
+        stored content_key equals content_key(customer, assistant)."""
+        aid, tenant = await self._make_agent(client, admin_session, db_session)
+        await self._approve(db_session, tenant, aid, "Tungjatjeta!", "Mirëdita.")
+        await self._approve(db_session, tenant, aid, "Sa kushton?", "Paqso.")
+
+        resp = client.post(
+            "/api/v1/training/datasets",
+            headers=admin_session,
+            json={"agent_id": str(aid), "name": "UniqueKeys", "variant": "sq-gheg"},
+        )
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["item_count"] == 2
+
+        detail = client.get(
+            f"/api/v1/training/datasets/{body['id']}", headers=admin_session
+        ).json()
+        assert len(detail["items"]) == body["item_count"]
+        for item in detail["items"]:
+            assert item["content_key"] == content_key(
+                item["customer_says"], item["assistant_should_say"]
+            )
+        # eval_count in the payload matches the actual split rows
+        eval_rows = sum(1 for i in detail["items"] if i["split"] == "eval")
+        assert body["eval_count"] == eval_rows
+
+    async def test_append_skips_and_reports_duplicate_imports(
+        self, client: Any, admin_session: dict[str, str], db_session: AsyncSession
+    ) -> None:
+        """Import path: duplicates against the dataset AND within the batch
+        are reported, never appended (same content_key dedup)."""
+        aid, tenant = await self._make_agent(client, admin_session, db_session)
+        await self._approve(
+            db_session, tenant, aid, "Hello there.", "Hi, how can I help?", language="en"
+        )
+        created = client.post(
+            "/api/v1/training/datasets",
+            headers=admin_session,
+            json={"agent_id": str(aid), "name": "ImportDups", "variant": "en-US"},
+        )
+        assert created.status_code == 201, created.text
+        ds = created.json()
+        assert ds["item_count"] == 1
+
+        pair_a = {
+            "kind": "text",
+            "customer_says": "Hello there.",
+            "assistant_should_say": "Hi, how can I help?",
+            "language": "en",
+        }
+        pair_b = {
+            "kind": "text",
+            "customer_says": "What are your hours?",
+            "assistant_should_say": "We are open nine to five.",
+            "language": "en",
+        }
+        # pair_a duplicates the created item; the second pair_a duplicates
+        # pair_a inside this very batch
+        resp = client.post(
+            f"/api/v1/training/datasets/{ds['id']}/items",
+            headers=admin_session,
+            json={"items": [pair_a, dict(pair_a), pair_b]},
+        )
+        assert resp.status_code == 201, resp.text
+        body = resp.json()
+        assert body["appended"] == 1, body  # only pair_b is new
+        assert len(body["report"]["duplicates"]) == 2, body["report"]
+
+        detail = client.get(
+            f"/api/v1/training/datasets/{ds['id']}", headers=admin_session
+        ).json()
+        assert len(detail["items"]) == 2  # 1 created + 1 appended, no dupes
+        keys = [i["content_key"] for i in detail["items"]]
+        assert len(keys) == len(set(keys)), "duplicate content_key stored"
+
+    async def test_multilingual_pairs_are_not_duplicates(
+        self, client: Any, admin_session: dict[str, str], db_session: AsyncSession
+    ) -> None:
+        """Different text in different languages of the same variant is NOT
+        a duplicate — only identical normalized pairs are."""
+        aid, _tenant = await self._make_agent(client, admin_session, db_session)
+        created = client.post(
+            "/api/v1/training/datasets",
+            headers=admin_session,
+            json={"agent_id": str(aid), "name": "Multilingual", "variant": "en-US"},
+        )
+        assert created.status_code == 201, created.text
+        ds = created.json()
+        assert ds["item_count"] == 0  # no approved examples seeded
+
+        resp = client.post(
+            f"/api/v1/training/datasets/{ds['id']}/items",
+            headers=admin_session,
+            json={
+                "items": [
+                    {
+                        "kind": "text",
+                        "customer_says": "Do you deliver?",
+                        "assistant_should_say": "Yes, within the city.",
+                        "language": "en",
+                    },
+                    {
+                        "kind": "text",
+                        "customer_says": "What are your opening hours?",
+                        "assistant_should_say": "Monday to Friday, nine to five.",
+                        "language": "en-US",
+                    },
+                ]
+            },
+        )
+        assert resp.status_code == 201, resp.text
+        assert resp.json()["appended"] == 2, resp.json()
+        assert resp.json()["report"]["duplicates"] == []
+
+    async def test_failed_creation_does_not_commit(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        monkeypatch: pytest.MonkeyPatch,
+    ) -> None:
+        """A crash AFTER the dataset row was added but BEFORE commit must
+        roll back — no half-created dataset survives."""
+        import app.api.v1.training as training_module
+
+        aid, _tenant = await self._make_agent(client, admin_session, db_session)
+        await self._approve(db_session, _tenant, aid, "Hi.", "Hello.")
+
+        def boom(*args: Any, **kwargs: Any) -> Any:
+            raise RuntimeError("item insert failed (injected)")
+
+        monkeypatch.setattr(training_module, "TrainingDatasetItem", boom)
+        with pytest.raises(RuntimeError, match="injected"):
+            client.post(
+                "/api/v1/training/datasets",
+                headers=admin_session,
+                json={"agent_id": str(aid), "name": "CrashRow", "variant": "sq-gheg"},
+            )
+        monkeypatch.undo()
+
+        after = client.get("/api/v1/training/datasets", headers=admin_session).json()
+        assert "CrashRow" not in {d["name"] for d in after}, (
+            "rolled-back creation left a dataset row behind"
+        )
+
+    async def test_cross_tenant_dataset_creation_is_refused(
+        self, client: Any, admin_session: dict[str, str], second_tenant: dict[str, Any]
+    ) -> None:
+        """Authorization: another organisation's owner cannot build a
+        dataset from this tenant's agent."""
+        listed = client.get("/api/v1/agents", headers=admin_session).json()
+        agents = listed.get("items") or listed.get("agents") or []
+        assert agents, "need an existing agent for the cross-tenant probe"
+        foreign_agent = agents[0]["id"]
+
+        resp = client.post(
+            "/api/v1/training/datasets",
+            headers=second_tenant["headers"],
+            json={"agent_id": foreign_agent, "name": "Sneaky", "variant": "de"},
+        )
+        assert resp.status_code in (403, 404), resp.text
+
+
+class TestExportFilenameSafety:
+    """Audit F14 — the export filename travels in a header; user-controlled
+    dataset names must never inject quotes or CR/LF into Content-Disposition."""
+
+    async def test_hostile_dataset_name_cannot_break_the_header(
+        self, client: Any, admin_session: dict[str, str], db_session: AsyncSession
+    ) -> None:
+        import re as _re
+        import uuid as _uuid
+
+        from app.models.agent import Agent
+        from sqlalchemy import select
+
+        created = client.post(
+            "/api/v1/agents",
+            headers=admin_session,
+            json={
+                "name": f"FilenameSafety {_uuid.uuid4().hex[:8]}",
+                "system_prompt": "clean",
+                "default_language": "de",
+            },
+        )
+        assert created.status_code == 201, created.text
+        aid = _uuid.UUID(created.json()["id"])
+        agent = (await db_session.execute(select(Agent).where(Agent.id == aid))).scalar_one()
+        # a dataset needs at least one item to snapshot a version from
+        db_session.add(
+            AgentExample(
+                tenant_id=agent.tenant_id,
+                agent_id=aid,
+                customer_says="Guten Tag",
+                assistant_should_say="Wie kann ich helfen?",
+                language="de",
+                status="approved",
+            )
+        )
+        await db_session.commit()
+
+        hostile = 'evil"\r\nX-Injected: yes\r\n Name'
+        ds = client.post(
+            "/api/v1/training/datasets",
+            headers=admin_session,
+            json={"agent_id": str(aid), "name": hostile, "variant": "de"},
+        )
+        # the name is accepted as DATA (stored verbatim) …
+        assert ds.status_code == 201, ds.text
+        dataset_id = ds.json()["id"]
+
+        # … but the export header must be stripped of every metacharacter
+        version_resp = client.post(
+            f"/api/v1/training/datasets/{dataset_id}/versions",
+            headers=admin_session,
+            json={"notes": "filename safety"},
+        )
+        assert version_resp.status_code == 201, version_resp.text
+        version = version_resp.json()["version"]
+        export = client.get(
+            f"/api/v1/training/datasets/{dataset_id}/versions/{version}/export",
+            headers=admin_session,
+        )
+        assert export.status_code == 200, export.text
+        disposition = export.headers.get("content-disposition", "")
+        # CR/LF never survive into the header (the injection vector); the
+        # words themselves may remain as inert filename text
+        assert "\r" not in disposition and "\n" not in disposition, disposition
+        assert disposition.count('"') == 2, disposition
+        # filename component only contains the safe charset
+        match = _re.search(r'filename="([^"]+)"', disposition)
+        assert match, disposition
+        assert _re.fullmatch(r"[A-Za-z0-9._-]+\.json", match.group(1)), match.group(1)
+        # the hostile name survived as DATA (nothing was silently rewritten)
+        detail = client.get(
+            f"/api/v1/training/datasets/{dataset_id}", headers=admin_session
+        ).json()
+        assert detail["name"] == hostile

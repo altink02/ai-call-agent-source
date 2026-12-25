@@ -1066,6 +1066,9 @@ async def test_agent(
         bindings,
         model_override=payload.model,
         overlay=overlay,
+        # session metadata from the authenticated console request — the
+        # fallback line for request_callback; model output is never trusted
+        caller_number=(payload.caller_number or "").strip() or None,
     )
     config.approved_examples = examples
 

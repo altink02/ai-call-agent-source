@@ -11,13 +11,16 @@ Endpoints:
 * ``POST /backup/validate``        upload an archive → strict validation report
 * ``POST /backup/restore/preview`` upload → what a restore would change
 * ``POST /backup/restore``         upload + explicit confirmation token →
-                                   transactional restore (rollback on failure)
+                                   transactional restore: pre-write failures leave
+                                   the target untouched; a mid-apply failure rolls
+                                   the open transaction back and compensates files
 * ``POST /backup/agent-export``    scoped agent-intelligence JSON (no
                                    customers, recordings or secrets)
 """
 
 from __future__ import annotations
 
+import hashlib
 import uuid
 from pathlib import Path
 from typing import Any
@@ -37,6 +40,16 @@ logger = get_logger(__name__)
 router = APIRouter(prefix="/backup", tags=["backup"])
 
 _UPLOAD_LIMIT = 2 * 1024 * 1024 * 1024  # 2 GiB — full instances with recordings
+
+
+def _stream_sha256(path: Path) -> str:
+    """Chunked digest — a multi-GiB archive must never be loaded whole just
+    to mint the one-shot confirmation token (audit F14)."""
+    digest = hashlib.sha256()
+    with path.open("rb") as fh:
+        while chunk := fh.read(8 * 1024 * 1024):
+            digest.update(chunk)
+    return digest.hexdigest()
 
 
 async def _store_upload(upload: UploadFile) -> Path:
@@ -127,9 +140,8 @@ async def restore_preview(
     try:
         preview = backup_service.preview_restore(stored)
         # one-shot confirmation token bound to THIS upload's bytes
-        import hashlib
 
-        token = hashlib.sha256(stored.read_bytes()).hexdigest()[:32]
+        token = _stream_sha256(stored)[:32]
         preview["confirmation_token"] = token
         return preview
     except backup_service.BackupError as exc:
@@ -146,9 +158,8 @@ async def restore(
 ) -> dict[str, Any]:
     stored = await _store_upload(file)
     try:
-        import hashlib
 
-        expected = hashlib.sha256(stored.read_bytes()).hexdigest()[:32]
+        expected = _stream_sha256(stored)[:32]
         result = backup_service.restore_backup(
             stored, confirmation=confirmation, expected_token=expected
         )
