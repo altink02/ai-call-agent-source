@@ -5,7 +5,7 @@ externally reported results:
 
 * **required suites** (always run, cannot be deselected):
   ``lint`` (ruff), ``types`` (mypy), ``tests`` (full backend pytest with a
-  parsed test count), ``alembic`` (upgrade head + schema drift check).
+  parsed test count), ``alembic_upgrade`` + ``alembic_check`` (upgrade head, schema drift).
 * **web suites** (build → tsc → vitest) run by default; ``--no-web`` skips
   them when npm is unavailable (the JSON then records them as skipped, and
   ``all_ok`` stays honest about it).
@@ -39,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 DEFAULT_REMOTE = "origin/arena/f5ba8a97-ai-call-agent-source"
 API = os.environ.get("ACA_API_BASE", "http://127.0.0.1:8000")
 
-REQUIRED_SUITES = ("lint", "types", "tests", "alembic")
+REQUIRED_SUITES = ("lint", "types", "tests", "alembic_upgrade", "alembic_check")
 
 _TEST_COUNT = re.compile(r"(\d+) passed")
 _MYPY_FILES = re.compile(r"no issues found in (\d+) source files")
