@@ -15,7 +15,13 @@ and pushed:** `4e57e84ffc538aa15c3f54317a0f90fac4d3a02c` —
 `docs/evidence/v2/release_check_4e57e84.json`). Any commit after it is the
 evidence-copy addendum only.
 
-**Audit-repair candidate (C1–C6 + F14, 2026-12-25):** the independent
+**Audit-repair candidate (C1–C6 + F14, 2026-12-25), tested & pushed:**
+`fa026676f5554cd3cd91ec4a082e1ce87131ad95` —
+`release_check_v2.py --all_ok: true` (the runner executed every suite
+itself: lint/types/tests/alembic/web build→tsc→vitest; test counts
+`tests: 925`, `web_tests: 41`; head == expected == remote; evidence:
+`docs/evidence/v2/release_check_fa02667.json`). Any commit after it is
+the evidence-copy addendum only. Original audit note: the independent
 acceptance audit returned ACCEPT WITH CONDITIONS; all conditions were
 repaired with regression tests on the same branch (condition → fix → test
 table: `docs/HANDOVER.md` §20). Gates at the repair candidate: ruff 0 ·
@@ -47,7 +53,7 @@ PASS from documentation alone.
 | 5 | **F** — Linux/cloud deployment | `734747b` | pytest 843 · mypy 128 · vitest 35 · build ✓ |
 | 6 | **G+H** — Training Studio, open-source research | `6f9cdbc` | pytest 865 · mypy 131 · alembic `v22train01` ✓ · vitest 41 (10) · build ✓ |
 | 7a | **I** — migration acceptance + restore bug fix | `3fe7930` | **pytest 872** · ruff ✓ · mypy **131** · alembic check ✓ · tsc **0** · vitest **41 (10)** · build ✓ · **release_check all_ok** |
-| 8 | **Audit repairs C1–C6 + F14** | *this section's SHA* | **pytest 925 ×2 (JUnit)** · both C1 orders 38 ✓ · ruff 0 · mypy 131 · alembic check ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner executes suites itself) |
+| 8 | **Audit repairs C1–C6 + F14** | `fa02667` | **pytest 925 ×2 (JUnit)** · both C1 orders 38 ✓ · ruff 0 · mypy 131 · alembic check ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner executes suites itself) |
 
 **Final gate numbers (at `3fe7930`):** ruff clean · mypy **Success, 131
 files** · pytest **925 passed** · alembic upgrade+check at **`v22train01`**
