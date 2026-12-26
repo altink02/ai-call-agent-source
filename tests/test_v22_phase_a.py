@@ -765,3 +765,191 @@ class TestA1IntentPhrases:
             detect_intent("Ich möchte einen Termin buchen und ein Ticket erstellen")
             is Intent.NONE
         )
+
+
+# --------------------------------------------------------------------------------------
+# Targeted follow-up (second acceptance): N4-R1 MDY provenance leak +
+# D-VAL-1 Albanian opening-hours routing
+# --------------------------------------------------------------------------------------
+
+
+class TestN4R1ConversationProvenance:
+    """Conversation-level proof for the MDY leak (WorkBuddy live failure):
+    a date-only utterance must not authorize a callback whose digits are
+    the reformatted date. The caller is asked for a real number; no
+    confirmation question, no callback row."""
+
+    @pytest.mark.asyncio
+    async def test_mdy_date_digits_cannot_create_a_callback(
+        self, tenant: uuid.UUID, db_session: AsyncSession
+    ) -> None:
+        session = _make_session(
+            tenant,
+            db_session,
+            [("", [_cb("12252026")])],  # model reformats the date as a phone
+            language="de",
+        )
+        before = len(await _callback_rows(db_session, tenant))
+        result = await session.respond(
+            "Am 12-25-2026 ist ein wichtiger Tag für mich. "
+            "Bitte rufen Sie mich zurück."
+        )
+        assert session._pending_action is None, (
+            "date digits must never become a confirmation question"
+        )
+        assert "Nummer" in result.reply, result.reply
+        assert len(await _callback_rows(db_session, tenant)) == before
+
+    @pytest.mark.asyncio
+    async def test_spaced_mdy_date_digits_cannot_create_a_callback(
+        self, tenant: uuid.UUID, db_session: AsyncSession
+    ) -> None:
+        session = _make_session(
+            tenant,
+            db_session,
+            [("", [_cb("12 25 2026")])],
+            language="de",
+        )
+        before = len(await _callback_rows(db_session, tenant))
+        await session.respond(
+            "Am 12 25 2026 habe ich einen wichtigen Tag. "
+            "Bitte rufen Sie mich zurück."
+        )
+        assert session._pending_action is None
+        assert len(await _callback_rows(db_session, tenant)) == before
+
+
+class TestDVal1AlbanianHoursRouting:
+    """Standalone-validation defect D-VAL-1: standard SQ opening-hours
+    questions fell through to the model. The deterministic path must
+    answer from configured facts (no LLM), weekday-specifically where
+    asked, abstain where facts cannot resolve the question, and never
+    write business records."""
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Cilat janë oraret e punës?",
+            "Kur janë oraret e punës?",
+            "Cilat janë oraret e punes?",  # ASCII diacritic-free spelling
+            "Kur hapeni dhe kur mbylleni?",
+        ],
+    )
+    def test_reported_sq_hours_questions_answer_deterministically(
+        self, question: str
+    ) -> None:
+        from zoneinfo import ZoneInfo
+
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.fact_guard import FactIndex
+
+        index = FactIndex.from_facts(_FACTS)
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+        out = answer_from_facts(question, index, "sq", now)
+        assert out is not None, question
+        assert "10:00" in out and "16:00" in out
+
+    @pytest.mark.parametrize(
+        "question",
+        ["Kur hapeni të martën?", "Kur hapeni te marten?", "Kur hapeni e martë?"],
+    )
+    def test_sq_weekday_specific_question_answers_that_day(
+        self, question: str
+    ) -> None:
+        from zoneinfo import ZoneInfo
+
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.fact_guard import FactIndex
+
+        index = FactIndex.from_facts(_FACTS)
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+        out = answer_from_facts(question, index, "sq", now)
+        assert out is not None, question
+        assert "mart" in out and "10:00" in out
+        assert "hënë" not in out and "hene" not in out  # only Tuesday, not the week
+
+    def test_sq_date_specific_without_exception_abstains(self) -> None:
+        """No configured exception for 29.12.2026 → the deterministic layer
+        abstains instead of presenting the generic week as that date's
+        answer (existing authoritative path (a), unchanged)."""
+        from zoneinfo import ZoneInfo
+
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.fact_guard import FactIndex
+
+        index = FactIndex.from_facts(_FACTS)  # exceptions: []
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+        assert answer_from_facts("A jeni hapur më 29.12.2026?", index, "sq", now) is None
+
+    def test_sq_date_specific_with_exception_uses_exception_record(self) -> None:
+        from zoneinfo import ZoneInfo
+
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.fact_guard import FactIndex
+
+        facts = {
+            **_FACTS,
+            "exceptions": [
+                {"date": "2026-12-25", "label": "Krishtlindjet", "closed": True, "hours": ""}
+            ],
+        }
+        index = FactIndex.from_facts(facts)
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+        out = answer_from_facts("A jeni hapur më 25.12.2026?", index, "sq", now)
+        assert out is not None and "25.12.2026" in out
+
+    @pytest.mark.parametrize(
+        "question",
+        [
+            "Sa është ora?",  # clock time — "ora" must not route as hours
+            "Kam takim në orën 10.",  # statement, no question form
+            "Orari i filmit është në orën 20.",  # statement about another schedule
+        ],
+    )
+    def test_sq_negative_cases_do_not_route_to_hours(self, question: str) -> None:
+        from zoneinfo import ZoneInfo
+
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.fact_guard import FactIndex
+
+        index = FactIndex.from_facts(_FACTS)
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+        assert answer_from_facts(question, index, "sq", now) is None, question
+
+    def test_sq_hours_without_configured_hours_abstains(self) -> None:
+        from zoneinfo import ZoneInfo
+
+        from app.agent.fact_answers import answer_from_facts
+        from app.agent.fact_guard import FactIndex
+
+        facts = {k: v for k, v in _FACTS.items() if k != "opening_hours"}
+        index = FactIndex.from_facts(facts)
+        now = datetime(2026, 12, 26, 12, 0, tzinfo=ZoneInfo("Europe/Berlin"))
+        assert answer_from_facts("Cilat janë oraret e punës?", index, "sq", now) is None
+
+    @pytest.mark.asyncio
+    async def test_sq_hours_question_needs_no_model_and_writes_nothing(
+        self, tenant: uuid.UUID, db_session: AsyncSession
+    ) -> None:
+        from app.models.contact import Appointment
+
+        session = _make_session(
+            tenant, db_session, [("UNUSED-SCRIPTED-TEXT", [])], language="sq"
+        )
+        appt_before = len(
+            (await db_session.execute(select(Appointment).where(Appointment.tenant_id == tenant))).scalars().all()
+        )
+        cb_before = len(await _callback_rows(db_session, tenant))
+        tk_before = len(await _ticket_rows(db_session, tenant))
+
+        result = await session.respond("Cilat janë oraret e punës?")
+        assert result.provider == "deterministic_facts"
+        assert session.router.calls == 0  # type: ignore[attr-defined]
+        assert "10:00" in result.reply
+
+        appt_after = len(
+            (await db_session.execute(select(Appointment).where(Appointment.tenant_id == tenant))).scalars().all()
+        )
+        assert appt_after == appt_before
+        assert len(await _callback_rows(db_session, tenant)) == cb_before
+        assert len(await _ticket_rows(db_session, tenant)) == tk_before

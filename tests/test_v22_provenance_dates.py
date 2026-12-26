@@ -110,3 +110,68 @@ def test_date_only_transcript_authorizes_nothing() -> None:
     )
     assert verdict.ok is False
     assert verdict.spoken_key == "not_verified"
+
+
+# --------------------------------------------------------------------------------------
+# N4-R1 (second acceptance) — US-order (MDY) dates leaked into provenance
+# --------------------------------------------------------------------------------------
+
+
+class TestN4R1MonthFirstDates:
+    """WorkBuddy's live failure: a date-only transcript "12-25-2026" put
+    "12252026" into the authorized set, and the model could later reformat
+    those digits into a "verified" callback destination. The masking
+    policy is now DMY-or-MDY calendar-valid — for provenance ONLY (it
+    removes authorization fail-safely; it never interprets an appointment
+    date, which stays with the booking path's business-timezone rules).
+    """
+
+    @pytest.mark.parametrize(
+        "transcript",
+        [
+            "12-25-2026",
+            "12 25 2026",
+            "12-31-2026",
+            "12.31.2026",
+            "12/25/26",
+            "appointment on 12-25-2026 confirmed",
+            "takimi është më 25 12 2026",  # DMY spaced stays masked too
+        ],
+    )
+    def test_mdy_and_dmy_dates_authorize_nothing(self, transcript: str) -> None:
+        result = transcript_digits([transcript])
+        assert result == set(), transcript
+
+    def test_date_and_genuine_number_in_same_sentence(self) -> None:
+        result = transcript_digits(
+            ["Takimi është më 12-25-2026, telefoni im 0664 123456"]
+        )
+        assert result == {"0664123456"}
+
+    def test_reformatted_mdy_digits_do_not_verify(self) -> None:
+        authorized = transcript_digits(
+            ["12-25-2026", "numri im është 0664 123456"]
+        )
+        assert authorized == {"0664123456"}
+        for candidate in ("12252026", "+1 225 2026", "12 25 2026", "am 12-25-2026"):
+            verdict = verify_destination_phone(
+                candidate, authorized=set(authorized), enforce_provenance=True
+            )
+            assert verdict.ok is False, candidate
+
+    def test_invalid_under_both_orders_stays_a_number(self) -> None:
+        # 25-13-2026 is no calendar date in DMY or MDY order — blanket
+        # banning would be wrong; the digits remain extractable from a
+        # transcript. (As a LONE candidate the whole string is still
+        # rejected as date-shaped by the pre-existing F14 check — a lone
+        # date-like string is never a destination, valid date or not.)
+        assert transcript_digits(["25-13-2026"]) == {"25132026"}
+        assert looks_like_placeholder("25-13-2026") is True
+
+    def test_genuine_formatted_numbers_still_verify(self) -> None:
+        authorized = transcript_digits(["my number is 0664 123 456"])
+        assert authorized == {"0664123456"}
+        verdict = verify_destination_phone(
+            "0664 123456", authorized=set(authorized), enforce_provenance=True
+        )
+        assert verdict.ok is True

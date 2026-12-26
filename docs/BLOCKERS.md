@@ -387,3 +387,39 @@ date-flaky calendar-booking test made deterministic.
 * All earlier residuals stand (owner-DB restore rehearsal, Docker/GPU
   NOT_RUN rows, latency goals unmet, WhatsApp/telephony
   EXTERNAL_BLOCKED, FUTO excluded).
+
+### Update 2026-12-26 — targeted follow-up (N4-R1, D-VAL-1, N11 completion); N2-R1 DEFERRED
+
+Bounded patch on the audited candidate `05dbe2c` (freeze lifted only for
+this patch; audited commits + historical evidence preserved). Mapping,
+gates and WorkBuddy retest steps: `docs/V22_TARGETED_FOLLOWUP.md`.
+
+* **N4-R1 CLOSED (pending re-audit)** — US-order dates (`12-25-2026`,
+  `12 25 2026`, `12-31-2026`) leaked into phone provenance: the span mask
+  validated DMY only, so MDY digits entered the authorized transcript set
+  and reformatted date digits passed as `verified_input`. Masking is now
+  DMY-or-MDY calendar-valid (provenance only — appointment-date
+  interpretation unchanged). Documented limits remain: purely
+  space-separated 2-digit-year triples and compact digit strings are not
+  conclusively dates; this does not solve all number ambiguity.
+* **D-VAL-1 CLOSED (pending re-audit)** — Standard-Albanian opening-hours
+  questions (`Cilat/Kur janë oraret e punës?`) missed the deterministic
+  facts path (`orari|orare` + `\b` vs `oraret`; no SQ weekday routing or
+  resolution). Bounded lexical repair in `fact_answers.py`/`fact_guard.py`;
+  date-specific questions still abstain without a configured exception.
+  Lexical routing ≠ Gheg quality evidence.
+* **N11 manifest completion** — §5 checklist rewritten (CURRENT candidate
+  identification, build → tsc → tests, scratch-DB warning with resolved-path
+  verification, acceptance/deployment separation) and the last nonexistent
+  `VOICE_PROFILING.md` Piper pointer fixed (`DEPLOYMENT.md` §5).
+* **N2-R1 EXPLICITLY DEFERRED — not fixed, not waived.** The spaced-path +
+  spaced-argument limitation of the Windows command launcher remains, for
+  broader helper use only. The fixed release-check commands themselves
+  were verified by WorkBuddy on native Windows at `05dbe2c` (977/41, eight
+  suites green). The helper was NOT expanded to new argument patterns.
+  Native-Windows status for the NEW candidate: NOT_RUN (WorkBuddy to run).
+* **Still open (unchanged):** N5–N10, N12 (archive expansion limits,
+  multi-process restore lock, verified telephony caller metadata,
+  real-microphone STT calibration, real-model SQ/Gheg quality) and all
+  external/harness blockers (Docker/GPU NOT_RUN, latency goals, WhatsApp/
+  telephony EXTERNAL_BLOCKED, FUTO excluded). No production-readiness claim.

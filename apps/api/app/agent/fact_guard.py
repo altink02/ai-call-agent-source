@@ -286,14 +286,17 @@ _TIME_RANGE = re.compile(
 )
 
 _WEEKDAYS = {
-    # key -> (english, german, albanian-locale-forms)
-    "mon": ("Monday", "Montag", ("e hene", "e hënë")),
-    "tue": ("Tuesday", "Dienstag", ("e martë", "e marte")),
-    "wed": ("Wednesday", "Mittwoch", ("e merkure", "e mërkurë")),
-    "thu": ("Thursday", "Donnerstag", ("e enjte",)),
-    "fri": ("Friday", "Freitag", ("e premtë", "e premte")),
-    "sat": ("Saturday", "Samstag", ("e shtune", "e shtunë")),
-    "sun": ("Sunday", "Sonntag", ("e diel",)),
+    # key -> (english, german, albanian-locale-forms). The definite
+    # accusative forms ("të martën" — "on Tuesday") are what natural SQ
+    # opening-hours questions use (audit D-VAL-1); both diacritic and
+    # plain-ASCII spellings are listed (index keys are _norm-folded).
+    "mon": ("Monday", "Montag", ("e hene", "e hënë", "të hënën", "te henen")),
+    "tue": ("Tuesday", "Dienstag", ("e martë", "e marte", "të martën", "te marten")),
+    "wed": ("Wednesday", "Mittwoch", ("e merkure", "e mërkurë", "të mërkurën", "te merkuren")),
+    "thu": ("Thursday", "Donnerstag", ("e enjte", "të enjten", "te enjten")),
+    "fri": ("Friday", "Freitag", ("e premtë", "e premte", "të premten")),
+    "sat": ("Saturday", "Samstag", ("e shtune", "e shtunë", "të shtunën", "te shtunen")),
+    "sun": ("Sunday", "Sonntag", ("e diel", "të dielën", "te dielen")),
 }
 _WEEKDAY_INDEX: dict[str, str] = {}
 for _key, (_en, _de, _sq) in _WEEKDAYS.items():
@@ -556,7 +559,11 @@ def _sentence_days(sentence: str, today: datetime) -> list[str]:
             return [["mon", "tue", "wed", "thu", "fri", "sat", "sun"][d]]
     if weekend:
         return ["sat", "sun"]
-    match = _WEEKDAY_WORD.search(sentence)
+    # Index keys are _norm-folded (diacritic-free), so search the folded
+    # sentence — otherwise "e hënë"/"të martën" never match "e hene"/
+    # "te marten" (audit D-VAL-1). EN/DE keys are plain lowercase and
+    # unaffected by folding.
+    match = _WEEKDAY_WORD.search(_norm(sentence))
     if match:
         key = _WEEKDAY_INDEX.get(_norm(match.group(1)))
         if key:

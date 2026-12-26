@@ -56,14 +56,22 @@ _DATE_SPAN = re.compile(
 
 
 def _groups_form_date(text: str) -> bool:
-    """True when three digit groups are a plausible day/month/year date.
+    """True when three digit groups are a plausible calendar date span.
 
     Ranges are validated (day 1–31, month 1–12, 4-digit year 1900–2099) so
     ordinary spaced numbers survive: "0664 123 456" and "+43 664 1234567"
-    form no span, and "12 34 56" fails the month range. Space-separated
-    dates require a 4-digit year — "29 12 26" is indistinguishable from a
-    short number dictated in pairs, so it stays a number; dotted/dashed
-    groupings are unambiguous and allow 2-digit years ("12/25/26").
+    form no span, and "12 34 56" / "25-13-2026" are invalid under BOTH
+    readings below, so they stay numbers. Space-separated dates require a
+    4-digit year — "29 12 26" is indistinguishable from a short number
+    dictated in pairs, so it stays a number; dotted/dashed groupings are
+    unambiguous and allow 2-digit years ("12/25/26").
+
+    DMY **or** MDY (audit N4-R1): "29.12.2026" is DMY, "12-25-2026" is MDY.
+    For phone *provenance* either calendar-valid reading makes the span a
+    date — masking it only removes authorization (fail-safe: the caller is
+    asked to state a number clearly), it never interprets an appointment
+    date. Appointment-date resolution stays with the booking path and its
+    business-timezone rules; this predicate must not be reused for that.
     """
     raw_groups = re.findall(r"\d+", text)
     if len(raw_groups) != 3:
@@ -73,12 +81,17 @@ def _groups_form_date(text: str) -> bool:
     if len(raw_groups[0]) == 4:  # ISO order: year month day
         year, month, day = a, b, c
         return 1900 <= year <= 2099 and 1 <= month <= 12 and 1 <= day <= 31
-    day, month, year = a, b, c
-    if not (1 <= day <= 31 and 1 <= month <= 12):
+
+    def _year_ok() -> bool:
+        if len(raw_groups[2]) == 4:
+            return 1900 <= c <= 2099
+        return not spaced_only  # 2-digit year: conclusive only with ./- separators
+
+    if not _year_ok():
         return False
-    if len(raw_groups[2]) == 4:
-        return 1900 <= year <= 2099
-    return not spaced_only  # 2-digit year: conclusive only with ./- separators
+    dmy = 1 <= a <= 31 and 1 <= b <= 12
+    mdy = 1 <= a <= 12 and 1 <= b <= 31
+    return dmy or mdy
 
 
 def date_spans(text: str) -> list[tuple[int, int]]:

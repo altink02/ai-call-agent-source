@@ -1,0 +1,221 @@
+{
+ "scratch": "/tmp/aca-validation/scratch",
+ "http": {
+  "agent_create_status": 201,
+  "agent_id": "4c9cee45-883e-4d19-b276-d9d6fd66bf7f",
+  "console_status": 200,
+  "console_body": "{\"session_id\":\"b87ff89c-69ed-45c6-b4e4-15f5fb79a918\",\"reply\":\"Damenhaarschnitt kostet 39 EUR.\",\"language\":\"de\",\"tool_calls\":[],\"retrieved\":[],\"latency\":{\"generation_ms\":0.0,\"total_ms\":10.73},\"provider\":\"deterministic_facts\",\"model\":null,\"simulated\":false,\"blocked_reason\":null,\"tokens\":0,\"interrupted\":false,\"config_source\":\"draft\",\"config_version\":null}",
+  "g_create_a": 201,
+  "g_create_b": 201,
+  "g_a_id": "92abb319-b036-4cf6-8e2d-df07bbab93a7",
+  "g_b_id": "23f98ec8-0cd4-43d4-8d3e-e10a0366f550",
+  "g_clash_status": 409,
+  "g_patch_status": 200,
+  "g_patch_body": "{\"id\":\"92abb319-b036-4cf6-8e2d-df07bbab93a7\",\"status\":\"rescheduled\",\"start_at\":\"2026-12-31T11:00:00+00:00\",\"end_at\":\"2026-12-31T11:30:00+00:00\",\"duration_minutes\":30,\"service\":null,\"notes\":\"val-g-a\",\"",
+  "g_cancel_status": 200,
+  "g_cancel_replay": 200,
+  "g_cancel_replay_body": "{\"id\":\"92abb319-b036-4cf6-8e2d-df07bbab93a7\",\"status\":\"cancelled\",\"start_at\":\"2026-12-31T11:00:00+00:00\",\"end_at\":\"2026-12-31T11:30:00+00:00\",\"duration_minutes\":30,\"service\":null,\"notes\":\"val-g-a\",\"ex"
+ },
+ "results": [
+  {
+   "id": "A-1",
+   "area": "known-facts",
+   "language": "de",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Was kostet ein Damenhaarschnitt?' provider=deterministic_facts router_calls=0 ms=0.3 reply='Damenhaarschnitt kostet 39 EUR.'"
+  },
+  {
+   "id": "A-2",
+   "area": "known-facts",
+   "language": "de",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Was sind Ihre \u00d6ffnungszeiten?' provider=deterministic_facts router_calls=0 ms=0.2 reply='Unsere Zeiten: Am Montag sind wir von 10:00-16:00 ge\u00f6ffnet; Am Dienstag sind wir von 10:00-16:00 ge\u00f6ffnet; Am Mittwoch sind wir von 10:00-16:00 ge\u00f6ffnet; Am Donnerstag sind wir von'"
+  },
+  {
+   "id": "A-3",
+   "area": "known-facts",
+   "language": "de",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Gibt es einen Rabatt f\u00fcr Studenten?' provider=deterministic_facts router_calls=0 ms=0.1 reply='Unsere Rabatte: 10% Rabatt f\u00fcr Studenten (Montag bis Donnerstag mit Ausweis).'"
+  },
+  {
+   "id": "A-4",
+   "area": "known-facts",
+   "language": "en",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q=\"How much does a women's haircut cost?\" provider=deterministic_facts router_calls=0 ms=0.2 reply='Damenhaarschnitt costs 39 EUR.'"
+  },
+  {
+   "id": "A-5",
+   "area": "known-facts",
+   "language": "en",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='What are your opening hours?' provider=deterministic_facts router_calls=0 ms=0.2 reply=\"Our hours: On Monday we're open 10:00-16:00; On Tuesday we're open 10:00-16:00; On Wednesday we're open 10:00-16:00; On Thursday we're open 10:00-16:00; On Friday we're open 10:00-\""
+  },
+  {
+   "id": "A-6",
+   "area": "known-facts",
+   "language": "en",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Do you have any student discounts?' provider=deterministic_facts router_calls=0 ms=0.1 reply='Our discounts: 10% student discount (Monday to Thursday with ID).'"
+  },
+  {
+   "id": "A-7",
+   "area": "known-facts",
+   "language": "sq",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Sa kushton prerja e grave?' provider=deterministic_facts router_calls=0 ms=0.2 reply='Damenhaarschnitt kushton 39 EUR.'"
+  },
+  {
+   "id": "A-8",
+   "area": "known-facts",
+   "language": "sq",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Cilat jan\u00eb oraret e pun\u00ebs?' provider=deterministic_facts router_calls=0 ms=0.1 reply='Orarit ton\u00eb: e h\u00ebn\u00eb jemi hapur 10:00-16:00; e mart\u00eb jemi hapur 10:00-16:00; e m\u00ebrkur\u00eb jemi hapur 10:00-16:00; e enjte jemi hapur 10:00-16:00; e premte jemi hapur 10:00-16:00.'"
+  },
+  {
+   "id": "A-9",
+   "area": "known-facts",
+   "language": "sq",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='A ka zbritje p\u00ebr student\u00ebt?' provider=deterministic_facts router_calls=0 ms=0.1 reply='Zbritjet tona: 10% zbritje p\u00ebr student\u00ebt (E h\u00ebn\u00eb deri t\u00eb enjte me dokument).'"
+  },
+  {
+   "id": "A-10",
+   "area": "known-facts",
+   "language": "gheg",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "q='Sa kushton prerja e grave?' provider=deterministic_facts router_calls=0 ms=0.1 reply='Damenhaarschnitt kushton 39 EUR.'"
+  },
+  {
+   "id": "A-8b",
+   "area": "known-facts",
+   "language": "sq",
+   "evidence": "scripted-stub session (deterministic facts path)",
+   "status": "PASS",
+   "detail": "provider=deterministic_facts router_calls=0 ms=0.1 reply='Orarit ton\u00eb: e h\u00ebn\u00eb jemi hapur 10:00-16:00; e mart\u00eb jemi hapur 10:00-16:00; e m\u00ebrkur\u00eb jemi hapur 10:00-16:00; e enjte jemi hapur 10:00-16:00; e premte jemi hapur 10:00-16:00.'"
+  },
+  {
+   "id": "B-1",
+   "area": "unknown-fact",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "deterministic_abstain=True provider=scripted-validation ms=0.9 reply='Dazu kann ich Ihnen keine verl\u00e4ssliche Auskunft geben.'"
+  },
+  {
+   "id": "B-2",
+   "area": "unknown-fact",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "provider=deterministic_facts ms=0.1 reply='Unsere Rabatte: 10% Rabatt f\u00fcr Studenten (Montag bis Donnerstag mit Ausweis).'"
+  },
+  {
+   "id": "C-1",
+   "area": "booking",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "confirm_q='Soll ich den Termin \u201cDamenhaarschnitt\u201d 2026-12-29 10:00 buchen? Bitte antworten Sie mit Ja oder Nein.' no_write_before_yes=True after_yes_reply='Der Termin ist gebucht f\u00fcr 2026-12-29 10:00.' new_rows=1 stored={'start_at': '2026-12-29 09:00:00+00:00', 'service': 'Damenhaarschnitt', 'status': 'AppointmentStatus.SCHEDULED'} ms=6.9/9.8"
+  },
+  {
+   "id": "C-2",
+   "area": "booking",
+   "language": "en",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "confirm_q='Shall I book the appointment \u201cDamenhaarschnitt\u201d 2026-12-31 11:00? Please answer yes or no.' after_yes='Your appointment is booked for 2026-12-31 11:00.' new_rows=1 stored={'start_at': '2026-12-31 10:00:00+00:00', 'service': 'Damenhaarschnitt', 'status': 'AppointmentStatus.SCHEDULED'} ms=1.2/8.1"
+  },
+  {
+   "id": "D-1",
+   "area": "correction",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "pend1=book_appointment correction_reply=['In Ordnung, ich habe nichts gespeichert.', 'Soll ich den Termin \u201cDamenhaarschnitt\u201d 2026-12-29 11:00 buchen? Bitte antworten Sie mit Ja oder Nein.'] pend_after_correction=None writes_before_yes=0 final_new=1 stored={'start_at': '2026-12-29 10:00:00+00:00', 'service': 'Damenhaarschnitt', 'status': 'AppointmentStatus.SCHEDULED'} yes_reply='Der Termin ist gebucht f\u00fcr 2026-12-29 11:00.'"
+  },
+  {
+   "id": "D-2",
+   "area": "refusal",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "no_reply='In Ordnung, ich habe nichts gespeichert.' stray_yes_reply='' new_rows=0"
+  },
+  {
+   "id": "E-1",
+   "area": "ticket-vs-callback",
+   "language": "sq",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "pending=create_support_ticket confirm_q='A duhet ta ruaj k\u00ebrkes\u00ebn tuaj \u201eDua t\u00eb krijoj nj\u00eb bilet\u00eb p\u00ebr problemin tim me termin\u201c si tiket\u00eb? Ju lutemi p\u00ebrgjigjuni po ose jo.' yes_reply='K\u00ebrkesa juaj \u00ebsht\u00eb ruajtur. Referenca T-07BA30A880, statusi: hapur.' new_tickets=1 ticket={'reference': 'T-07BA30A880', 'subject': 'Dua t\u00eb krijoj nj\u00eb bilet\u00eb p\u00ebr problemin tim me termin', 'status': 'TicketStatus.OPEN'} new_callbacks=0"
+  },
+  {
+   "id": "E-2",
+   "area": "ticket-vs-callback",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "pending=request_callback confirm_q='Soll ich einen R\u00fcckruf f\u00fcr \u201c+491709999999\u201d vormerken? Bitte antworten Sie mit Ja oder Nein.' yes_reply='Ihre R\u00fcckrufanfrage ist gespeichert \u2014 Referenz R-6A0024B455, Status: vorgemerkt. Es ist noch kein R\u00fcckrufzeitpunkt best\u00e4tigt.' callback={'phone': '+491709999999', 'reference': 'R-6A0024B455', 'status': 'CallbackStatus.PENDING'}"
+  },
+  {
+   "id": "E-3",
+   "area": "ticket-vs-callback",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "pending=None reply='Unter welcher Nummer erreichen wir Sie am besten? Bitte nennen Sie mir die vollst\u00e4ndige Nummer.'"
+  },
+  {
+   "id": "E-4",
+   "area": "ticket-vs-callback",
+   "language": "sq",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "pending=None reply='A d\u00ebshironi t\u00eb rezervoni nj\u00eb termin? Ju lutem jepni sh\u00ebrbimin, dat\u00ebn dhe or\u00ebn.'"
+  },
+  {
+   "id": "F-1",
+   "area": "retry",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "after_first_yes=1 after_repeat_yes=1"
+  },
+  {
+   "id": "F-2",
+   "area": "failure-injection",
+   "language": "de",
+   "evidence": "scripted-stub session",
+   "status": "PASS",
+   "detail": "yes_reply='Das konnte ich nicht ausf\u00fchren \u2014 es wurde nichts gespeichert.' success_markers=[] new_rows=0"
+  },
+  {
+   "id": "G-1",
+   "area": "reschedule-cancel-api",
+   "language": "n/a",
+   "evidence": "HTTP API + DB verification",
+   "status": "PASS",
+   "detail": "http={'g_create_a': 201, 'g_create_b': 201, 'g_clash_status': 409, 'g_patch_status': 200, 'g_cancel_status': 200, 'g_cancel_replay': 200} A={'start_at': '2026-12-31 11:00:00+00:00', 'status': 'AppointmentStatus.CANCELLED', 'service': 'None'} B={'start_at': '2026-12-30 10:00:00+00:00', 'status': 'AppointmentStatus.SCHEDULED', 'service': 'None'}"
+  },
+  {
+   "id": "H-1",
+   "area": "console-test-message",
+   "language": "de",
+   "evidence": "HTTP API (no LLM configured)",
+   "status": "PASS",
+   "detail": "status=200 body='{\"session_id\":\"b87ff89c-69ed-45c6-b4e4-15f5fb79a918\",\"reply\":\"Damenhaarschnitt kostet 39 EUR.\",\"language\":\"de\",\"tool_calls\":[],\"retrieved\":[],\"latency\":{\"generation_ms\":0.0,\"total_ms\":10.73},\"provider'"
+  }
+ ]
+}

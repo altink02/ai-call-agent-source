@@ -100,7 +100,7 @@ environment · **PARTIAL** = core covered, a named slice is not ·
 |---|---|---|
 | Language-specific hints (German-only service names removed from EN/SQ hints; gheg→sq mapping), explicit session language, beam size, CPU threads, optional warm-up, VAD endpoint timing, low-confidence localized clarification (agent never called on refused transcripts), echo/repetition guard, configurable+documented thresholds, diagnostics (`stt_runtime`), faster-whisper preserved, no model downloads | **PASS** | `test_v22_phase_b.py` (24); `VOICE_PROFILING.md` §Speech runtime settings |
 | Real-microphone accuracy / listening claims | **NOT_RUN** | no human evidence — explicitly not claimed |
-| Piper unique temp-dir collision investigation | **PASS** (documented) | `VOICE_PROFILING.md` §Piper unique runtime temp dirs |
+| Piper unique temp-dir collision investigation | **PASS** (documented) | `DEPLOYMENT.md` §5 (`PIPER_WORKER_TEMP_DIR`) + persistent-worker notes in `VOICE_PROFILING.md` §Safe improvement levers and `config.py` (closeout N11 pointer corrected; a former `VOICE_PROFILING.md` Piper-section reference never existed) |
 
 ### Phase C — portable state
 | Capability | Status | Evidence |
@@ -200,19 +200,36 @@ names its reason and, where possible, the exact command to close it.
 
 ## 5. WorkBuddy deployment & acceptance checklist
 
-Run on the owner's machine (nothing here was run by the automated
-gates — each step states its own expected evidence):
+Steps 1–3 are the isolated acceptance re-run (scratch database +
+storage — **separate from owner deployment**, steps 4–10). Nothing in
+steps 1–3 touches the owner's `.env`, live database or storage.
 
-1. **Pull the candidate:** `git fetch && git checkout 3fe7930…` (or the
-   final docs SHA recorded in HANDOVER §19) — verify
-   `git status` clean and `git rev-parse HEAD` matches.
-2. **Gates:** `.venv/bin/ruff check apps/api tests packages` ·
+1. **Pull the candidate:** `git fetch && git checkout <CURRENT tested
+   code SHA>` — the SHA labelled CURRENT in §0 above (this manifest
+   ships in the docs/evidence addendum immediately after it, so `HEAD`
+   may be that addendum: verify `git merge-base --is-ancestor
+   <CURRENT SHA> HEAD`, `git status` clean, and that the addendum diff
+   is documentation/evidence only).
+2. **Gates (fresh-clone order — build BEFORE the TypeScript check,
+   generated Next.js types are required):**
+   `.venv/bin/ruff check apps/api tests packages` ·
    `python scripts/dev.py typecheck` ·
    `.venv/bin/python -m pytest tests/ -q -o addopts= -p no:randomly`
-   (expect **925 passed**) · `cd apps/web && npx tsc --noEmit` (0) ·
-   `npm test` (41) · `npm run build`.
-3. **Migrations:** `.venv/bin/python -m alembic upgrade head && … alembic check`
-   (head `v22train01`) — on the OWNER DB only after a backup
+   (expect **1029 passed** at the CURRENT candidate) ·
+   `cd apps/web && npm run build` · `npx tsc --noEmit` (0) · `npm test` (41).
+   ⚠️ **`scripts/release_check_v2.py` EXECUTES MIGRATIONS**
+   (`alembic upgrade head` suite) against the configured
+   `DATABASE_URL`. Run it ONLY with a scratch database + scratch
+   storage, and VERIFY the resolved paths first
+   (`DATABASE_URL=sqlite+aiosqlite:////tmp/<scratch>/scratch.sqlite
+   STORAGE_LOCAL_ROOT=/tmp/<scratch>/storage`, then print
+   `get_settings().database_url` / `.storage_local_root` and confirm
+   the scratch paths) — never against the owner's `.env`, live DB or
+   storage directory. Isolated acceptance (this step) stays separate
+   from owner deployment (steps 4–10).
+3. **Migrations:** acceptance = the scratch DB from step 2
+   (`alembic upgrade head && alembic check`, head `v22train01`) —
+   never the owner DB. On the OWNER DB only after a backup
    (`docs/PORTABLE_BACKUP_AND_RESTORE.md` §5); the migration is
    idempotent and additive (A4/Phase I tested).
 4. **Stack (containers):** `./scripts/docker/start.sh` →
@@ -231,13 +248,21 @@ gates — each step states its own expected evidence):
    callback path requires a real phone; placeholder must be refused;
    SQ/Gheg price question must hit the right service; a `10:00+02:00`
    request must be re-asked/normalized in business-local time.
+   **Targeted follow-up spot-checks:** a date-only utterance
+   (`12-25-2026`) followed by a callback proposal using those digits
+   must be refused (caller asked for a real number; no callback row);
+   `Cilat janë oraret e punës?` must answer deterministically in
+   Standard Albanian without a model call.
 8. **Speech runtime:** exercise the six Settings knobs live; confirm a
    low-confidence transcript produces the localized clarification and
    the agent is NOT called (WS `transcript_clarification`).
 9. **Training Studio:** create a `sq-gheg` dataset — confirm it contains
    only gheg examples; validate-import rejects an unauthorized audio
    item; export checksum matches the version row; the fine-tuning card
-   reads **Not available in V2.2**.
+   reads **Not available in V2.2**. **Closeout N1 spot-check:** an
+   approved example stored as `en-us` (legacy) and one as `en` both enter
+   an `en-US` dataset (exported as `en-US`/`en`); identical text under
+   both tags still fails creation with 409 and writes nothing.
 10. **Honesty audit:** no screen may claim fine-tuning, production
     readiness, latency numbers, or WhatsApp availability.
 

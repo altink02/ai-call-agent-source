@@ -1008,3 +1008,36 @@ archive expansion limits (not implemented), multi-process restore lock
 (current lock is process-local), verified telephony caller metadata,
 real-mic STT calibration, real-model SQ/Gheg quality. Native Windows
 execution NOT_RUN. **Not production-ready.**
+
+## 22. Targeted follow-up: N4-R1 + D-VAL-1 + N11 completion (2026-12-26, Arena)
+
+Freeze on the audited candidate `05dbe2c` (native-Windows acceptance by
+WorkBuddy: 977 backend / 41 frontend / eight green release-check
+suites) was lifted only for this bounded patch. Full mapping, repro
+evidence and retest steps: `docs/V22_TARGETED_FOLLOWUP.md`. The
+standalone validation bundle (probe converted to tests, scenario IDs
+preserved) is `tests/test_v22_standalone_validation.py`; the original
+probe script + results + handover are committed under
+`docs/evidence/v2/standalone-validation/`.
+
+| Finding | Fix | Regression tests |
+|---|---|---|
+| N4-R1 MDY dates (`12-25-2026`) leak into phone provenance | `_groups_form_date` DMY-or-MDY calendar-valid masking (provenance only; booking locale untouched) | `TestN4R1MonthFirstDates` (11) + `TestN4R1ConversationProvenance` (2) |
+| D-VAL-1 SQ opening-hours questions fall through to the model | `orar\w*` + bounded SQ open/close forms + SQ weekday routing (`fact_answers`) and definite-accusative weekday resolution (`fact_guard`); date-specific abstention/exception path preserved | `TestDVal1AlbanianHoursRouting` (14) |
+| N11 manifest §5 stale (old checkout/count/order, no scratch warning) + dead Piper pointer | §5 rewritten; pointer → `DEPLOYMENT.md` §5 | — (docs) |
+| Standalone bundle durability | probe → `tests/test_v22_standalone_validation.py` (25 scenario tests, IDs preserved) | bundle itself; original probe rerun 25/25 scripted |
+
+**N2-R1 explicitly deferred** (not fixed/waived): spaced-path +
+spaced-argument launcher limitation for broader helper use; helper not
+expanded. Native-Windows PASS at `05dbe2c` does not transfer — the new
+candidate is NOT_RUN on Windows until WorkBuddy runs it.
+
+**Gates (scratch env):** ruff 0 · mypy 131 · pytest **1029 passed**
+(977 baseline + 52 new; JUnit in evidence addendum) · original probe
+rerun **25/25 scripted** · web build → tsc 0 → vitest 41 (10).
+Release-check at the tested code SHA + final counts: manifest §0 and
+`V22_TARGETED_FOLLOWUP.md`.
+
+**Not claimed:** production readiness; real-model/real-speech/human-mic
+evidence (NOT_RUN); N5–N10/N12 remain open. Lexical SQ routing is not
+Gheg quality evidence.

@@ -50,7 +50,13 @@ _PRICE_VOCAB = re.compile(
 )
 _HOURS_VOCAB = re.compile(
     r"\b(?:öffnungszeiten|geöffnet|geschlossen|uhrzeiten|zeiten|open(?:ing)?|closed|"
-    r"hours|when\s+(?:are|is|do|did)|ut[eë]|hapur|mbyllur|orari|orare|sa\s+or[eë])\b",
+    # SQ (audit D-VAL-1): "oraret e punës" is the standard plural the old
+    # `orari|orare` + \b missed; `orar\w*` covers orari/orarin/orarit/
+    # oraret/orareve. It does NOT match "ora/orën" (what time / the hour),
+    # so clock-time questions are not swallowed. Bounded open/close verb
+    # forms ("kur hapeni/mbylleni") route without a blanket `hap\w*`.
+    r"hours|when\s+(?:are|is|do|did)|ut[eë]|hapur|mbyllur|hapeni|hapni|hapet|mbylleni|mbyllet|"
+    r"orar\w*|sa\s+or[eë])\b",
     re.IGNORECASE,
 )
 # Discount questions answered from the owner's records — never from the model
@@ -64,6 +70,11 @@ _DISCOUNT_VOCAB = re.compile(
 _WEEKDAY_OR_DATE = re.compile(
     r"\b(?:montag|dienstag|mittwoch|donnerstag|freitag|samstag|sonntag|monday|tuesday|"
     r"wednesday|thursday|friday|saturday|sunday|h[eä]ute|heute|today|morgen|tomorrow|"
+    # SQ weekday forms (audit D-VAL-1): indefinite ("e martë") and definite
+    # accusative ("të martën") spellings, diacritic and ASCII. Routing only —
+    # the authoritative day resolution stays in fact_guard._sentence_days.
+    r"h[eë]n[eë]n?|t[eë]\s+mart[eë]n?|mart[eë]n?|m[eë]rkur[eë]n?|enjt[eë]n?|"
+    r"premt[eë]n?|shtun[eë]n?|diel[eë]n?|"
     r"sot[eë]|nes[eë]r|wochenende|weekend|feiertag|holiday)\b"
     r"|\d{1,2}[./]\d{1,2}",
     re.IGNORECASE,
