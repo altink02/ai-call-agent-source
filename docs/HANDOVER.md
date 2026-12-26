@@ -1032,11 +1032,16 @@ spaced-argument launcher limitation for broader helper use; helper not
 expanded. Native-Windows PASS at `05dbe2c` does not transfer — the new
 candidate is NOT_RUN on Windows until WorkBuddy runs it.
 
+**Tested code SHA:** `47ed32a3f0ba1153d3c83b56e7a749c8387147cd`
+(release_check `all_ok: true`, runner-executed on verified scratch
+paths; evidence `docs/evidence/v2/release_check_47ed32a.json` +
+`junit_followup.xml`). The docs/evidence addendum after it is
+documentation-only.
+
 **Gates (scratch env):** ruff 0 · mypy 131 · pytest **1029 passed**
-(977 baseline + 52 new; JUnit in evidence addendum) · original probe
-rerun **25/25 scripted** · web build → tsc 0 → vitest 41 (10).
-Release-check at the tested code SHA + final counts: manifest §0 and
-`V22_TARGETED_FOLLOWUP.md`.
+(977 baseline + 52 new) · original probe rerun **25/25 scripted** ·
+web build → tsc 0 → vitest 41 (10). Native Windows for THIS candidate:
+NOT_RUN (previous PASS was at `05dbe2c`).
 
 **Not claimed:** production readiness; real-model/real-speech/human-mic
 evidence (NOT_RUN); N5–N10/N12 remain open. Lexical SQ routing is not

@@ -8,7 +8,24 @@ closeout (N1–N4 + N11). Current-vs-historical state is labelled
 explicitly below (closeout N11): only the CURRENT block is gate proof
 for the current candidate.
 
-**CURRENT candidate (minor closeout N1–N4 + N11, 2026-12-26), tested &
+**CURRENT candidate (targeted follow-up N4-R1 + D-VAL-1 + N11
+completion, 2026-12-26), tested & pushed:**
+`47ed32a3f0ba1153d3c83b56e7a749c8387147cd` —
+`release_check_v2.py --all_ok: true` (runner-executed against a verified
+SCRATCH database: lint/types/tests/alembic ×2/web build→tsc→vitest;
+test counts `tests: 1029`, `web_tests: 41`; head == expected == remote;
+evidence: `docs/evidence/v2/release_check_47ed32a.json`, JUnit:
+`junit_followup.xml`). Any commit after it is the documentation/evidence
+addendum only. The previous candidate (`df8f28f`, docs HEAD `05dbe2c`)
+was **accepted by WorkBuddy including native Windows** (977/41, eight
+suites) — that PASS applies to `05dbe2c` and is NOT transferred to this
+candidate, which is NOT_RUN on Windows until WorkBuddy runs it.
+Finding → fix → test mapping: `docs/V22_TARGETED_FOLLOWUP.md`.
+**N2-R1 remains explicitly deferred** (spaced-path/spaced-argument
+launcher limitation; not fixed, not waived — see BLOCKERS).
+
+**Previous candidate (minor closeout N1–N4 + N11, 2026-12-26; accepted by
+WorkBuddy incl. native Windows at docs HEAD `05dbe2c`), tested &
 pushed:** `df8f28f3ad6bb3d668c7d5ce384c1583f5cf1a32` —
 `release_check_v2.py --all_ok: true` (the runner executed every suite
 itself against a SCRATCH database — lint/types/tests/alembic ×2/web
@@ -68,15 +85,16 @@ PASS from documentation alone.
 | 6 | **G+H** — Training Studio, open-source research | `6f9cdbc` | pytest 865 · mypy 131 · alembic `v22train01` ✓ · vitest 41 (10) · build ✓ |
 | 7a | **I** — migration acceptance + restore bug fix | `3fe7930` | **pytest 872** · ruff ✓ · mypy **131** · alembic check ✓ · tsc **0** · vitest **41 (10)** · build ✓ · release_check evidence HISTORICAL/vacuous (empty suites — see §0) |
 | 8 | **Audit repairs C1–C6 + F14** | `fa02667` | **pytest 925 ×2 (JUnit)** · both C1 orders 38 ✓ · ruff 0 · mypy 131 · alembic check ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner executes suites itself) |
-| 9 | **Minor closeout N1–N4 + N11** (2nd audit) | `df8f28f` | **pytest 977 ×2 (JUnit)** · ruff 0 · mypy 131 · alembic `v22train01` upgrade+check on a FRESH SCRATCH db ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner-executed, scratch env; native Windows NOT_RUN) |
+| 9 | **Minor closeout N1–N4 + N11** (2nd audit) | `df8f28f` | **pytest 977 ×2 (JUnit)** · ruff 0 · mypy 131 · alembic `v22train01` upgrade+check on a FRESH SCRATCH db ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner-executed, scratch env; native Windows subsequently accepted at `05dbe2c` by WorkBuddy) |
+| 10 | **Targeted follow-up N4-R1 + D-VAL-1 + N11 completion** | `47ed32a` | **pytest 1029 (JUnit)** · ruff 0 · mypy 131 · alembic `v22train01` upgrade+check on a FRESH SCRATCH db ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner-executed, scratch env; native Windows NOT_RUN for THIS candidate — previous PASS was at `05dbe2c`) |
 
-**Current gate numbers (at `df8f28f`, the CURRENT candidate):** ruff clean ·
-mypy **Success, 131 files** · pytest **977 passed ×2** · alembic
+**Current gate numbers (at `47ed32a`, the CURRENT candidate):** ruff clean ·
+mypy **Success, 131 files** · pytest **1029 passed** · alembic
 upgrade+check at **`v22train01`** (fresh scratch database) · `tsc --noEmit`
 **0** · vitest **41 passed (10 files)** · `next build` clean ·
-release_check **all_ok**. (Historical: at `3fe7930` pytest was **872** —
-an earlier draft of this paragraph wrongly attached the later 925 figure
-to that SHA; corrected in the closeout.)
+release_check **all_ok**. Standalone probe rerun (scripted evidence):
+**25/25 scenarios PASS** (bundle: `tests/test_v22_standalone_validation.py`).
+(Historical: at `df8f28f` pytest was **977**, at `3fe7930` **872**.)
 
 ---
 
@@ -190,10 +208,12 @@ names its reason and, where possible, the exact command to close it.
 | `docs/MODEL_RUNTIME_PROFILES.md` | ✅ CP4 |
 | `docs/VOICE_PROFILING.md` (§Speech runtime settings; Piper temp-dir env is documented in `DEPLOYMENT.md` §5 — N11 pointer corrected) | ✅ CP2 + closeout |
 | `docs/RESEARCH_MATRIX.md` (§12 Phase H) | ✅ CP6 |
-| `docs/HANDOVER.md` (§19 V2.2, §20 audit repairs, §21 minor closeout) | ✅ this candidate |
+| `docs/HANDOVER.md` (§19 V2.2, §20 audit repairs, §21 minor closeout, §22 targeted follow-up) | ✅ this candidate |
+| `docs/V22_TARGETED_FOLLOWUP.md` (N4-R1 + D-VAL-1 + N11 completion + retest steps) | ✅ follow-up |
 | `docs/BLOCKERS.md` (V2.2 + audit + closeout updates; N5–N10/N12 deferred) | ✅ this candidate |
 | `docs/V22_MINOR_CLOSEOUT.md` (N1–N4/N11 finding→fix→test + WorkBuddy delta instructions) | ✅ closeout |
-| Evidence CURRENT: `release_check_df8f28f.json` (8 runner-executed suites, all_ok), `junit_closeout_run{1,2}.xml` (977 ×2), `release_check_fa02667.json` (925, previous candidate) | ✅ |
+| Evidence CURRENT: `release_check_47ed32a.json` (8 runner-executed suites, all_ok), `junit_followup.xml` (1029), standalone bundle (`docs/evidence/v2/standalone-validation/`: probe + results 25/25 + handover) | ✅ |
+| Evidence previous candidate: `release_check_df8f28f.json`, `junit_closeout_run{1,2}.xml` (977 ×2, accepted incl. native Windows at `05dbe2c`), `release_check_fa02667.json` (925) | ✅ |
 | Evidence HISTORICAL (not gate proof): `release_check_3fe7930.json`, `release_check_4e57e84.json` — pre-C6 runner, EMPTY suites list | ⚠️ labelled |
 
 ---
@@ -204,8 +224,8 @@ Steps 1–3 are the isolated acceptance re-run (scratch database +
 storage — **separate from owner deployment**, steps 4–10). Nothing in
 steps 1–3 touches the owner's `.env`, live database or storage.
 
-1. **Pull the candidate:** `git fetch && git checkout <CURRENT tested
-   code SHA>` — the SHA labelled CURRENT in §0 above (this manifest
+1. **Pull the candidate:** `git fetch && git checkout 47ed32a3f0ba1153d3c83b56e7a749c8387147cd`
+   — the SHA labelled CURRENT in §0 above (this manifest
    ships in the docs/evidence addendum immediately after it, so `HEAD`
    may be that addendum: verify `git merge-base --is-ancestor
    <CURRENT SHA> HEAD`, `git status` clean, and that the addendum diff
@@ -307,7 +327,7 @@ steps 1–3 touches the owner's `.env`, live database or storage.
 
 V2.2 delivers Phases A–I as specified, on one branch, as seven
 checkpoint pushes plus the C1–C6+F14 audit repairs and the N1–N4/N11
-minor closeout (`df8f28f`, release-checked). Zero FAILs; every gap is
+minor closeout (`df8f28f`, release-checked) and the targeted follow-up (`47ed32a`, release-checked; **N2-R1 explicitly deferred** — spaced-path/spaced-argument launcher limitation, see BLOCKERS). Zero FAILs; every gap is
 named with its reason and reproduction command. Second-audit findings
 N5–N10 and N12 remain **unresolved/deferred** (see BLOCKERS 2026-12-26)
 — archive-expansion limits, a multi-process restore lock, verified

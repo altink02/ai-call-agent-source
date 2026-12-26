@@ -1,0 +1,179 @@
+{
+ "generated_at": "2026-12-26T16:54:44.494607+00:00",
+ "expected_revision": "47ed32a3f0ba1153d3c83b56e7a749c8387147cd",
+ "required_suites": [
+  "lint",
+  "types",
+  "tests",
+  "alembic_upgrade",
+  "alembic_check"
+ ],
+ "checks": {
+  "head_matches_expected": true,
+  "working_tree_clean": true,
+  "remote_ref": "origin/arena/f5ba8a97-ai-call-agent-source",
+  "remote_sha": "47ed32a3f0ba1153d3c83b56e7a749c8387147cd",
+  "remote_matches_head": true,
+  "remote_error": null,
+  "git_error": null,
+  "head": "47ed32a3f0ba1153d3c83b56e7a749c8387147cd",
+  "status": ""
+ },
+ "suites": [
+  {
+   "name": "lint",
+   "cmd": [
+    "/home/user/ai-call-agent-source/.venv/bin/python",
+    "-m",
+    "ruff",
+    "check",
+    "apps/api",
+    "tests",
+    "packages"
+   ],
+   "cwd": "/home/user/ai-call-agent-source",
+   "started_at": "2026-12-26T16:52:00.741971+00:00",
+   "finished_at": "2026-12-26T16:52:00.783752+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": null,
+   "source_files": null,
+   "tail": "All checks passed!"
+  },
+  {
+   "name": "types",
+   "cmd": [
+    "/home/user/ai-call-agent-source/.venv/bin/python",
+    "scripts/dev.py",
+    "typecheck"
+   ],
+   "cwd": "/home/user/ai-call-agent-source",
+   "started_at": "2026-12-26T16:52:00.783784+00:00",
+   "finished_at": "2026-12-26T16:52:01.189628+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": null,
+   "source_files": 131,
+   "tail": "Success: no issues found in 131 source files\n\n\u001b[36m$ /home/user/ai-call-agent-source/.venv/bin/mypy apps/api/app packages/provider-sdk packages/tool-sdk\u001b[0m"
+  },
+  {
+   "name": "tests",
+   "cmd": [
+    "/home/user/ai-call-agent-source/.venv/bin/python",
+    "-m",
+    "pytest",
+    "tests/",
+    "-q",
+    "-o",
+    "addopts=",
+    "-p",
+    "no:randomly"
+   ],
+   "cwd": "/home/user/ai-call-agent-source",
+   "started_at": "2026-12-26T16:52:01.189675+00:00",
+   "finished_at": "2026-12-26T16:54:18.288964+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": 1029,
+   "source_files": null,
+   "tail": "config.\n    util.warn_deprecated(\n\ntests/security/test_license_gate.py::test_a_token_signed_with_the_wrong_key_is_rejected\n  /home/user/ai-call-agent-source/.venv/lib/python3.12/site-packages/jwt/api_jwt.py:149: InsecureKeyLengthWarning: The HMAC key is 30 bytes long, which is below the minimum recommended length of 32 bytes for SHA256. See RFC 7518 Section 3.2.\n    return self._jws.encode(\n\ntests/test_phase31_grounding.py::TestBusinessFactsApi::test_rejects_malformed_facts\ntests/test_services_catalogue.py::TestSaveValidation::test_duplicate_service_names_rejected\ntests/test_services_catalogue.py::TestSaveValidation::test_alias_matching_other_service_name_rejected\ntests/test_services_catalogue.py::TestSaveValidation::test_alias_shared_by_two_services_rejected\ntests/test_services_catalogue.py::TestSaveValidation::test_estimate_qualifier_accepted_and_unknown_rejected\ntests/test_simulations.py::test_scenario_validation_bounds\ntests/test_v22_restore_integrity.py::TestEmptyRestoreTokens::test_api_rejects_blank_confirmation_and_preserves_target\ntests/test_voice_speak.py::test_speak_rejects_empty_text\n  /home/user/ai-call-agent-source/.venv/lib/python3.12/site-packages/starlette/_exception_handler.py:59: StarletteDeprecationWarning: 'HTTP_422_UNPROCESSABLE_ENTITY' is deprecated. Use 'HTTP_422_UNPROCESSABLE_CONTENT' instead.\n    response = await handler(conn, exc)  # type: ignore[arg-type]\n\ntests/test_v22_restore_integrity.py::TestArchiveIntegrity::test_duplicate_member_is_rejected\n  /home/user/.local/python312/lib/python3.12/zipfile/__init__.py:1650: UserWarning: Duplicate name: 'manifest.json'\n    return self._open_to_write(zinfo, force_zip64=force_zip64)\n\n-- Docs: https://docs.pytest.org/en/stable/how-to/capture-warnings.html\n1029 passed, 12 warnings in 134.81s (0:02:14)\n\n/home/user/ai-call-agent-source/.venv/lib/python3.12/site-packages/pytest_asyncio/plugin.py:306: PytestDeprecationWarning: The configuration option \"asyncio_default_fixture_loop_scope\" is unset.\nThe event loop scope for asynchronous fixtures will default to the fixture scope. Future versions of pytest-asyncio will default the loop scope for asynchronous fixtures to \"function\" scope. Set the default fixture loop scope explicitly in order to avoid unexpected behavior in the future. Valid fixture loop scopes are: \"function\", \"class\", \"module\", \"package\", \"session\". Set it to \"fixture-scope\" to keep the current behavior.\n\n  warnings.warn(PytestDeprecationWarning(_DEFAULT_FIXTURE_LOOP_SCOPE_UNSET))"
+  },
+  {
+   "name": "alembic_upgrade",
+   "cmd": [
+    "/home/user/ai-call-agent-source/.venv/bin/python",
+    "-m",
+    "alembic",
+    "upgrade",
+    "head"
+   ],
+   "cwd": "/home/user/ai-call-agent-source",
+   "started_at": "2026-12-26T16:54:18.289069+00:00",
+   "finished_at": "2026-12-26T16:54:20.474409+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": null,
+   "source_files": null,
+   "tail": "INFO  [alembic.runtime.migration] Context impl SQLiteImpl.\nINFO  [alembic.runtime.migration] Will assume non-transactional DDL.\nINFO  [alembic.runtime.migration] Running upgrade  -> 13d90e59be31, initial schema\nINFO  [alembic.runtime.migration] Running upgrade 13d90e59be31 -> e3b845b91a4f, whatsapp outbound calling: call_permissions, wa_call_id, wa_phone_number_id\nINFO  [alembic.runtime.migration] Running upgrade e3b845b91a4f -> p2a7e1x9q0z1, Phase 2: agent examples, playbook/instructions/rules, provider inference record.\nINFO  [alembic.runtime.migration] Running upgrade p2a7e1x9q0z1 -> p31a0bfacts01, Phase 3.1: structured business facts on the agent (prices/hours/exceptions).\nINFO  [alembic.runtime.migration] Running upgrade p31a0bfacts01 -> p31a0bfref01, Phase 3.1 correctness: owner-visible, idempotent callback reference.\nINFO  [alembic.runtime.migration] Running upgrade p31a0bfref01 -> adptvscn01, Adaptive simulation scenario presets (V2 \u00a77).\nINFO  [alembic.runtime.migration] Running upgrade adptvscn01 -> v22jsonnn01, Close the nullable-JSON drifts on agents/provider_configs (V2.2 A4 / V21-N8).\nINFO  [alembic.runtime.migration] Running upgrade v22jsonnn01 -> v22train01, Training Studio foundation tables (V2.2 Phase G)."
+  },
+  {
+   "name": "alembic_check",
+   "cmd": [
+    "/home/user/ai-call-agent-source/.venv/bin/python",
+    "-m",
+    "alembic",
+    "check"
+   ],
+   "cwd": "/home/user/ai-call-agent-source",
+   "started_at": "2026-12-26T16:54:20.474464+00:00",
+   "finished_at": "2026-12-26T16:54:21.846273+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": null,
+   "source_files": null,
+   "tail": "No new upgrade operations detected.\n\nINFO  [alembic.runtime.migration] Context impl SQLiteImpl.\nINFO  [alembic.runtime.migration] Will assume non-transactional DDL.\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.schemas\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.tables\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.types\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.constraints\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.defaults\nINFO  [alembic.runtime.plugins] setting up autogenerate plugin alembic.autogenerate.comments"
+  },
+  {
+   "name": "web_build",
+   "cmd": [
+    "/usr/local/bin/npm",
+    "run",
+    "build"
+   ],
+   "cwd": "/home/user/ai-call-agent-source/apps/web",
+   "started_at": "2026-12-26T16:54:21.846479+00:00",
+   "finished_at": "2026-12-26T16:54:27.925766+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": null,
+   "source_files": null,
+   "tail": "> web@0.1.0 build\n> next build\n\n\u25b2 Next.js 16.3.5 (Turbopack)\n\u2713 Running next.config.ts took 29ms\n\n  Creating an optimized production build ...\n\u2713 Compiled successfully in 404ms\n  Running TypeScript ...\n  Finished TypeScript in 2.6s ...\n  Collecting page data using 1 worker ...\n  Generating static pages using 1 worker (0/24) ...\n  Generating static pages using 1 worker (6/24) \n  Generating static pages using 1 worker (12/24) \n  Generating static pages using 1 worker (18/24) \n\u2713 Generating static pages using 1 worker (24/24) in 282ms\n  Finalizing page optimization ...\n\nRoute (app)\n\u250c \u0192 /\n\u251c \u0192 /_not-found\n\u251c \u0192 /agents\n\u251c \u0192 /agents/[id]\n\u251c \u0192 /agents/[id]/training\n\u251c \u0192 /agents/new\n\u251c \u0192 /api/backups/[[...path]]\n\u251c \u0192 /api/console/test\n\u251c \u0192 /api/evaluations/adaptive\n\u251c \u0192 /api/evaluations/audio-simulations\n\u251c \u0192 /api/voice/readiness\n\u251c \u0192 /api/voice/ticket\n\u251c \u0192 /calendar\n\u251c \u0192 /calls\n\u251c \u0192 /campaigns\n\u251c \u0192 /contacts\n\u251c \u0192 /customers\n\u251c \u0192 /knowledge\n\u251c \u0192 /login\n\u251c \u0192 /providers\n\u251c \u0192 /reports\n\u251c \u0192 /settings\n\u251c \u0192 /settings/appearance\n\u251c \u0192 /settings/business\n\u251c \u0192 /settings/channels\n\u251c \u0192 /settings/models\n\u251c \u0192 /settings/privacy\n\u251c \u0192 /system\n\u251c \u0192 /system/backups\n\u251c \u0192 /system/evidence\n\u2514 \u0192 /tools\n\n\n\u0192 Proxy (Middleware)\n\n\u0192  (Dynamic)  server-rendered on demand"
+  },
+  {
+   "name": "web_types",
+   "cmd": [
+    "/usr/local/bin/npx",
+    "tsc",
+    "--noEmit"
+   ],
+   "cwd": "/home/user/ai-call-agent-source/apps/web",
+   "started_at": "2026-12-26T16:54:27.925888+00:00",
+   "finished_at": "2026-12-26T16:54:30.668234+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": null,
+   "source_files": null,
+   "tail": ""
+  },
+  {
+   "name": "web_tests",
+   "cmd": [
+    "/usr/local/bin/npm",
+    "test"
+   ],
+   "cwd": "/home/user/ai-call-agent-source/apps/web",
+   "started_at": "2026-12-26T16:54:30.668391+00:00",
+   "finished_at": "2026-12-26T16:54:44.494529+00:00",
+   "exit_code": 0,
+   "error": null,
+   "ok": true,
+   "test_count": 41,
+   "source_files": null,
+   "tail": "> web@0.1.0 test\n> vitest run\n\n\n RUN  v3.2.7 /home/user/ai-call-agent-source/apps/web\n\n \u2713 app/(app)/agents/[id]/studio-simulations.test.tsx (6 tests) 427ms\n \u2713 app/(app)/calendar/calendar-manager.test.tsx (7 tests) 399ms\n \u2713 app/(app)/agents/[id]/business-facts.test.tsx (3 tests) 281ms\n \u2713 app/(app)/system/backups/backups-console.test.tsx (3 tests) 251ms\n \u2713 app/(app)/agents/[id]/training/training-console.test.tsx (6 tests) 189ms\n \u2713 components/app-shell.test.tsx (5 tests) 206ms\n \u2713 app/(app)/page.test.tsx (2 tests) 136ms\n \u2713 app/(app)/settings/models/model-manifest-card.test.tsx (2 tests) 76ms\n \u2713 lib/dictionaries.test.ts (2 tests) 37ms\n \u2713 lib/api-url.test.ts (5 tests) 4ms\n\n Test Files  10 passed (10)\n      Tests  41 passed (41)\n   Start at  16:54:31\n   Duration  13.14s (transform 602ms, setup 1.74s, collect 978ms, tests 2.01s, environment 6.03s, prepare 753ms)"
+  }
+ ],
+ "skipped_suites": [],
+ "test_counts": {
+  "tests": 1029,
+  "web_tests": 41
+ },
+ "all_ok": true,
+ "evidence_written": true
+}
