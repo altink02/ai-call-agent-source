@@ -17,6 +17,17 @@ exact commands, start/finish timestamps, exit codes and test counts.
 every required suite green, and a non-zero backend test count. An empty
 suite list is impossible — the required suites always run.
 
+**Windows execution (N2):** npm/npx resolve through ``tool_command`` —
+``shutil.which`` finds the real shim (``npm.cmd`` on Windows) and batch
+shims are launched as ``[COMSPEC, "/c", shim, *args]`` in LIST form (no
+``shell=True``, no command strings; our args are fixed safe tokens). A
+suite that cannot even launch (missing executable, permission error,
+timeout) is recorded as a structured FAILED suite — attempted command,
+timestamps, ``error``, ``exit_code: null``, no invented test count — and
+the run continues so the evidence JSON is still written and the process
+exits non-zero. A Linux/WSL/mocked run does NOT prove native Windows;
+that stays NOT_RUN until verified on Windows itself.
+
 Usage:
   python scripts/release_check_v2.py --revision <full-sha> [--out <json>]
       [--remote-ref origin/...] [--no-web] [--suite api]
@@ -29,6 +40,7 @@ import datetime as dt
 import json
 import os
 import re
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -49,11 +61,45 @@ def _now() -> str:
     return dt.datetime.now(dt.UTC).isoformat()
 
 
+def tool_command(
+    name: str,
+    *args: str,
+    platform: str | None = None,
+    which=shutil.which,
+) -> list[str]:
+    """Resolve an external tool (npm/npx/…) to a safe argv list (N2).
+
+    On Windows, npm/npx are ``.cmd`` batch shims: ``CreateProcess`` cannot
+    execute them directly (WinError 193) and ``shutil.which`` — PATHEXT-
+    aware — returns e.g. ``C:\\Program Files\\nodejs\\npm.cmd`` (spaces and
+    all). Batch shims are therefore launched through the command
+    interpreter as ``[COMSPEC, "/c", shim, *args]`` — still strict LIST
+    form, never ``shell=True`` and never a shell command string built from
+    values (our args are fixed tokens: ``run``/``build``/``test``/…).
+    Real ``.exe`` resolutions and every POSIX resolution run directly.
+    A missing tool resolves to its bare name so the launch fails loudly
+    and is recorded as structured failed-suite evidence by :func:`run`.
+    """
+    resolved = which(name) or name
+    plat = platform if platform is not None else sys.platform
+    if plat == "win32" and resolved.lower().endswith((".cmd", ".bat")):
+        comspec = os.environ.get("COMSPEC", "cmd.exe")
+        return [comspec, "/c", resolved, *args]
+    return [resolved, *args]
+
+
 def run(
     name: str, cmd: list[str], timeout: int = 1800, cwd: Path | None = None
 ) -> dict:
-    """Run one suite and record command, timestamps, exit code, counts."""
+    """Run one suite and record command, timestamps, exit code, counts.
+
+    Launch failures (missing executable, permission error) and timeouts
+    never abort the run: the suite is recorded as FAILED with the
+    attempted command, timestamps, an ``error`` string and
+    ``exit_code: null`` — no invented exit/test result (N2).
+    """
     started = _now()
+    error: str | None = None
     try:
         proc = subprocess.run(
             cmd,
@@ -71,7 +117,14 @@ def run(
         output = ""
         exit_code = None
         ok = False
+        error = f"timeout after {timeout}s"
         tail = f"TIMEOUT after {timeout}s: {exc}"
+    except OSError as exc:
+        output = ""
+        exit_code = None
+        ok = False
+        error = f"{type(exc).__name__}: {exc}"
+        tail = f"LAUNCH FAILED: {error}"
     finished = _now()
 
     test_count: int | None = None
@@ -95,6 +148,7 @@ def run(
         "started_at": started,
         "finished_at": finished,
         "exit_code": exit_code,
+        "error": error,
         "ok": ok,
         "test_count": test_count,
         "source_files": source_files,
@@ -106,6 +160,66 @@ def git(*args: str) -> str:
     return subprocess.run(
         ["git", *args], cwd=ROOT, capture_output=True, text=True, check=True
     ).stdout.strip()
+
+
+def collect_checks(revision: str, remote_ref: str) -> dict:
+    """HEAD/tree/remote checks — failures are RECORDED, never raised (N2).
+
+    A missing/failing git must not abort the run before suites execute
+    and evidence is written: every check key is always present, failed
+    comparisons are False, and the cause lands in ``git_error`` /
+    ``remote_error`` so ``all_ok`` stays honestly false.
+    """
+    checks: dict[str, object] = {
+        "head_matches_expected": False,
+        "working_tree_clean": False,
+        "remote_ref": remote_ref,
+        "remote_sha": "",
+        "remote_matches_head": False,
+        "remote_error": None,
+        "git_error": None,
+        "head": "",
+        "status": "",
+    }
+    try:
+        head = git("rev-parse", "HEAD")
+        status = git("status", "--porcelain=v1")
+    except (subprocess.SubprocessError, OSError) as exc:
+        checks["git_error"] = f"{type(exc).__name__}: {exc}"
+        return checks
+    checks["head"] = head
+    checks["status"] = status
+    checks["head_matches_expected"] = head == revision
+    checks["working_tree_clean"] = status == ""
+    try:
+        remote_sha = git(
+            "ls-remote", "origin", f"refs/heads/{remote_ref.split('/', 1)[1]}"
+        ).split()[0]
+        checks["remote_sha"] = remote_sha
+        checks["remote_matches_head"] = bool(remote_sha) and remote_sha == head
+    except (subprocess.SubprocessError, OSError, IndexError) as exc:
+        checks["remote_error"] = str(exc)
+    return checks
+
+
+def write_evidence(out: Path, evidence: dict) -> bool:
+    """Write the evidence JSON; on failure fall back to stdout (N2).
+
+    The payload carries ``evidence_written`` itself, so the persisted file
+    and the stdout fallback each state their own truth. Returns True only
+    when the file was actually written — an unwritable destination must
+    not masquerade as persisted evidence.
+    """
+    try:
+        out.parent.mkdir(parents=True, exist_ok=True)
+        out.write_text(
+            json.dumps({**evidence, "evidence_written": True}, indent=1),
+            encoding="utf-8",
+        )
+        return True
+    except OSError:
+        print(json.dumps({**evidence, "evidence_written": False}, indent=1))
+        return False
 
 
 def api_get(path: str, timeout: float = 10.0) -> dict:
@@ -126,9 +240,9 @@ def web_suite() -> list[dict]:
     """
     web = ROOT / "apps" / "web"
     return [
-        run("web_build", ["npm", "run", "build"], timeout=900, cwd=web),
-        run("web_types", ["npx", "tsc", "--noEmit"], timeout=600, cwd=web),
-        run("web_tests", ["npm", "test"], timeout=900, cwd=web),
+        run("web_build", tool_command("npm", "run", "build"), timeout=900, cwd=web),
+        run("web_types", tool_command("npx", "tsc", "--noEmit"), timeout=600, cwd=web),
+        run("web_tests", tool_command("npm", "test"), timeout=900, cwd=web),
     ]
 
 
@@ -150,27 +264,8 @@ def main() -> int:
     args = parser.parse_args()
 
     py = str(Path(sys.executable))
-    head = git("rev-parse", "HEAD")
-    status = git("status", "--porcelain=v1")
-    try:
-        remote_sha = git(
-            "ls-remote", "origin", f"refs/heads/{args.remote_ref.split('/', 1)[1]}"
-        ).split()[0]
-        remote_error = None
-    except (subprocess.SubprocessError, IndexError) as exc:
-        remote_sha = ""
-        remote_error = str(exc)
-
-    checks: dict[str, object] = {
-        "head_matches_expected": head == args.revision,
-        "working_tree_clean": status == "",
-        "remote_ref": args.remote_ref,
-        "remote_sha": remote_sha,
-        "remote_matches_head": bool(remote_sha) and remote_sha == head,
-        "remote_error": remote_error,
-        "head": head,
-        "status": status,
-    }
+    checks = collect_checks(args.revision, args.remote_ref)
+    head = str(checks["head"])
 
     # ---- required suites: always run, in order ------------------------------------
     results: list[dict] = []
@@ -243,30 +338,36 @@ def main() -> int:
         ),
     }
 
-    # evidence is written strictly AFTER the suites ran
+    # evidence is written strictly AFTER the suites ran (N2: an unwritable
+    # destination falls back to stdout and can never count as success)
     out = (
         Path(args.out)
         if args.out
         else ROOT / "docs" / "evidence" / "v2" / f"release_check_{head[:7]}.json"
     )
-    out.parent.mkdir(parents=True, exist_ok=True)
-    out.write_text(json.dumps(evidence, indent=1), encoding="utf-8")
+    evidence_written = write_evidence(out, evidence)
     print(
         json.dumps(
             {
                 "out": str(out),
+                "evidence_written": evidence_written,
                 "all_ok": evidence["all_ok"],
                 "checks": checks,
                 "test_counts": evidence["test_counts"],
                 "suites": [
-                    {"name": r["name"], "ok": r["ok"], "exit_code": r["exit_code"]}
+                    {
+                        "name": r["name"],
+                        "ok": r["ok"],
+                        "exit_code": r["exit_code"],
+                        "error": r.get("error"),
+                    }
                     for r in results
                 ],
             },
             indent=1,
         )
     )
-    return 0 if evidence["all_ok"] else 1
+    return 0 if evidence["all_ok"] and evidence_written else 1
 
 
 if __name__ == "__main__":

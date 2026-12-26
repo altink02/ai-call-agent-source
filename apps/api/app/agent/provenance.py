@@ -41,6 +41,65 @@ _DATE_LIKE = re.compile(
     r"^(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}-\d{1,2}-\d{1,2})$"
 )
 
+#: Date-shaped spans ANYWHERE in an utterance (audit N4). Space-separated
+#: dates ("29 12 2026", "am 29 12 2026") escaped F14's whole-string check:
+#: ``_DIGIT_RUN`` chains them into ONE run, so ``29122026`` entered the
+#: authorized set as if the caller had dictated a phone number — after
+#: which the model could reformat those digits as a callback destination
+#: and pass provenance. Spans are therefore masked out of transcript
+#: extraction, and a candidate consisting of nothing but a date (digits
+#: equal to a span's, possibly word-prefixed) is a placeholder.
+_DATE_SPAN = re.compile(
+    r"(?<!\d)(?:\d{1,2}[./-]\d{1,2}[./-]\d{2,4}|\d{4}[./-]\d{1,2}[./-]\d{1,2}"
+    r"|\d{1,2}\s+\d{1,2}\s+\d{4}|\d{4}\s+\d{1,2}\s+\d{1,2})(?!\d)"
+)
+
+
+def _groups_form_date(text: str) -> bool:
+    """True when three digit groups are a plausible day/month/year date.
+
+    Ranges are validated (day 1–31, month 1–12, 4-digit year 1900–2099) so
+    ordinary spaced numbers survive: "0664 123 456" and "+43 664 1234567"
+    form no span, and "12 34 56" fails the month range. Space-separated
+    dates require a 4-digit year — "29 12 26" is indistinguishable from a
+    short number dictated in pairs, so it stays a number; dotted/dashed
+    groupings are unambiguous and allow 2-digit years ("12/25/26").
+    """
+    raw_groups = re.findall(r"\d+", text)
+    if len(raw_groups) != 3:
+        return False
+    spaced_only = re.fullmatch(r"\d+\s+\d+\s+\d+", text.strip()) is not None
+    a, b, c = (int(g) for g in raw_groups)
+    if len(raw_groups[0]) == 4:  # ISO order: year month day
+        year, month, day = a, b, c
+        return 1900 <= year <= 2099 and 1 <= month <= 12 and 1 <= day <= 31
+    day, month, year = a, b, c
+    if not (1 <= day <= 31 and 1 <= month <= 12):
+        return False
+    if len(raw_groups[2]) == 4:
+        return 1900 <= year <= 2099
+    return not spaced_only  # 2-digit year: conclusive only with ./- separators
+
+
+def date_spans(text: str) -> list[tuple[int, int]]:
+    """Character spans of date-shaped triples in *text* (audit N4)."""
+    return [
+        m.span()
+        for m in _DATE_SPAN.finditer(text)
+        if _groups_form_date(m.group(0))
+    ]
+
+
+def _mask_date_spans(text: str) -> str:
+    """Blank out date spans (length-preserving) before number extraction."""
+    spans = date_spans(text)
+    if not spans:
+        return text
+    chars = list(text)
+    for start, end in spans:
+        chars[start:end] = " " * (end - start)
+    return "".join(chars)
+
 
 def normalize_digits(value: str | None) -> str:
     """Digits only — formatting (spaces, dashes, brackets, plus) is irrelevant."""
@@ -56,6 +115,13 @@ def looks_like_placeholder(value: str | None) -> bool:
         return True
     if _DATE_LIKE.match(raw):
         return True
+    # N4: the candidate IS a date, possibly word-prefixed ("am 29 12 2026")
+    # or space-separated ("29 12 2026") — its digits are calendar digits,
+    # never a telephone destination, even if a date in the transcript put
+    # them near the authorized set.
+    for start, end in date_spans(raw):
+        if normalize_digits(raw) == normalize_digits(raw[start:end]):
+            return True
     digits = normalize_digits(raw)
     # A "number" with almost no digits (e.g. "maybe", "0170 5550", "?")
     # is ambiguous, not a destination.
@@ -66,10 +132,17 @@ def looks_like_placeholder(value: str | None) -> bool:
 
 
 def transcript_digits(texts: list[str]) -> set[str]:
-    """Every ≥5-digit run the caller actually said, normalized to digits."""
+    """Every ≥5-digit run the caller actually said, normalized to digits.
+
+    Date spans are masked first (N4): "am 29 12 2026" authorizes NOTHING —
+    its digits 29122026 must never become phone provenance that a generic
+    confirmation could later bless. Real numbers in the same sentence are
+    untouched (masking replaces the span with spaces, so a spaced number
+    before/after a date still extracts as its own run).
+    """
     found: set[str] = set()
     for text in texts:
-        for match in _DIGIT_RUN.finditer(str(text or "")):
+        for match in _DIGIT_RUN.finditer(_mask_date_spans(str(text or ""))):
             digits = normalize_digits(match.group(0))
             if len(digits) >= 5:
                 found.add(digits)

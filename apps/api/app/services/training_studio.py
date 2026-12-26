@@ -45,6 +45,53 @@ VARIANT_LANGUAGES: dict[str, tuple[str, ...]] = {
     "sq-gheg": ("gheg",),
 }
 
+
+def normalize_language_tag(tag: str | None) -> str:
+    """Canonical form of an example language tag — THE one policy (N1).
+
+    Shared by example creation/update (schemas), approved-example loading,
+    dataset validation/import and the example list filter, so no path can
+    reintroduce the old mismatch (create lowercased ``en-US`` → ``en-us``
+    while the variant tuple held ``en-US``, silently excluding the row):
+
+    * surrounding whitespace stripped, ``_`` treated as ``-``;
+    * primary subtag lowercased, 2-letter region uppercased
+      (``en-us`` / ``EN-US`` / ``en_US`` → ``en-US``), 4-letter script
+      titlecased;
+    * ``en`` stays ``en`` — generic English is admitted to the public
+      ``en-US`` variant by ``VARIANT_LANGUAGES`` above; ``de`` / ``sq`` /
+      ``gheg`` are unchanged.
+
+    Canonicalization is case/separator-insensitive ONLY — it never widens
+    membership: ``en-GB`` canonicalizes to ``en-GB`` and still belongs to no
+    variant, and German / Standard Albanian / Gheg stay separated. Legacy
+    rows stored as ``en-us`` match ``en-US`` through this function with no
+    owner recreation; new writes store the canonical form directly.
+    """
+    raw = str(tag or "").strip().replace("_", "-")
+    if not raw:
+        return ""
+    parts = raw.split("-")
+    out = [parts[0].lower()]
+    for part in parts[1:]:
+        if len(part) == 2 and part.isalpha():
+            out.append(part.upper())
+        elif len(part) == 4 and part.isalpha():
+            out.append(part.title())
+        else:
+            out.append(part.lower())
+    return "-".join(out)
+
+
+def variant_language_set(variant: str) -> set[str]:
+    """Canonical tags admitted to a variant (``VARIANT_LANGUAGES``, normalized)."""
+    return {normalize_language_tag(lang) for lang in VARIANT_LANGUAGES[variant]}
+
+
+def language_belongs_to_variant(tag: str | None, variant: str) -> bool:
+    """True when a stored/imported tag belongs to the variant, canonically."""
+    return normalize_language_tag(tag) in variant_language_set(variant)
+
 Modality = Literal["text", "audio", "mixed"]
 DatasetStatus = Literal["draft", "validated", "archived"]
 
@@ -156,7 +203,7 @@ def validate_items(
     """
     if variant not in VARIANT_LANGUAGES:
         raise TrainingStudioError(f"unknown variant: {variant}")
-    allowed_langs = set(VARIANT_LANGUAGES[variant])
+    allowed_langs = variant_language_set(variant)
     existing = set(existing_keys or ())
     valid: list[dict[str, Any]] = []
     invalid: list[dict[str, Any]] = []
@@ -191,12 +238,16 @@ def validate_items(
         if kind == "text" and (not customer or not assistant):
             invalid.append({"index": idx, "reason": "empty customer_says/assistant_should_say"})
             continue
-        language = str(raw.get("language", "") or "").strip()
+        # N1: compare/store the CANONICAL tag — "en-us"/"EN_US" import into
+        # the en-US variant as "en-US"; "en-GB" canonicalizes to itself and
+        # is still refused (membership is never widened by normalization).
+        language_raw = str(raw.get("language", "") or "").strip()
+        language = normalize_language_tag(language_raw)
         if language and language not in allowed_langs:
             invalid.append(
                 {
                     "index": idx,
-                    "reason": f"language '{language}' does not belong to variant '{variant}'",
+                    "reason": f"language '{language_raw}' does not belong to variant '{variant}'",
                 }
             )
             continue
@@ -211,7 +262,9 @@ def validate_items(
                 "content_key": key,
                 "customer_says": customer,
                 "assistant_should_say": assistant,
-                "language": language or next(iter(allowed_langs)),
+                # deterministic default: the variant's first canonical tag
+                # (iteration over a set was hash-order dependent)
+                "language": language or normalize_language_tag(VARIANT_LANGUAGES[variant][0]),
                 "scenario": str(raw.get("scenario", "general") or "general"),
                 "origin": str(raw.get("origin", "manual") or "manual"),
                 "audio_authorized": kind == "audio",
@@ -266,10 +319,16 @@ async def load_approved_examples(
     variant: str,
 ) -> list[AgentExample]:
     """Approved examples whose language belongs to the variant — no drafts,
-    no disabled rows, no cross-variant leakage."""
+    no disabled rows, no cross-variant leakage.
+
+    Membership is decided on the CANONICAL tag (N1), not string equality:
+    legacy rows stored as ``en-us``/``EN_US`` by the old lowercasing create
+    validator belong to the ``en-US`` variant without owner recreation,
+    while ``en-GB``/``de``/``sq``/``gheg`` stay exactly as separated as the
+    variant table says.
+    """
     if variant not in VARIANT_LANGUAGES:
         raise TrainingStudioError(f"unknown variant: {variant}")
-    langs = list(VARIANT_LANGUAGES[variant])
     rows = (
         (
             await db.execute(
@@ -277,14 +336,13 @@ async def load_approved_examples(
                     AgentExample.tenant_id == tenant_id,
                     AgentExample.agent_id == agent_id,
                     AgentExample.status == "approved",
-                    AgentExample.language.in_(langs),
                 )
             )
         )
         .scalars()
         .all()
     )
-    return list(rows)
+    return [r for r in rows if language_belongs_to_variant(r.language, variant)]
 
 
 def items_from_examples(examples: list[AgentExample]) -> list[dict[str, Any]]:
@@ -297,7 +355,9 @@ def items_from_examples(examples: list[AgentExample]) -> list[dict[str, Any]]:
                 "content_key": content_key(ex.customer_says, ex.assistant_should_say),
                 "customer_says": ex.customer_says,
                 "assistant_should_say": ex.assistant_should_say,
-                "language": ex.language,
+                # canonical tag in datasets/exports (N1) — a legacy "en-us"
+                # row enters (and exports) as "en-US"; bare "en" stays "en"
+                "language": normalize_language_tag(ex.language),
                 "scenario": ex.scenario,
                 "origin": ex.origin,
                 "audio_authorized": False,

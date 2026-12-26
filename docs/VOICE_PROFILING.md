@@ -138,10 +138,9 @@ WorkBuddy measures it).
 | `STT_BEAM_SIZE` | `5` | faster-whisper decoding beam (1 = greedy). Higher often helps non-native speech, costs latency. |
 | `STT_CPU_THREADS` | `0` (library default) | CTranslate2 threads for Whisper. Raise on machines with spare cores; lower to leave headroom for the LLM. |
 | `STT_WARMUP_ENABLED` | `true` | Optional preload of STT+TTS at session start so the first caller doesn't pay the model-load cost. |
-| `STT_LOW_CONFIDENCE_THRESHOLD` | `0.55` | Transcript confidence (from `avg_logprob`, a heuristic — NOT a calibrated probability) below this triggers a localized clarification instead of driving the agent. Unknown confidence (`None`) never blocks. |
+| `STT_LOW_CONFIDENCE_THRESHOLD` | `0.55` | Gate on the **composite** STT confidence (Round-3-calibrated `avg_logprob` window × `no_speech_prob` × `compression_ratio` × repetition; language-mismatch scales the result by 0.75) — not the old `1 + avg_logprob/5`, which scored garbled SQ/Gheg output 0.80–0.876 and let it through. Below the threshold the pipeline asks a localized clarification instead of driving the agent. Unknown confidence (`None`) never blocks. (Minor closeout N11: this replaces a duplicate, conflicting row that still described the removed formula.) |
 | `VAD_ENDPOINT_SILENCE_MS` | `1000` | End-of-turn silence for the energy VAD. Higher = fewer interruptions, slower turns. |
 | `STT_ECHO_GUARD_ENABLED` | `true` | The same transcript twice in a row **or the assistant's own last reply returning through the mic** (speaker echo) gets a localized echo clarification instead of being executed again; the marker clears so the next identical utterance is heard once. Short affirmatives (≤ 4 normalized characters: "ja", "ok", "po"…) are exempt — legitimate repeats of tiny confirmations are never interrogated. |
-| `STT_LOW_CONFIDENCE_THRESHOLD` | `0.55` | Gate on the **composite** STT confidence (Round-3-calibrated `avg_logprob` window × `no_speech_prob` × `compression_ratio` × repetition; language-mismatch scales the result by 0.75) — not the old `1 + avg_logprob/5`, which scored garbled SQ/Gheg output 0.80–0.876 and let it through. Below the threshold the pipeline asks a localized clarification before anything consequential runs. |
 
 Behaviour the settings govern:
 

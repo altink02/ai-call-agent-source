@@ -42,6 +42,20 @@ agent, one language variant**:
   design (V2.2 multilingual brief). Creating a `sq-gheg` dataset selects
   only `language='gheg'` approved examples; a `sq` example cannot leak in
   (API test: `test_create_dataset_is_variant_confined_and_split`).
+* **Language tags are canonicalized by ONE policy** (minor closeout N1,
+  `normalize_language_tag` in `app/services/training_studio.py`, shared by
+  example create/update, approved-example loading, validation/import and
+  the example list filter): case/separator-insensitive only —
+  `en-us`/`EN_US` → `en-US`, bare `en` stays `en` and belongs to the public
+  `en-US` variant, `de`/`sq`/`gheg` unchanged. Legacy rows stored as
+  `en-us` by the old lowercasing validator enter `en-US` datasets (and
+  export as `en-US`) with no owner recreation; new writes store the
+  canonical tag. Membership is never widened by normalization: `en-GB`
+  belongs to no variant and is refused at import with a reason.
+  Language is NOT part of item identity — `content_key` is the text pair,
+  so identical text tagged `en` and `en-US` remains ONE duplicate and
+  dataset creation still fails 409 writing nothing (checksums of existing
+  datasets are unaffected).
 * **Sources:**
   * *text* — built from the agent's **approved** examples
     (`status='approved'`), or appended by the owner as validated JSON;

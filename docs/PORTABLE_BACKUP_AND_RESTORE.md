@@ -115,8 +115,11 @@ revision, row counts, includes, file checksums).
    one-shot **confirmation token** bound to that exact upload's bytes.
 2. **Confirm** — the restore button stays disabled until the operator types
    the token back verbatim. `POST /api/v1/restore` re-checks
-   `confirmation == token` server-side; a wrong or missing token fails
-   before any data is touched.
+   `confirmation == token` server-side (constant-time comparison); a wrong
+   or missing token fails before any data is touched. Missing, empty and
+   whitespace-only tokens — on either side — are rejected explicitly
+   before the archive is even opened (minor closeout N3: an empty expected
+   token must never "match" an empty confirmation).
 3. **Restore** — `restore_backup()` (one restore at a time: a module-level
    lock refuses a second concurrent restore):
    * **engine proof first** — `manifest.db_engine` must be sqlite (or

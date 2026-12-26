@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, field_validator, model_validator
 
 from app.models.agent import AgentDirection, UseCaseTemplate
 from app.schemas.common import ORMModel
+from app.services.training_studio import normalize_language_tag
 
 
 class AgentBase(BaseModel):
@@ -271,7 +272,10 @@ class ExampleCreate(BaseModel):
     @field_validator("language")
     @classmethod
     def _lang(cls, v: str) -> str:
-        return v.strip().lower()
+        # N1: store the CANONICAL tag ("en-us"/"EN_US" → "en-US", bare "en"
+        # stays "en") — the old lower() stored "en-us", which the Training
+        # Studio en-US variant tuple then silently excluded.
+        return normalize_language_tag(v)
 
 
 class ExampleUpdate(BaseModel):
@@ -286,6 +290,13 @@ class ExampleUpdate(BaseModel):
     language: str | None = Field(default=None, max_length=10)
     scenario: str | None = Field(default=None, max_length=80)
     status: str | None = Field(default=None, pattern="^(draft|approved|disabled)$")
+
+    @field_validator("language")
+    @classmethod
+    def _lang(cls, v: str | None) -> str | None:
+        # N1: updates canonicalize exactly like creation — a PATCH can no
+        # longer reintroduce a non-canonical tag ("en-us", "EN_US", …).
+        return normalize_language_tag(v) if v is not None else None
 
 
 class TemplateInfo(BaseModel):

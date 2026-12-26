@@ -58,6 +58,7 @@ from app.schemas.common import Message, Page
 from app.services import audit
 from app.services.provider_manager import build_router_for_tenant
 from app.services.tool_services import build_tool_services
+from app.services.training_studio import normalize_language_tag
 
 router = APIRouter(prefix="/agents", tags=["agents"])
 logger = get_logger(__name__)
@@ -647,7 +648,10 @@ async def _load_approved_examples(
     )
     return [
         {
-            "language": r.language,
+            # N1: emit the canonical tag so a legacy "en-us" row reaches the
+            # prompt/comparison layers as "en-US" (conversation matching
+            # lowercases both sides, so this is behaviour-preserving there)
+            "language": normalize_language_tag(r.language),
             "customer_says": r.customer_says,
             "assistant_should_say": r.assistant_should_say,
             "action_hint": r.action_hint,
@@ -1213,8 +1217,6 @@ async def list_examples(
     ]
     if status_filter:
         conditions.append(AgentExample.status == status_filter)
-    if language:
-        conditions.append(AgentExample.language == language.strip().lower())
 
     rows = (
         (
@@ -1228,6 +1230,11 @@ async def list_examples(
         .scalars()
         .all()
     )
+    if language:
+        # N1: canonical comparison — "?language=en-US" also finds legacy
+        # rows stored as "en-us"/"EN_US"; bare "en" matches only "en" rows
+        wanted = normalize_language_tag(language)
+        rows = [r for r in rows if normalize_language_tag(r.language) == wanted]
     return [ExamplePublic.model_validate(r) for r in rows]
 
 

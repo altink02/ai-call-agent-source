@@ -12,7 +12,7 @@ Pinned behaviour:
 
 from __future__ import annotations
 
-from datetime import UTC, datetime, timedelta
+from datetime import UTC, date, datetime, timedelta
 from typing import Any
 
 import pytest
@@ -190,6 +190,20 @@ async def test_book_replay_and_overlap_refusal(
     assert naive.status_code == 400, naive.text
 
 
+def _advance_open_day(day: date) -> date:
+    """Next open business day on/after *day* (weekends are closed).
+
+    Regression fix (2026-12-26): the reschedule test derived its slots by
+    raw ``+1``/``+2`` day arithmetic from a weekday — whenever the base
+    slot landed Thu/Fri, ``+2`` (or ``+1``) fell on the closed weekend and
+    the booking was refused 409. Derived days now advance over weekends
+    exactly like ``_weekday_slot``.
+    """
+    while day.weekday() >= 5:
+        day += timedelta(days=1)
+    return day
+
+
 async def test_reschedule_and_cancel_are_scoped_and_terminal_safe(
     client: Any, admin_session: dict[str, str]
 ) -> None:
@@ -206,7 +220,9 @@ async def test_reschedule_and_cancel_are_scoped_and_terminal_safe(
     assert booked.status_code == 201, booked.text
     appt_id = booked.json()["id"]
 
-    new_start = start + timedelta(days=1)
+    new_start = datetime.combine(
+        _advance_open_day(start.date() + timedelta(days=1)), start.timetz()
+    )
     moved = client.patch(
         f"/api/v1/calendar/appointments/{appt_id}",
         json={"start_at": new_start.isoformat()},
@@ -216,11 +232,16 @@ async def test_reschedule_and_cancel_are_scoped_and_terminal_safe(
     assert moved.json()["status"] == "rescheduled"
     assert moved.json()["start_at"] == new_start.isoformat()
 
-    # Rescheduling onto an occupied time is refused.
+    # Rescheduling onto an occupied time is refused. The "other" booking
+    # sits on a LATER open day than new_start (weekends skipped).
+    other_day = _advance_open_day(start.date() + timedelta(days=2))
+    while other_day <= new_start.date():
+        other_day = _advance_open_day(other_day + timedelta(days=1))
+    other_start = datetime.combine(other_day, start.timetz())
     other = client.post(
         "/api/v1/calendar/appointments",
         json={
-            "start_at": (start + timedelta(days=2)).isoformat(),
+            "start_at": other_start.isoformat(),
             "notes": "cal-book-test",
         },
         headers=admin_session,

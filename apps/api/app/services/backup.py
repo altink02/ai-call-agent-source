@@ -764,9 +764,17 @@ def restore_backup(
     # the confirmation must be THIS upload's preview token (the console types
     # it back; the route computes it from the file bytes) — never a guessable
     # phrase and never accepted without a preview round-trip.
-    if not secrets.compare_digest(
-        str(confirmation or "").strip(), str(expected_token or "")
-    ):
+    # N3: missing/empty/whitespace-only tokens are rejected BEFORE any
+    # archive processing or target change — compare_digest("", "") would
+    # otherwise trivially "match" an empty expected token.
+    confirmation_token = str(confirmation or "").strip()
+    expected = str(expected_token or "").strip()
+    if not confirmation_token or not expected:
+        raise BackupInvalid(
+            "a non-empty confirmation token matching this upload's preview "
+            "token is required"
+        )
+    if not secrets.compare_digest(confirmation_token, expected):
         raise BackupInvalid("confirmation token does not match this file")
     if not _RESTORE_LOCK.acquire(blocking=False):
         raise BackupError(

@@ -31,7 +31,7 @@ import tempfile
 import uuid
 import zipfile
 from pathlib import Path
-from typing import Any
+from typing import Any, ClassVar
 
 import pytest
 import sqlalchemy as sa
@@ -588,4 +588,133 @@ class TestFailureRecovery:
             assert manifest.get("db_engine") == "sqlite"
             assert manifest.get("snapshot_alembic_revision") is not None or True
         finally:
+            path.unlink(missing_ok=True)
+
+
+# --------------------------------------------------------------------------------------
+# G — empty restore tokens (V2.2 minor closeout N3)
+# --------------------------------------------------------------------------------------
+
+
+class TestEmptyRestoreTokens:
+    """Missing/empty/whitespace-only confirmation or expected tokens are
+    rejected BEFORE archive processing — ``compare_digest("", "")`` would
+    otherwise trivially match. The target must stay untouched, at both
+    the service layer and the HTTP API (existing error envelope kept)."""
+
+    _BAD_TOKENS: ClassVar[list[tuple[Any, Any]]] = [
+        ("", "t" * 32),
+        ("   ", "t" * 32),
+        ("t" * 32, ""),
+        ("t" * 32, "   "),
+        ("", ""),
+        ("  ", "  "),
+        (None, "t" * 32),
+        ("t" * 32, None),
+    ]
+
+    @pytest.mark.asyncio
+    @pytest.mark.parametrize(("confirmation", "expected"), _BAD_TOKENS)
+    async def test_empty_tokens_rejected_before_any_target_change(
+        self,
+        db_session: AsyncSession,
+        tenant: uuid.UUID,
+        confirmation: Any,
+        expected: Any,
+    ) -> None:
+        from app.models.tenant import Tenant
+
+        path, _ = create_backup(label="n3empty")
+        sentinel = f"n3-sentinel-{uuid.uuid4().hex[:8]}"
+        row = (
+            await db_session.execute(select(Tenant).where(Tenant.id == tenant))
+        ).scalar_one()
+        original = row.name
+        try:
+            # post-backup write: a restore would undo it — invalid tokens must not
+            row.name = sentinel
+            await db_session.commit()
+
+            with pytest.raises(BackupInvalid, match="non-empty confirmation token"):
+                restore_backup(path, confirmation=confirmation, expected_token=expected)
+
+            db_session.expire_all()
+            row = (
+                await db_session.execute(select(Tenant).where(Tenant.id == tenant))
+            ).scalar_one()
+            assert row.name == sentinel, (
+                "an empty-token restore attempt must leave the target untouched"
+            )
+        finally:
+            db_session.expire_all()
+            row = (
+                await db_session.execute(select(Tenant).where(Tenant.id == tenant))
+            ).scalar_one()
+            row.name = original
+            await db_session.commit()
+            path.unlink(missing_ok=True)
+
+    @pytest.mark.asyncio
+    async def test_wrong_nonempty_token_still_reports_mismatch(
+        self, db_session: AsyncSession, tenant: uuid.UUID
+    ) -> None:
+        path, _ = create_backup(label="n3wrong")
+        try:
+            with pytest.raises(BackupInvalid, match="does not match"):
+                restore_backup(path, confirmation="wrong-token", expected_token="right-token")
+        finally:
+            path.unlink(missing_ok=True)
+
+    @pytest.mark.asyncio
+    async def test_api_rejects_blank_confirmation_and_preserves_target(
+        self,
+        client: Any,
+        admin_session: dict[str, str],
+        db_session: AsyncSession,
+        tenant: uuid.UUID,
+    ) -> None:
+        from app.models.tenant import Tenant
+
+        path, _ = create_backup(label="n3api")
+        sentinel = f"n3-api-sentinel-{uuid.uuid4().hex[:8]}"
+        row = (
+            await db_session.execute(select(Tenant).where(Tenant.id == tenant))
+        ).scalar_one()
+        original = row.name
+        try:
+            row.name = sentinel
+            await db_session.commit()
+            payload = path.read_bytes()
+            # existing API behaviour, preserved: an absent/empty form field
+            # fails FastAPI validation (422) before the route runs…
+            resp = client.post(
+                "/api/v1/backup/restore",
+                headers=admin_session,
+                files={"file": ("n3.zip", payload, "application/zip")},
+                data={"confirmation": ""},
+            )
+            assert resp.status_code == 422, resp.text
+            # …while a whitespace-only field reaches the service (N3) → 400
+            resp = client.post(
+                "/api/v1/backup/restore",
+                headers=admin_session,
+                files={"file": ("n3.zip", payload, "application/zip")},
+                data={"confirmation": "   "},
+            )
+            assert resp.status_code == 400, resp.text
+            assert "non-empty confirmation token" in resp.text, resp.text
+            db_session.expire_all()
+            row = (
+                await db_session.execute(select(Tenant).where(Tenant.id == tenant))
+            ).scalar_one()
+            assert row.name == sentinel, (
+                "API blank-token restore must not touch the target"
+            )
+        finally:
+            db_session.expire_all()
+            row = (
+                await db_session.execute(select(Tenant).where(Tenant.id == tenant))
+            ).scalar_one()
+            row.name = original
+            await db_session.commit()
             path.unlink(missing_ok=True)
