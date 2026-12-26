@@ -17,7 +17,7 @@ import asyncio
 import logging
 import time
 from collections.abc import Awaitable, Callable
-from dataclasses import dataclass, field
+from dataclasses import asdict, dataclass, field
 from typing import Any, TypeVar
 
 from .errors import (
@@ -135,11 +135,21 @@ class ProviderRouter:
 
     # -- chain resolution ---------------------------------------------------------------
 
-    def chain(self, kind: ProviderKind) -> list[Any]:
-        """Ordered, licence-filtered list of providers to try for ``kind``."""
-        routes = sorted(
+    def routes_for(self, kind: ProviderKind) -> list[ProviderRoute]:
+        """Enabled routes for ``kind`` in execution order (public since V2.2).
+
+        Primary routes first (priority ascending), ``is_fallback`` routes
+        last — the same order :meth:`chain` executes. Exposed so the model
+        manifest and admin surfaces can show the real fallback chain instead
+        of guessing at it.
+        """
+        return sorted(
             (r for r in self._routes.get(kind, []) if r.enabled), key=lambda r: r.sort_key()
         )
+
+    def chain(self, kind: ProviderKind) -> list[Any]:
+        """Ordered, licence-filtered list of providers to try for ``kind``."""
+        routes = self.routes_for(kind)
         chain: list[Any] = []
         for route in routes:
             provider = self._providers.get(route.name)
@@ -239,7 +249,7 @@ class ProviderRouter:
 
         raise ProviderUnavailable(
             f"every {kind.value} provider failed for tenant={tenant_id or '-'}",
-            detail=[a.__dict__ for a in attempts],
+            detail=[asdict(a) for a in attempts],
         ) from last_error
 
     async def health_all(self) -> dict[str, HealthState]:

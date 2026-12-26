@@ -141,8 +141,12 @@ def test_provider_credentials_are_encrypted_at_rest(client, admin_session, tmp_r
         headers=admin_session,
         json={
             "kind": "llm",
-            # deepseek carries a default base_url, so it needs only the credential.
-            "provider_type": "deepseek",
+            # Local provider type: external AI is rejected with 403 while the
+            # 'external_ai' feature flag is off (the owner-mandated default), and
+            # this test is about credential encryption, which is type-agnostic.
+            # llamacpp carries a default base_url, so it needs only the credential
+            # — the same minimal shape the deepseek payload used before the gate.
+            "provider_type": "llamacpp",
             "display_name": f"Canary {uuid.uuid4().hex[:6]}",
             "api_key": marker,
             "enabled": False,
@@ -269,6 +273,24 @@ def test_public_diagnostics_leak_no_tenant_data(client, path):
 
     for forbidden in ("@", "tenant_name", "organization", "customer", "email"):
         assert forbidden not in body, f"{path} exposes {forbidden!r} without authentication"
+
+
+def test_version_exposes_build_revision_for_image_vs_source_comparison(client, monkeypatch):
+    """``/version`` must report the baked-in git SHA so `status.sh` can compare the
+    *running image* against the checked-out source (a restart is not a rebuild).
+
+    Phase 1: without this field there was no way to tell which commit an owner's
+    container was actually running.
+    """
+    monkeypatch.setenv("BUILD_REVISION", "abc1234")
+    response = client.get("/api/v1/system/version")
+    assert response.status_code == 200, response.text
+    assert response.json()["build_revision"] == "abc1234"
+
+    monkeypatch.delenv("BUILD_REVISION", raising=False)
+    response = client.get("/api/v1/system/version")
+    assert response.status_code == 200
+    assert response.json()["build_revision"] == ""
 
 
 def test_a_garbage_token_is_rejected(client):

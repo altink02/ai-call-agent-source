@@ -1,0 +1,114 @@
+[
+ {
+  "id": "D1",
+  "severity": "critical",
+  "area": "voice",
+  "summary": "/voice/speak picked oldest global seed voice sq-al-sherpa-01 -> synthesis failed (no replay audio)",
+  "root_cause": "voice query ordered by created_at without tenant/provider/language priority",
+  "status": "FIXED 40cdfef",
+  "regression": "tests/test_voice_speak.py"
+ },
+ {
+  "id": "D2",
+  "severity": "critical",
+  "area": "voice/browser",
+  "summary": "/voice/speak returned raw PCM with audio/wav MIME -> <audio> could not play",
+  "root_cause": "TTS provider.synthesize returns PCM; no WAV container",
+  "status": "FIXED aa922e3",
+  "regression": "test_pcm_to_wav_produces_browser_playable_container"
+ },
+ {
+  "id": "D3",
+  "severity": "critical",
+  "area": "settings",
+  "summary": "Business/Privacy load failed and WhatsApp save/test/webhook never reached API",
+  "root_cause": "server actions used /api/v1/... while api client already prefixes /api/v1",
+  "status": "FIXED 0085379",
+  "regression": "browser re-test + settings API tests"
+ },
+ {
+  "id": "D4",
+  "severity": "high",
+  "area": "simulations",
+  "summary": "Client Simulations UI showed API timeout after 8 s though backend completed",
+  "root_cause": "startRunAction used default 8 s read deadline for 17-35 s synchronous run",
+  "status": "FIXED 7767c4d",
+  "regression": "browser re-test"
+ },
+ {
+  "id": "D5",
+  "severity": "high",
+  "area": "tools",
+  "summary": "PUT tool bindings failed 409 on overlapping tool names",
+  "root_cause": "SQLAlchemy inserted replacements before flushing deletes",
+  "status": "FIXED e15954b",
+  "regression": "tests/test_tool_bindings_update.py"
+ },
+ {
+  "id": "D6",
+  "severity": "critical",
+  "area": "calendar",
+  "summary": "booking stored appointment on configured holiday / outside hours / past",
+  "root_cause": "book() checked overlaps only",
+  "status": "FIXED 3a7acab",
+  "regression": "test_booking_refuses_holidays_outside_hours_and_past"
+ },
+ {
+  "id": "D7",
+  "severity": "critical",
+  "area": "calendar/guard",
+  "summary": "after successful booking model said 'nothing saved'; holiday refusal said 'already booked' + typo",
+  "root_cause": "book_appointment result lacked action/record_id/reference/status evidence; shared conflict wording",
+  "status": "FIXED 3d0339d",
+  "regression": "test_booking_tool_returns_guard_evidence"
+ },
+ {
+  "id": "D8",
+  "severity": "medium",
+  "area": "calendar UI",
+  "summary": "elapsed slots offered today; stale 'availability not configured' banner always shown",
+  "root_cause": "list_slots did not filter past times; page rendered banner unconditionally",
+  "status": "FIXED a5ad3e4",
+  "regression": "test_slots_come_from_configured_hours"
+ },
+ {
+  "id": "D9",
+  "severity": "medium",
+  "area": "model/guard",
+  "summary": "multi-service price question and cross-language service names return neutral",
+  "root_cause": "guard requires exactly one service and literal name tokens; agent facts lack English/Albanian aliases",
+  "status": "OPEN (quality/config)"
+ },
+ {
+  "id": "D10",
+  "severity": "critical",
+  "area": "model/prompt",
+  "summary": "plumbing agent claimed it could repair a gas leak despite facts forbidding gas work",
+  "root_cause": "1.7B instruction following; approved example fixed original but unseen variation only partial; disable/delete reverted",
+  "status": "OPEN (P3.1-Q1)"
+ },
+ {
+  "id": "D11",
+  "severity": "high",
+  "area": "model/tool selection",
+  "summary": "indirect booking/callback prompts often did not select bound tools; confirmation question uses raw tool name 'book_appointment'",
+  "root_cause": "1.7B tool-calling weakness + generic confirmation question template",
+  "status": "OPEN (model quality; prompt/tool wording)"
+ },
+ {
+  "id": "D12",
+  "severity": "medium",
+  "area": "calendar/agent",
+  "summary": "no agent reschedule/cancel tools; reports UI NOT_READY; Adaptive-AI/audio simulation modes unavailable",
+  "root_cause": "not implemented in checkpoint 3 scope",
+  "status": "NOT_IMPLEMENTED (Arena remaining)"
+ },
+ {
+  "id": "D13",
+  "severity": "medium",
+  "area": "agent API/UI",
+  "summary": "AgentCreate ignores business_facts; Chat & Listen has no temporary language/voice override controls; only draft tested because agent unpublished",
+  "root_cause": "create schema omits facts; test strip is read-only",
+  "status": "OPEN (Arena UI/API remaining)"
+ }
+]

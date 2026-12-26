@@ -1,0 +1,1451 @@
+{
+  "language": "sq",
+  "auto_language": false,
+  "interrupt": false,
+  "events": [
+    {
+      "type": "session",
+      "session_id": "e7c44d13-d112-439e-a201-6f37a534d389",
+      "language": "sq",
+      "voice_id": "de_DE-thorsten-medium",
+      "config_source": "draft",
+      "config_version": null,
+      "sample_rate": 16000,
+      "t": 0.064
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 0.065
+    },
+    {
+      "type": "speech_start",
+      "t": 2.492
+    },
+    {
+      "type": "state",
+      "state": "understanding",
+      "t": 7.339
+    },
+    {
+      "type": "transcript",
+      "role": "user",
+      "utt": 1,
+      "text": "Per sendetje, Aghenitdi haputi esatun",
+      "language": "sq",
+      "confidence": 0.8060557047526042,
+      "stt_ms": 2210.0,
+      "t": 9.549
+    },
+    {
+      "type": "state",
+      "state": "thinking",
+      "t": 9.599
+    },
+    {
+      "type": "transcript",
+      "role": "assistant",
+      "utt": 1,
+      "text": "Përshëndetje, po bisedoni me asistentin automatik të Local Qwen3 – Multilingual. Si mund t'ju ndihmoj?",
+      "language": "sq",
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "config_source": "draft",
+      "config_version": null,
+      "t": 28.527
+    },
+    {
+      "type": "state",
+      "state": "speaking",
+      "t": 30.894
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 1,
+      "stt_ms": 2210.0,
+      "ttft_ms": 12900.9,
+      "first_audio_ms": 23555.4,
+      "total_ms": 23555.5,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 1,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 2,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 3,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 4,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 5,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 6,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 7,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 8,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 9,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 10,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 11,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 12,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 13,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 14,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 15,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 16,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 17,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 18,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.911
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 19,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 20,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 21,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 22,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 23,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 24,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 25,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 26,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 27,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 28,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 29,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 30,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 31,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 32,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 33,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 34,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.912
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 35,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.938
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 36,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 37,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 38,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 39,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 40,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 41,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 42,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 43,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 44,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 45,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 46,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 47,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 48,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 49,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 50,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 30.939
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 51,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 52,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 53,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 54,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 55,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 56,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 57,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 58,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 59,
+      "sample_rate": 22050,
+      "bytes": 640,
+      "t": 31.201
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 60,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.844
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 61,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 62,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 63,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 64,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 65,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 66,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 67,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 68,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 69,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 70,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 71,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 72,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 73,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 74,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 75,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 32.85
+    },
+    {
+      "type": "audio",
+      "utt": 1,
+      "seq": 76,
+      "sample_rate": 22050,
+      "bytes": 1024,
+      "t": 32.85
+    },
+    {
+      "type": "audio_end",
+      "utt": 1,
+      "seq": 76,
+      "t": 32.85
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 1,
+      "total_ms": 25510.5,
+      "stt_ms": 2210.0,
+      "ttft_ms": 12900.9,
+      "first_audio_ms": 23555.4,
+      "t": 32.85
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 32.85
+    },
+    {
+      "type": "speech_start",
+      "t": 34.99
+    },
+    {
+      "type": "state",
+      "state": "understanding",
+      "t": 37.657
+    },
+    {
+      "type": "transcript",
+      "role": "user",
+      "utt": 2,
+      "text": "s'acusken in je prejhe flukesh.",
+      "language": "sq",
+      "confidence": 0.8052443610297308,
+      "stt_ms": 1244.8,
+      "t": 38.902
+    },
+    {
+      "type": "state",
+      "state": "thinking",
+      "t": 38.904
+    },
+    {
+      "type": "transcript",
+      "role": "assistant",
+      "utt": 2,
+      "text": "Përshëndetje, po bisedoni me asistentin automatik të Local Qwen3 – Multilingual. Si mund t'ju ndihmoj?",
+      "language": "sq",
+      "provider": "llamacpp:llama.cpp_local",
+      "model": "qwen3",
+      "simulated": false,
+      "config_source": "draft",
+      "config_version": null,
+      "t": 47.016
+    },
+    {
+      "type": "state",
+      "state": "speaking",
+      "t": 48.108
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 2,
+      "stt_ms": 1244.8,
+      "ttft_ms": 1106.3,
+      "first_audio_ms": 10452.4,
+      "total_ms": 10452.4,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 1,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 2,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 3,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 4,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 5,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 6,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 7,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 8,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 9,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 10,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 11,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 12,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 13,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 14,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 15,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 16,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 17,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 18,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 19,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.115
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 20,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 21,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 22,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 23,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 24,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 25,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 26,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 27,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 28,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 29,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 30,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 31,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 32,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 33,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.12
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 34,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.121
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 35,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 36,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 37,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 38,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 39,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 40,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 41,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 42,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 43,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 44,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 45,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 46,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 47,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 48,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 49,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 50,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.126
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 51,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 52,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 53,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 54,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 55,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 56,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 57,
+      "sample_rate": 22050,
+      "bytes": 2560,
+      "t": 48.133
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 58,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.716
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 59,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 60,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 61,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 62,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 63,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 64,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 65,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 66,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 67,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 68,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 69,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 70,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 71,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 72,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 73,
+      "sample_rate": 22050,
+      "bytes": 4800,
+      "t": 49.723
+    },
+    {
+      "type": "audio",
+      "utt": 2,
+      "seq": 74,
+      "sample_rate": 22050,
+      "bytes": 1024,
+      "t": 49.723
+    },
+    {
+      "type": "audio_end",
+      "utt": 2,
+      "seq": 74,
+      "t": 49.723
+    },
+    {
+      "type": "turn_metrics",
+      "utt": 2,
+      "total_ms": 12066.9,
+      "stt_ms": 1244.8,
+      "ttft_ms": 1106.3,
+      "first_audio_ms": 10452.4,
+      "t": 49.723
+    },
+    {
+      "type": "state",
+      "state": "listening",
+      "t": 49.723
+    },
+    {
+      "type": "state",
+      "state": "disconnected",
+      "t": 49.768
+    }
+  ],
+  "turns": [
+    {
+      "index": 0,
+      "text": "Përshëndetje, a jeni të hapur të shtunën?",
+      "speech_ms": 3401.7,
+      "sent_at": 1.926,
+      "utt": 1,
+      "user_transcript": "Per sendetje, Aghenitdi haputi esatun",
+      "stt_language": "sq",
+      "assistant_text": "Përshëndetje, po bisedoni me asistentin automatik të Local Qwen3 – Multilingual. Si mund t'ju ndihmoj?",
+      "assistant_language": "sq",
+      "model": "qwen3",
+      "provider": "llamacpp:llama.cpp_local",
+      "simulated": false,
+      "audio_bytes": 356864,
+      "metrics": {
+        "type": "turn_metrics",
+        "utt": 1,
+        "stt_ms": 2210.0,
+        "ttft_ms": 12900.9,
+        "first_audio_ms": 23555.4,
+        "total_ms": 23555.5,
+        "t": 30.911
+      },
+      "states": [
+        "understanding",
+        "thinking",
+        "speaking",
+        "listening"
+      ],
+      "client_first_audio_s": 28.98,
+      "client_turn_end_s": 30.92,
+      "errors": []
+    },
+    {
+      "index": 1,
+      "text": "Sa kushton një prerje flokësh?",
+      "speech_ms": 1996.9,
+      "sent_at": 34.516,
+      "utt": 2,
+      "user_transcript": "s'acusken in je prejhe flukesh.",
+      "stt_language": "sq",
+      "assistant_text": "Përshëndetje, po bisedoni me asistentin automatik të Local Qwen3 – Multilingual. Si mund t'ju ndihmoj?",
+      "assistant_language": "sq",
+      "model": "qwen3",
+      "provider": "llamacpp:llama.cpp_local",
+      "simulated": false,
+      "audio_bytes": 349184,
+      "metrics": {
+        "type": "turn_metrics",
+        "utt": 2,
+        "stt_ms": 1244.8,
+        "ttft_ms": 1106.3,
+        "first_audio_ms": 10452.4,
+        "total_ms": 10452.4,
+        "t": 48.115
+      },
+      "states": [
+        "understanding",
+        "thinking",
+        "speaking",
+        "listening"
+      ],
+      "client_first_audio_s": 13.6,
+      "client_turn_end_s": 15.21,
+      "errors": []
+    }
+  ],
+  "session": {
+    "type": "session",
+    "session_id": "e7c44d13-d112-439e-a201-6f37a534d389",
+    "language": "sq",
+    "voice_id": "de_DE-thorsten-medium",
+    "config_source": "draft",
+    "config_version": null,
+    "sample_rate": 16000,
+    "t": 0.064
+  },
+  "duration_s": 50.07,
+  "transcript_endpoint_status": 200,
+  "transcript_events": 24,
+  "recording": false
+}

@@ -1,3 +1,6 @@
+import Link from "next/link";
+
+import { OpenAgentTest } from "@/components/open-agent-test";
 import {
   Card,
   CardBody,
@@ -12,28 +15,44 @@ import {
 import { load, requireSession } from "@/lib/context";
 import { EMPTY, formatCents, formatDuration, formatInteger, formatMs, formatNumber, formatPercent } from "@/lib/format";
 import type {
+  AgentPublic,
   CapabilitiesResponse,
   DashboardSummary,
   HardwareResponse,
   HealthResponse,
+  Page,
 } from "@/lib/types";
 
 /**
  * Overview: the page an operator opens first.
  *
- * Four endpoints are fetched in parallel. Each one is allowed to fail independently — if the
- * hardware probe fails the health panel still renders, because they answer different questions and
- * coupling them would turn one failure into a blank page.
+ * Five endpoints are fetched in parallel. Each one is allowed to fail
+ * independently — if the hardware probe fails the health panel still renders,
+ * because they answer different questions and coupling them would turn one
+ * failure into a blank page.
  */
 export default async function OverviewPage() {
   const { api, t, locale } = await requireSession();
 
-  const [summary, health, hardware, capabilities] = await Promise.all([
-    load<DashboardSummary>("/system/dashboard", api),
-    load<HealthResponse>("/system/health", api),
-    load<HardwareResponse>("/system/hardware", api),
-    load<CapabilitiesResponse>("/system/capabilities", api),
-  ]);
+  const [summary, health, hardware, capabilities, agents, callbacks, tickets] =
+    await Promise.all([
+      load<DashboardSummary>("/system/dashboard", api),
+      load<HealthResponse>("/system/health", api),
+      load<HardwareResponse>("/system/hardware", api),
+      load<CapabilitiesResponse>("/system/capabilities", api),
+      load<Page<AgentPublic>>("/agents", api, { limit: 100 }),
+      load<Page<unknown>>("/contacts/callbacks/list", api, { limit: 1 }),
+      load<Page<unknown>>("/contacts/tickets/list", api, { limit: 1 }),
+    ]);
+
+  // The shortcut targets the agent the owner last worked on (V2 §3/§5).
+  const shortcutAgents = agents.ok
+    ? [...agents.data.items]
+        .sort((a, b) =>
+          a.status === b.status ? 0 : a.status === "published" ? -1 : 1,
+        )
+        .map((agent) => ({ id: agent.id, name: agent.name, status: agent.status }))
+    : [];
 
   return (
     <div className="space-y-6">
@@ -49,6 +68,12 @@ export default async function OverviewPage() {
         {health.ok ? <Pill tone="neutral">v{health.data.version}</Pill> : null}
         {health.ok ? <Pill tone="neutral">{health.data.environment}</Pill> : null}
         {hardware.ok ? <Pill tone="accent">{hardware.data.profile}</Pill> : null}
+        <Link
+          href="/reports"
+          className="ml-auto rounded-md border border-line px-3 py-1.5 text-sm font-medium text-ink-primary hover:bg-surface-raised"
+        >
+          {t("reports.title")} →
+        </Link>
       </div>
 
       {/* Degradation is reported before any metric, because it changes how every metric reads. */}
@@ -140,6 +165,39 @@ export default async function OverviewPage() {
               hint={`${formatInteger(summary.data.failures, locale)} ${t("label.no").toLowerCase()} · ${formatInteger(summary.data.transfers, locale)} transfers`}
             />
           </Grid>
+
+          {/*
+            One shortcut into the canonical workspace (V2 §3): Home itself has
+            NO chat/audio implementation — typed and spoken testing live inside
+            Agents → [agent] → Voice & Test. The old homepage demo card was
+            relocated there as Chat & Listen.
+          */}
+          <Card>
+            <CardHeader
+              title={t("home.openAgentTest")}
+              subtitle={t("home.openAgentTestHint")}
+            />
+            <CardBody className="flex flex-wrap items-center justify-between gap-4">
+              <OpenAgentTest agents={shortcutAgents} label={t("home.openAgentTest")} />
+              <div className="flex flex-wrap items-center gap-4 text-xs text-ink-secondary">
+                <span>
+                  {t("home.pendingCallbacks")}:{" "}
+                  <strong className="text-ink-primary">
+                    {callbacks.ok ? formatInteger(callbacks.data.total, locale) : "—"}
+                  </strong>
+                </span>
+                <span>
+                  {t("home.openTickets")}:{" "}
+                  <strong className="text-ink-primary">
+                    {tickets.ok ? formatInteger(tickets.data.total, locale) : "—"}
+                  </strong>
+                </span>
+                <Link href="/customers?view=callbacks" className="text-accent hover:underline">
+                  {t("home.unresolved")} →
+                </Link>
+              </div>
+            </CardBody>
+          </Card>
 
           <div className="grid grid-cols-1 gap-6 lg:grid-cols-2">
             <Card>

@@ -77,6 +77,10 @@ class ContactPublic(ORMModel):
     last_contacted_at: datetime | None = None
     call_count: int
     created_at: datetime
+    #: WhatsApp call-permission snapshot (null when no record exists) — the
+    #: dispatch gate's state surfaced so the UI can show why a contact cannot
+    #: be dialled yet. Populated by the list endpoint in one batched query.
+    wa_call_permission: dict | None = None
 
 
 class ContactDetail(ContactPublic):
@@ -201,6 +205,7 @@ class CallbackPublic(ORMModel):
     id: uuid.UUID
     contact_id: uuid.UUID | None = None
     call_id: uuid.UUID | None = None
+    reference: str | None = None
     phone: str
     status: CallbackStatus
     scheduled_at: datetime | None = None

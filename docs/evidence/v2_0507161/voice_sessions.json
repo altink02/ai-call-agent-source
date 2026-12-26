@@ -1,0 +1,97 @@
+{
+ "de": {
+  "language": "de",
+  "duration_s": 26.6,
+  "user_transcript": "Guten Tag, wann haben Sie Sonntags geöffnet?",
+  "assistant_text": "Unsere Zeiten: Am Montag sind wir von 09:00-18:00 geöffnet; Am Dienstag sind wir von 09:00-18:00 geöffnet; Am Mittwoch sind wir von 09:00-18:00 geöffnet; Am Donnerstag sind wir von 09:00-18:00 geöffnet; Am Freitag sind wir von 09:00-18:00 geöffnet; Am Samstag sind wir von 09:00-14:00 geöffnet; Am Sonntag sind wir geschlossen.",
+  "provider": "deterministic_facts",
+  "simulated": false,
+  "speech_ms": 2414.9,
+  "audio_bytes": 937984,
+  "metrics": {
+   "type": "turn_metrics",
+   "utt": 1,
+   "stt_ms": 4624.4,
+   "ttft_ms": 1.1,
+   "first_audio_ms": 7136.8,
+   "end_of_turn_ms": 1000,
+   "tts_startup_ms": 2499.0,
+   "interrupt_ms": null,
+   "interrupt_reason": null,
+   "vad_onset_to_end_ms": 5.3,
+   "first_token_ms": 1.1,
+   "generation_ms": 0.001,
+   "total_ms": 7141.2,
+   "t": 25.934
+  },
+  "states": [
+   "understanding",
+   "thinking",
+   "speaking",
+   "listening"
+  ]
+ },
+ "en": {
+  "language": "en",
+  "duration_s": 11.41,
+  "user_transcript": "Hi, are you open on Saturday?",
+  "assistant_text": "On Saturday we're open 09:00-14:00.",
+  "provider": "deterministic_facts",
+  "simulated": false,
+  "speech_ms": 2298.8,
+  "audio_bytes": 202240,
+  "metrics": {
+   "type": "turn_metrics",
+   "utt": 1,
+   "stt_ms": 3425.7,
+   "ttft_ms": 0.3,
+   "first_audio_ms": 3706.8,
+   "end_of_turn_ms": 1000,
+   "tts_startup_ms": 279.5,
+   "interrupt_ms": null,
+   "interrupt_reason": null,
+   "vad_onset_to_end_ms": 3239.6,
+   "first_token_ms": 0.3,
+   "generation_ms": 0.0,
+   "total_ms": 3706.8,
+   "t": 11.05
+  },
+  "states": [
+   "understanding",
+   "thinking",
+   "speaking",
+   "listening"
+  ]
+ },
+ "sq": {
+  "language": "sq",
+  "duration_s": 37.03,
+  "user_transcript": "Basanditje, einitë Haarpërëtë stunë?",
+  "assistant_text": "Basanditje, einitë Haarpërëtë stunë?",
+  "provider": "llamacpp:llama.cpp_local",
+  "simulated": false,
+  "speech_ms": 2089.8,
+  "audio_bytes": 84992,
+  "metrics": {
+   "type": "turn_metrics",
+   "utt": 1,
+   "stt_ms": 4254.9,
+   "ttft_ms": 25971.2,
+   "first_audio_ms": 30369.7,
+   "end_of_turn_ms": 1000,
+   "tts_startup_ms": 142.5,
+   "interrupt_ms": null,
+   "interrupt_reason": null,
+   "vad_onset_to_end_ms": 3145.8,
+   "first_token_ms": 25971.2,
+   "total_ms": 30369.7,
+   "t": 36.506
+  },
+  "states": [
+   "understanding",
+   "thinking",
+   "speaking",
+   "listening"
+  ]
+ }
+}

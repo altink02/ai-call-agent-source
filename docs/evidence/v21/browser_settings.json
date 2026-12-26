@@ -1,0 +1,28 @@
+{
+ "startedAt": "2026-12-24T15:48:15.384Z",
+ "problems": [],
+ "modes": true,
+ "modeCards": [
+  "Scripted customer × real agent",
+  "Adaptive AI customer × real agent",
+  "Audio replay × real pipeline",
+  "Mocked unit tests",
+  "Adaptive customer conversation",
+  "Local audio simulation",
+  "Run a bounded batch",
+  "Saved scenarios",
+  "New scenario"
+ ],
+ "fill": "ok",
+ "saveClicked": "Save scenario",
+ "scenarioVisible": true,
+ "toolModeChecked": false,
+ "runClicked": "Run simulation",
+ "runWaitMs": 14701,
+ "resultsText": "Results",
+ "expandedText": "Results",
+ "rerunClicked": "Run again",
+ "deleteClicked": "Delete",
+ "scenarioStillVisible": false,
+ "finishedAt": "2026-12-24T15:48:59.976Z"
+}

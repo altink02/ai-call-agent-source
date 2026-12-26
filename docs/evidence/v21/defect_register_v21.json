@@ -1,0 +1,66 @@
+[
+ {
+  "id": "V21-N1",
+  "severity": "high",
+  "area": "O2/O5",
+  "summary": "SQ ticket phrasing 'Dua të krijoj një biletë për problemin tim me termin.' not classified as ticket; model chose request_callback with invented phone 0043123456789; confirmation accepted and callback R-1A757A5E2F saved in copy DB",
+  "status": "OPEN (reproduced)",
+  "owner": "Arena"
+ },
+ {
+  "id": "V21-N2",
+  "severity": "medium",
+  "area": "O4 config",
+  "summary": "BusinessDiscount API schema only accepts description/conditions; description_en/conditions_en/description_sq/conditions_sq and other i18n keys are silently dropped, so per-language discount overrides cannot be configured via API/UI (renderer works when raw facts contain them)",
+  "status": "OPEN",
+  "owner": "Arena"
+ },
+ {
+  "id": "V21-N3",
+  "severity": "medium",
+  "area": "O5 UX",
+  "summary": "Missing-number callback request asks confirmation for placeholder 'XXX XXX XXX XXX' instead of asking for a real number (server rejects on confirm, no row)",
+  "status": "OPEN",
+  "owner": "Arena"
+ },
+ {
+  "id": "V21-N4",
+  "severity": "medium",
+  "area": "O3 model args",
+  "summary": "Qwen3-1.7B supplies +02:00 offset for December/March Berlin dates ('29.12.2026 10:00' -> 10:00+02:00), so server stores 08:00Z and speaks 09:00 local; rendering is consistent with stored instant but caller-requested hour is off by 1h",
+  "status": "OPEN (model limitation; app could normalize/validate offset)",
+  "owner": "Arena/owner"
+ },
+ {
+  "id": "V21-N5",
+  "severity": "medium",
+  "area": "O1/O4",
+  "summary": "SQ price alias and Gheg hours deterministic routing require configured service aliases (BusinessService.aliases) and fact cues; without aliases the model still answers garbled/neutral or wrong ('24.12.2026' for Gheg Saturday hours)",
+  "status": "OPEN (config + model)",
+  "owner": "owner/Arena"
+ },
+ {
+  "id": "V21-N6",
+  "severity": "low",
+  "area": "tests",
+  "summary": "Arena's new calendar-manager.test.tsx reschedule assertion was timezone-dependent (expected local 09:15 string, received ISO 08:15Z on Europe/Berlin); bounded repair made assertion TZ-independent",
+  "status": "FIXED (bounded local repair)",
+  "owner": "WorkBuddy"
+ },
+ {
+  "id": "V21-N7",
+  "severity": "low",
+  "area": "O3 real-model",
+  "summary": "Real-model reschedule/cancel via conversation could not be driven (model replied neutral clarification); local-time rendering for reschedule/cancel verified by unit tests only",
+  "status": "NOT_RUN (real-model)",
+  "owner": "Arena"
+ },
+ {
+  "id": "V21-N8",
+  "severity": "info",
+  "area": "alembic",
+  "summary": "alembic check on owner's existing dev DB reports 4 pre-existing nullable-JSON drifts (agents.playbook/instructions/agent_rules, provider_configs.last_inference); no new migrations in V2.1; fresh upgrade chain is consistent",
+  "status": "OPEN (pre-existing drift)",
+  "owner": "Arena"
+ }
+]

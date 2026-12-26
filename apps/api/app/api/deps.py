@@ -24,6 +24,20 @@ from app.models.user import ApiKey, User
 DbSession = Annotated[AsyncSession, Depends(get_db)]
 
 
+def _scopes_allow(scopes: list[str], permission: str) -> bool:
+    """True when an API key's scope list grants ``permission``.
+
+    Mirrors the role-permission wildcard rule: ``contact:*`` grants
+    ``contact:read``; ``*`` grants everything. Exact matches always count.
+    """
+    for scope in scopes:
+        if scope == "*" or scope == permission:
+            return True
+        if scope.endswith(":*") and permission.startswith(scope[:-1]):
+            return True
+    return False
+
+
 @dataclass(slots=True)
 class Principal:
     """The authenticated actor for the current request."""
@@ -62,6 +76,16 @@ class Principal:
         return ROLE_PERMISSIONS.get(self.role, frozenset())
 
     def can(self, permission: str) -> bool:
+        # API keys carry their own scope list (Phase 1: it was stored and echoed but
+        # never checked — a contact:read key silently got full ADMIN). Empty scopes
+        # mean "no restriction beyond the tenant role": every key created before this
+        # fix has an empty list, and breaking them would be a silent access change.
+        if (
+            self.api_key is not None
+            and self.api_key.scopes
+            and not _scopes_allow(self.api_key.scopes, permission)
+        ):
+            return False
         perms = self.permissions
         if "*" in perms or permission in perms:
             return True

@@ -23,12 +23,12 @@ The console build is reused if `apps/web/.next` exists; pass `--rebuild` to forc
 from __future__ import annotations
 
 import argparse
+import contextlib
 import os
 import secrets
 import shutil
 import socket
 import subprocess
-import sys
 import time
 import urllib.error
 import urllib.request
@@ -93,7 +93,12 @@ def spawn(cmd: list[str], *, env: dict[str, str], log: Path, cwd: Path) -> subpr
     merged = dict(os.environ)
     merged.update(env)
     return subprocess.Popen(
-        cmd, cwd=str(cwd), env=merged, stdout=handle, stderr=subprocess.STDOUT, stdin=subprocess.DEVNULL
+        cmd,
+        cwd=str(cwd),
+        env=merged,
+        stdout=handle,
+        stderr=subprocess.STDOUT,
+        stdin=subprocess.DEVNULL,
     )
 
 
@@ -107,10 +112,8 @@ def _remove_scratch(db_path: Path) -> None:
     """
     for suffix in ("", "-shm", "-wal"):
         target = Path(str(db_path) + suffix)
-        try:
+        with contextlib.suppress(OSError):
             target.unlink(missing_ok=True)
-        except OSError:
-            pass
 
 
 def main() -> int:
@@ -124,7 +127,9 @@ def main() -> int:
 
     for label, port in (("API", args.api_port), ("console", args.web_port)):
         if not port_free(port):
-            print(f"port {port} is already in use — stop that process or pass a different --{label.lower()}-port")
+            print(
+                f"port {port} is already in use — stop that process or pass a different --{label.lower()}-port"
+            )
             return 1
 
     if not VENV_PY.exists():
@@ -148,8 +153,16 @@ def main() -> int:
         print("starting the API against a scratch database ...")
         api_proc = spawn(
             [
-                str(VENV_PY), "-m", "uvicorn", "app.main:app",
-                "--host", "127.0.0.1", "--port", str(args.api_port), "--app-dir", "apps/api",
+                str(VENV_PY),
+                "-m",
+                "uvicorn",
+                "app.main:app",
+                "--host",
+                "127.0.0.1",
+                "--port",
+                str(args.api_port),
+                "--app-dir",
+                "apps/api",
             ],
             env={
                 "DATABASE_URL": f"sqlite+aiosqlite:///{db_path.as_posix()}",
@@ -158,7 +171,9 @@ def main() -> int:
             log=REPO_ROOT / "data" / "_capture_api.log",
             cwd=REPO_ROOT,
         )
-        if not wait_for(f"http://127.0.0.1:{args.api_port}/api/v1/auth/setup-status", timeout=120, label="API"):
+        if not wait_for(
+            f"http://127.0.0.1:{args.api_port}/api/v1/auth/setup-status", timeout=120, label="API"
+        ):
             return 1
         print("  API up")
 
@@ -168,8 +183,16 @@ def main() -> int:
         seed_env = dict(os.environ)
         seed_env["DEMO_PASSWORD"] = credential
         seeded = subprocess.run(
-            [str(VENV_PY), "scripts/demo_seed.py", "--base-url", f"http://127.0.0.1:{args.api_port}"],
-            cwd=str(REPO_ROOT), env=seed_env, capture_output=True, text=True,
+            [
+                str(VENV_PY),
+                "scripts/demo_seed.py",
+                "--base-url",
+                f"http://127.0.0.1:{args.api_port}",
+            ],
+            cwd=str(REPO_ROOT),
+            env=seed_env,
+            capture_output=True,
+            text=True,
         )
         print("\n".join("  " + line for line in seeded.stdout.strip().splitlines()))
         if seeded.returncode != 0:
@@ -193,8 +216,11 @@ def main() -> int:
             return 1
         web_proc = spawn(
             [
-                str(node), "node_modules/next/dist/bin/next", "dev",
-                "-p", str(args.web_port),
+                str(node),
+                "node_modules/next/dist/bin/next",
+                "dev",
+                "-p",
+                str(args.web_port),
             ],
             env={"API_BASE_URL": f"http://127.0.0.1:{args.api_port}"},
             log=REPO_ROOT / "data" / "_capture_web.log",
@@ -210,13 +236,20 @@ def main() -> int:
         print("signing in and capturing screenshots ...")
         captured = subprocess.run(
             [
-                str(VENV_PY), "scripts/capture_screenshots.py",
-                "--web", f"http://127.0.0.1:{args.web_port}",
-                "--email", email,
-                "--password", credential,
-                "--out", args.out,
+                str(VENV_PY),
+                "scripts/capture_screenshots.py",
+                "--web",
+                f"http://127.0.0.1:{args.web_port}",
+                "--email",
+                email,
+                "--password",
+                credential,
+                "--out",
+                args.out,
             ],
-            cwd=str(REPO_ROOT), capture_output=True, text=True,
+            cwd=str(REPO_ROOT),
+            capture_output=True,
+            text=True,
         )
         print(captured.stdout[-4000:])
         if captured.stderr.strip():

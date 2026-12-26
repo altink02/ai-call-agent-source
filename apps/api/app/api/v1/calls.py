@@ -170,6 +170,20 @@ async def list_live_calls(principal: TenantPrincipal, db: DbSession) -> list[Liv
     return result
 
 
+@router.get("/webrtc-status")
+async def webrtc_status(principal: TenantPrincipal) -> dict:
+    """Whether the browser test console can actually connect."""
+    status = await webrtc.probe_transport()
+    return {
+        "livekit_configured": status.livekit_configured,
+        "livekit_reachable": status.livekit_reachable,
+        "livekit_detail": status.livekit_detail,
+        "sip_configured": status.sip_configured,
+        "can_connect": status.can_do_webrtc,
+        "degraded_reasons": status.reasons,
+    }
+
+
 @router.get("/{call_id}", response_model=CallDetail)
 async def get_call(call_id: uuid.UUID, principal: TenantPrincipal, db: DbSession) -> CallDetail:
     if not principal.can("call:read"):
@@ -506,6 +520,34 @@ async def start_outbound_call(
             simulated=False,
         )
 
+    # WhatsApp's platform permission (Meta 138006) is verified per contact right
+    # before dialling — a manual dial cannot bypass it any more than a campaign.
+    perm_ok, perm_detail = await call_service.wa_permission_gate(
+        db, principal.tenant_id, payload.contact_id
+    )
+    if not perm_ok:
+        await audit.record(
+            db,
+            action=AuditAction.UPDATE,
+            resource_type="call",
+            resource_id=None,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=f"outbound call not placed: {perm_detail}",
+            changes={"to_number": evaluation.e164, "blocked_reason": "wa_call_permission"},
+            success=False,
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        return OutboundCallResponse(
+            accepted=False,
+            state="no_permission",
+            detail=perm_detail,
+            blocked_reason="wa_call_permission",
+            compliance=evaluation.context,
+            simulated=False,
+        )
+
     from app.models.telephony import PhoneNumber
 
     from_number = None
@@ -522,7 +564,7 @@ async def start_outbound_call(
             raise NotFound("phone number not found")
         from_number = number_row.number
 
-    call = await call_service.create_outbound_call(
+    call = await call_service.reserve_outbound_call(
         db,
         tenant=principal.tenant,
         agent=agent,
@@ -535,6 +577,93 @@ async def start_outbound_call(
         language=payload.language,
         variables=payload.variables,
     )
+    if call is None:
+        # The ceiling check inside the reservation is authoritative: the compliance engine's
+        # earlier count was a snapshot, and between it and here another placement may have
+        # taken the last slot. Refuse honestly rather than overshoot.
+        detail = (
+            f"the tenant is already at its concurrent-call ceiling "
+            f"({principal.tenant.max_concurrent_calls} active)"
+        )
+        await audit.record(
+            db,
+            action=AuditAction.UPDATE,
+            resource_type="call",
+            resource_id=None,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=f"outbound call refused: {detail}",
+            changes={"to_number": evaluation.e164, "blocked_reason": "concurrency_limit"},
+            success=False,
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        return OutboundCallResponse(
+            accepted=False,
+            state="at_capacity",
+            detail=detail,
+            blocked_reason="concurrency_limit",
+            compliance=evaluation.context,
+            simulated=False,
+        )
+
+    # On the WhatsApp main channel the call is placed *now*: media offer →
+    # Graph connect → wait for the SDP answer. Anything else queues for the
+    # voice worker as before.
+    if await call_service.active_transport_kind() == "whatsapp":
+        from app.services import wa_calling
+
+        try:
+            await call_service.place_whatsapp_call(db, call)
+        except wa_calling.WaCallError as exc:
+            await audit.record(
+                db,
+                action=AuditAction.UPDATE,
+                resource_type="call",
+                resource_id=call.id,
+                tenant_id=principal.tenant_id,
+                actor_user_id=principal.user_id,
+                description=f"whatsapp placement failed: {exc}",
+                changes={"to_number": evaluation.e164, "reason": str(exc)},
+                success=False,
+                ip_address=request.client.host if request.client else None,
+            )
+            await db.commit()
+            return OutboundCallResponse(
+                call_id=call.id,
+                accepted=False,
+                state="placement_failed",
+                detail=str(exc),
+                blocked_reason=(f"meta_{exc.code}" if exc.code else "placement_failed"),
+                compliance=evaluation.context,
+                simulated=False,
+            )
+        await audit.record(
+            db,
+            action=AuditAction.CREATE,
+            resource_type="call",
+            resource_id=call.id,
+            tenant_id=principal.tenant_id,
+            actor_user_id=principal.user_id,
+            description=(
+                f"whatsapp call placed to {call.to_number} using agent '{agent.name}' "
+                f"(wacid {call.wa_call_id})"
+            ),
+            changes={"compliance": evaluation.context},
+            ip_address=request.client.host if request.client else None,
+        )
+        await db.commit()
+        return OutboundCallResponse(
+            call_id=call.id,
+            accepted=True,
+            state=call.state.value,
+            detail=(
+                "WhatsApp call placed: Graph accepted the offer and the media handshake "
+                "completed. Status webhooks (RINGING/ACCEPTED/terminate) drive the rest."
+            ),
+            compliance=evaluation.context,
+            simulated=False,
+        )
 
     await audit.record(
         db,
@@ -555,7 +684,7 @@ async def start_outbound_call(
         state=call.state.value,
         detail=(
             "Call queued. The voice worker will pick it up; without a running worker the call "
-            "will remain queued and eventually be marked failed."
+            " will remain queued and eventually be marked failed."
         ),
         compliance=evaluation.context,
         simulated=False,
@@ -676,20 +805,6 @@ async def webrtc_token(
         simulated=bundle.simulated,
         detail=bundle.detail,
     )
-
-
-@router.get("/webrtc-status")
-async def webrtc_status(principal: TenantPrincipal) -> dict:
-    """Whether the browser test console can actually connect."""
-    status = await webrtc.probe_transport()
-    return {
-        "livekit_configured": status.livekit_configured,
-        "livekit_reachable": status.livekit_reachable,
-        "livekit_detail": status.livekit_detail,
-        "sip_configured": status.sip_configured,
-        "can_connect": status.can_do_webrtc,
-        "degraded_reasons": status.reasons,
-    }
 
 
 # --------------------------------------------------------------------------------------

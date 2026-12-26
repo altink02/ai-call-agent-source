@@ -8,6 +8,7 @@ response says so explicitly rather than failing later inside a call.
 from __future__ import annotations
 
 import dataclasses
+import os
 import uuid
 from datetime import timedelta
 from typing import Annotated, Any
@@ -33,7 +34,7 @@ from app.db.session import check_database, verify_schema
 from app.db.types import utcnow
 from app.models.agent import Agent, AgentStatus
 from app.models.audit import AuditAction, AuditLog, SystemEvent, SystemEventLevel
-from app.models.call import Call, CallDirection, CallState, ToolInvocation
+from app.models.call import Call, CallDirection, CallOutcomeEnum, CallState, ToolInvocation
 from app.models.tenant import (
     ROLE_PERMISSIONS,
     FeatureFlag,
@@ -49,6 +50,7 @@ from app.schemas.system import (
     AnalyticsResponse,
     AuditLogPublic,
     CapabilitiesResponse,
+    ChannelReadiness,
     DashboardSummary,
     HardwareResponse,
     TenantCreatedResponse,
@@ -187,6 +189,18 @@ async def hardware(principal: CurrentUser) -> HardwareResponse:
     )
 
 
+def _whatsapp_readiness() -> ChannelReadiness:
+    from app.services import wa_calling
+
+    ok, detail = wa_calling.account_readiness()
+    return ChannelReadiness(
+        ready=ok,
+        detail=(
+            "WhatsApp Business Calling account prerequisites configured" if ok else detail
+        ),
+    )
+
+
 @router.get("/capabilities", response_model=CapabilitiesResponse)
 async def capabilities(principal: TenantPrincipal, db: DbSession) -> CapabilitiesResponse:
     """What is switched on right now, so the UI can disable what cannot work."""
@@ -233,6 +247,41 @@ async def capabilities(principal: TenantPrincipal, db: DbSession) -> Capabilitie
     if built.failures:
         reasons.extend(f"provider config: {failure}" for failure in built.failures)
 
+    # Per-channel readiness. The global `degraded` verdict above stays as it is — the
+    # machine really is missing its voice transports — but each channel now answers for
+    # itself, so a consumer can tell "text works, voice does not" apart from "nothing
+    # works". This is what decouples readiness from LiveKit/SIP: turning audio off must
+    # not paint the text console, knowledge search, campaigns and evaluations as broken.
+    channels = {
+        "text": ChannelReadiness(
+            ready=True,
+            detail=(
+                "text console, knowledge search, campaigns, compliance and evaluations "
+                "run without an audio transport"
+            ),
+        ),
+        "browser_voice": ChannelReadiness(
+            ready=settings.livekit_enabled,
+            detail=(
+                "WebRTC audio ready"
+                if settings.livekit_enabled
+                else "LiveKit is not configured: set LIVEKIT_ENABLED=true with API keys"
+            ),
+        ),
+        "pstn_voice": ChannelReadiness(
+            ready=settings.sip_enabled,
+            detail=(
+                "SIP trunk ready"
+                if settings.sip_enabled
+                else "SIP is not configured: set SIP_ENABLED=true and add a trunk"
+            ),
+        ),
+        # Main channel: readiness mirrors the exact outbound-calling prerequisites
+        # (docs/WHATSAPP_OUTBOUND.md) so the dashboard never claims a capability
+        # the account does not have.
+        "whatsapp": _whatsapp_readiness(),
+    }
+
     return CapabilitiesResponse(
         profile=settings.deploy_profile,
         degraded=bool(reasons),
@@ -243,6 +292,7 @@ async def capabilities(principal: TenantPrincipal, db: DbSession) -> Capabilitie
         livekit_enabled=settings.livekit_enabled,
         sip_enabled=settings.sip_enabled,
         local_models_installed=installed,
+        channels=channels,
     )
 
 
@@ -250,6 +300,10 @@ async def capabilities(principal: TenantPrincipal, db: DbSession) -> Capabilitie
 async def version() -> dict[str, str]:
     return {
         "version": VERSION,
+        # Git SHA baked in at image build (`--build-arg BUILD_REVISION=…`). Empty on a
+        # plain `uvicorn` dev run. Phase 1: lets diagnose.sh compare the *running image*
+        # against the checked-out source instead of assuming a restart was a rebuild.
+        "build_revision": os.getenv("BUILD_REVISION", ""),
         "environment": settings.environment,
         "profile": settings.deploy_profile,
         "commercial_mode": str(settings.commercial_mode),
@@ -377,9 +431,13 @@ async def dashboard(principal: TenantPrincipal, db: DbSession) -> DashboardSumma
         average_latency_ms=round(float(latency), 1) if latency else None,
         external_cost_cents=int(cost),
         local_compute_seconds=int(local_seconds),
-        language_distribution={row[0]: row[1] for row in language_rows},
+        # Both queries filter NULLs out with ``.is_not(None)``; the ``or``/``isinstance`` guards
+        # below are the type-level proof of that, not a behaviour change.
+        language_distribution={row[0] or "unknown": row[1] for row in language_rows},
         outcome_distribution={
-            (row[0].value if hasattr(row[0], "value") else str(row[0])): row[1]
+            (
+                row[0].value if isinstance(row[0], CallOutcomeEnum) else str(row[0] or "unknown")
+            ): row[1]
             for row in outcome_rows
         },
         live_calls=live_calls,
@@ -759,6 +817,31 @@ async def list_feature_flags(principal: TenantPrincipal, db: DbSession) -> list[
 # --------------------------------------------------------------------------------------
 # Superadmin
 # --------------------------------------------------------------------------------------
+
+
+@router.get("/model-manifest")
+async def model_manifest(
+    principal: SuperadminPrincipal, db: DbSession, checksums: bool = False
+) -> dict[str, Any]:
+    """Owner-facing model & runtime manifest (V2.2 Phase E).
+
+    Answers configured-vs-available for every model-bearing route, with
+    upstream/licence provenance, a plain-language data-flow disclosure and
+    the configured-vs-effective runtime profile (docs/MODEL_RUNTIME_PROFILES.md).
+
+    Probes attach no credentials, nothing is downloaded, and no conversation
+    data is involved. ``checksums=true`` adds sha256 digests for file-backed
+    models up to 512 MB (larger files report size identity and say so).
+    """
+    from app.services.model_manifest import build_model_manifest
+
+    tenant_id = principal.tenant.id if principal.tenant is not None else None
+    if tenant_id is None:
+        tenant = (await db.execute(select(Tenant).limit(1))).scalars().first()
+        if tenant is None:
+            raise NotFound("no tenant exists yet")
+        tenant_id = tenant.id
+    return await build_model_manifest(db, tenant_id, include_checksums=checksums)
 
 
 @router.get("/superadmin/tenants", response_model=Page[TenantPublic])

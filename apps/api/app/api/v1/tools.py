@@ -254,6 +254,10 @@ async def set_bindings(
     )
     for row in existing:
         await db.delete(row)
+    # Flush the deletes before inserting the replacement set; SQLAlchemy's unit
+    # of work otherwise emits INSERTs before DELETEs and the unique
+    # (agent_id, tool_name) constraint rejects any overlapping tool.
+    await db.flush()
 
     for name in wanted:
         try:

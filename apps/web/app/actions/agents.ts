@@ -19,9 +19,9 @@
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 
-import { apiDelete, apiPost } from "@/lib/api";
+import { apiDelete, apiGet, apiPatch, apiPost } from "@/lib/api";
 import { getActionContext } from "@/lib/context";
-import type { AgentDetail, AgentVersionPublic } from "@/lib/types";
+import type { AgentDetail, AgentVersionDetail, AgentVersionPublic } from "@/lib/types";
 
 export interface AgentFormState {
   error: string | null;
@@ -154,4 +154,152 @@ export async function deleteAgentAction(
 
   revalidatePath("/agents");
   redirect("/agents");
+}
+
+
+// --------------------------------------------------------------------------------------
+// Phase 2 — Agent Studio writes: structured config + examples
+// --------------------------------------------------------------------------------------
+
+export interface ActionResult {
+  error: string | null;
+  /** True when the API accepted the change. */
+  ok: boolean;
+}
+
+const ACTION_OK: ActionResult = { error: null, ok: true };
+
+/**
+ * Patch arbitrary agent configuration (name, language, model, instructions,
+ * playbook, rules). The API validates and owns the rules; this action only
+ * transports them and reports the API's message verbatim on failure.
+ *
+ * JSON-shaped fields (instructions/playbook/agent_rules) arrive already parsed
+ * — the client's editor validates before it ever gets here.
+ */
+export async function patchAgentAction(
+  agentId: string,
+  patch: Record<string, unknown>,
+): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { error: "Your session has expired. Sign in again.", ok: false };
+
+  if (!agentId) return { error: "Missing agent id.", ok: false };
+
+  const updated = await apiPatch<AgentDetail>(`/agents/${agentId}`, ctx, patch);
+  if (!updated.ok) return { error: updated.message, ok: false };
+
+  revalidatePath(`/agents/${agentId}`);
+  revalidatePath("/agents");
+  return ACTION_OK;
+}
+
+export interface ExamplePayload {
+  customer_says: string;
+  assistant_should_say: string;
+  action_hint?: string;
+  why?: string;
+  language: string;
+  scenario?: string;
+  status?: "draft" | "approved" | "disabled";
+  origin?: "manual" | "correction";
+  source_message?: string;
+  source_reply?: string;
+}
+
+export async function createExampleAction(
+  agentId: string,
+  payload: ExamplePayload,
+): Promise<ActionResult & { id?: string }> {
+  const ctx = await getActionContext();
+  if (!ctx) return { error: "Your session has expired. Sign in again.", ok: false };
+
+  const created = await apiPost<{ id: string }>(`/agents/${agentId}/examples`, ctx, payload);
+  if (!created.ok) return { error: created.message, ok: false };
+
+  revalidatePath(`/agents/${agentId}`);
+  return { ...ACTION_OK, id: created.data.id };
+}
+
+export async function patchExampleAction(
+  agentId: string,
+  exampleId: string,
+  patch: Record<string, unknown>,
+): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { error: "Your session has expired. Sign in again.", ok: false };
+
+  const updated = await apiPatch<unknown>(
+    `/agents/${agentId}/examples/${exampleId}`,
+    ctx,
+    patch,
+  );
+  if (!updated.ok) return { error: updated.message, ok: false };
+
+  revalidatePath(`/agents/${agentId}`);
+  return ACTION_OK;
+}
+
+export async function deleteExampleAction(
+  agentId: string,
+  exampleId: string,
+): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { error: "Your session has expired. Sign in again.", ok: false };
+
+  const removed = await apiDelete<unknown>(
+    `/agents/${agentId}/examples/${exampleId}`,
+    ctx,
+  );
+  if (!removed.ok) return { error: removed.message, ok: false };
+
+  revalidatePath(`/agents/${agentId}`);
+  return ACTION_OK;
+}
+
+
+/** POST /agents/{id}/rollback — restore a prior version into the draft. */
+export interface VersionConfigResult {
+  ok: boolean;
+  error?: string;
+  config?: Record<string, unknown>;
+  version_number?: number;
+}
+
+/** Read one version's stored configuration — used by the draft-vs-published
+ * comparison. A read path: no revalidate, no redirect, errors as state. */
+export async function getAgentVersionAction(
+  agentId: string,
+  versionId: string,
+): Promise<VersionConfigResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { ok: false, error: "Your session has expired. Sign in again." };
+
+  const result = await apiGet<AgentVersionDetail>(
+    `/agents/${agentId}/versions/${versionId}`,
+    ctx,
+  );
+  if (!result.ok) return { ok: false, error: result.message };
+  return {
+    ok: true,
+    config: result.data.config ?? {},
+    version_number: result.data.version_number,
+  };
+}
+
+export async function rollbackAgentAction(
+  agentId: string,
+  versionId: string,
+): Promise<ActionResult> {
+  const ctx = await getActionContext();
+  if (!ctx) return { error: "Your session has expired. Sign in again.", ok: false };
+
+  const restored = await apiPost<AgentDetail>(`/agents/${agentId}/rollback`, ctx, {
+    version_id: versionId,
+  });
+  if (!restored.ok) return { error: restored.message, ok: false };
+
+  revalidatePath(`/agents/${agentId}`);
+  revalidatePath("/agents");
+  return ACTION_OK;
 }

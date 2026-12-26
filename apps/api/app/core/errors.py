@@ -136,12 +136,21 @@ def register_exception_handlers(app: FastAPI) -> None:
 
     @app.exception_handler(RequestValidationError)
     async def _validation(_request: Request, exc: RequestValidationError) -> JSONResponse:
+        # ``ctx`` values raised from validators can be exception OBJECTS; they
+        # must be strings before this payload reaches JSONResponse.
+        errors = exc.errors()
+        for error in errors:
+            ctx = error.get("ctx")
+            if isinstance(ctx, dict):
+                for key, value in list(ctx.items()):
+                    if not isinstance(value, (str, int, float, bool, type(None))):
+                        ctx[key] = str(value)
         return JSONResponse(
             status_code=status.HTTP_422_UNPROCESSABLE_ENTITY,
             content=_payload(
                 "validation_error",
                 "request validation failed",
-                detail=exc.errors(),
+                detail=errors,
                 request_id=request_id_var.get(),
             ),
         )

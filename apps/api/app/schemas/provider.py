@@ -68,6 +68,14 @@ class ProviderConfigPublic(ORMModel):
     last_health_detail: str | None = None
     last_health_at: datetime | None = None
     last_latency_ms: float | None = None
+    #: Last genuine inference test (None = never). An HTTP health response is not
+    #: inference — Phase 2 keeps the two records apart on purpose.
+    last_inference_at: datetime | None = None
+    last_inference: dict = Field(default_factory=dict)
+    #: Phase 3: non-credential provider settings (e.g. ``context_length`` used
+    #: for prompt budgeting). Never contains secrets — credentials live only
+    #: in the encrypted ``credential`` column and are never serialised.
+    extra: dict = Field(default_factory=dict)
     created_at: datetime
     updated_at: datetime
 
@@ -77,8 +85,55 @@ class ProviderTestResult(BaseModel):
     provider: str
     latency_ms: float | None = None
     detail: str = ""
+    #: The model the configuration ASKS for (saved setting — not proof it loaded).
     model: str | None = None
+    #: Always the configured request, so clients can compare it with whatever
+    #: the provider reports as actually loaded (see ``detail``, e.g. "small loaded").
+    requested_model: str | None = None
     sample: str | None = None
+
+
+class DiscoveredModel(BaseModel):
+    """One model as the runtime reports it. Fields are None when unknown — never invented."""
+
+    id: str
+    name: str = ""
+    size_bytes: int | None = None
+    family: str | None = None
+    quantization: str | None = None
+    #: Where the record came from: "openai_models" (GET /v1/models) or "ollama_tags".
+    source: str = "openai_models"
+
+
+class ProviderModelsResult(BaseModel):
+    discovery: str  # ok | unsupported | failed
+    provider: str
+    endpoint: str  # the owner's own base_url — safe to display, never a credential
+    detail: str = ""
+    models: list[DiscoveredModel] = Field(default_factory=list)
+    #: True when discovery is unavailable and the owner must enter a model id manually.
+    manual_entry_required: bool = False
+
+
+class InferenceTestRequest(BaseModel):
+    model: str | None = Field(default=None, max_length=160)
+    prompt: str = Field(default="Reply with exactly: OK", max_length=2000)
+
+
+class InferenceTestResult(BaseModel):
+    """A genuine generation request — the only thing that proves a model works."""
+
+    ok: bool
+    provider: str
+    model: str | None = None
+    reply_preview: str = ""
+    latency_ms: float | None = None
+    prompt_tokens: int | None = None
+    completion_tokens: int | None = None
+    simulated: bool = False
+    detail: str = ""
+    #: True when the outcome was persisted to provider_configs.last_inference.
+    recorded: bool = False
 
 
 class ModelPublic(ORMModel):

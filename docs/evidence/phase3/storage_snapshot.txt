@@ -1,0 +1,37 @@
+Storage report for C:\
+  physical free: 10.32 GiB of 110.63 GiB (limited: limited space — review upcoming downloads)
+  LucidLink cache: 2.34 GiB used, limit 3.0 GiB, remaining upload 0B, pinned 0B
+
+  area                                     size  path
+  Docker virtual disk                  18.2 GiB  C:\Users\panti\AppData\Local\Docker\wsl
+  Chrome user data                      6.4 GiB  C:\Users\panti\AppData\Local\Google\Chrome\User Data
+  WorkBuddy workspaces                  3.7 GiB  C:\Users\panti\WorkBuddy AI
+  WorkBuddy state/logs                  2.7 GiB  C:\Users\panti\.workbuddy-ai
+  LucidLink local cache                 2.3 GiB  C:\Users\panti\.lucid
+  AI model files (LucidLink)            1.4 GiB  C:\Volumes\localai\test\AI-Models
+  WorkBuddy installation                1.3 GiB  C:\Users\panti\AppData\Local\Programs\WorkBuddyAI
+  This project workspace                1.0 GiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source
+  Project Python venv                 457.2 MiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\.venv
+  Project node_modules                415.2 MiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\apps\web\node_modules
+  Local AI runtime (llama.cpp / Pi    306.8 MiB  C:\Users\panti\.local
+  Windows temporary files             196.5 MiB  C:\Users\panti\AppData\Local\Temp
+  Next.js build output                144.2 MiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\apps\web\.next
+  Dev cache .mypy_cache                33.8 MiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\.mypy_cache
+  Application logs                      4.5 MiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\data
+  Dev cache .pytest_cache              27.5 KiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\.pytest_cache
+  npm cache                            16.3 KiB  C:\Users\panti\AppData\Local\npm-cache
+  Dev cache .ruff_cache                 9.8 KiB  C:\Users\panti\WorkBuddy AI\spaces\2026_12_21_14-29-12\ai-call-agent-source\.ruff_cache
+  pip cache                             647.0 B  C:\Users\panti\AppData\Local\pip
+
+Warnings:
+  - free space 10.3 GiB: limited space — review upcoming downloads
+
+Read-only report: nothing was deleted or moved.
+State: enabled
+Backend writes: enabled
+Page size: 1MiB
+Pinnable limit: 2.40GiB
+Cache limit: 3GiB
+Current size on disk: 2.34GiB
+Pinned size on disk: 0B
+Remaining upload: 0B

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import {
   Card,
   CardBody,
@@ -45,6 +46,14 @@ export default async function ProvidersPage() {
   return (
     <div className="space-y-6">
       <PageHeader title={t("providers.title")} subtitle={t("providers.subtitle")} />
+
+      {/* Phase 2: connecting a runtime and proving inference lives in AI Models. */}
+      <Link
+        href="/settings/models"
+        className="inline-flex items-center gap-2 rounded-md border border-line-strong bg-surface-overlay px-3 py-1.5 text-xs font-medium text-ink-secondary hover:bg-surface-hover hover:text-ink-primary"
+      >
+        {t("settings.models")} →
+      </Link>
 
       {/* The licence audit comes first: it is the constraint everything else has to satisfy. */}
       <Card>

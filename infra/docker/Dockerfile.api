@@ -65,8 +65,10 @@ COPY --chown=app:app alembic.ini /app/alembic.ini
 COPY --chown=app:app scripts /app/scripts
 
 # Writable locations. The application must never need to write to its own source tree.
-RUN mkdir -p /app/data/uploads /app/data/recordings \
-    && chown -R app:app /app/data
+# /models is the mount point for the `model-data` volume (compose) — pre-owning it
+# means a fresh named volume inherits app ownership instead of landing root-owned.
+RUN mkdir -p /app/data/uploads /app/data/recordings /models \
+    && chown -R app:app /app/data /models
 
 USER app
 
@@ -83,4 +85,7 @@ HEALTHCHECK --interval=20s --timeout=8s --start-period=40s --retries=5 \
     CMD curl -fsS http://127.0.0.1:8000/healthz || exit 1
 
 ENTRYPOINT ["/usr/bin/tini", "--"]
+ARG BUILD_REVISION=
+ENV BUILD_REVISION=$BUILD_REVISION
+
 CMD ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000", "--app-dir", "apps/api"]

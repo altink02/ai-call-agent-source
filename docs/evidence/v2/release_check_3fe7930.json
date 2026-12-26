@@ -1,0 +1,15 @@
+{
+ "generated_at": "2026-12-24T22:40:20.958397+00:00",
+ "expected_revision": "3fe7930d4d949a942ac2d8423e223dc631943045",
+ "checks": {
+  "head_matches_expected": true,
+  "working_tree_clean": true,
+  "remote_ref": "origin/arena/f5ba8a97-ai-call-agent-source",
+  "remote_sha": "3fe7930d4d949a942ac2d8423e223dc631943045",
+  "remote_matches_head": true,
+  "head": "3fe7930d4d949a942ac2d8423e223dc631943045",
+  "status": ""
+ },
+ "suites": [],
+ "all_ok": true
+}

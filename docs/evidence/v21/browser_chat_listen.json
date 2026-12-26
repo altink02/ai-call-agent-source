@@ -1,0 +1,38 @@
+{
+ "modes": [
+  "Chat & Listen",
+  "Live Voice",
+  "Client Simulations"
+ ],
+ "strip": "Language: German\nModel: qwen3\nVoice: voice library default\nSource: Draft (unsaved changes)\nTests use these effective values; a test override is never saved silently.",
+ "reply1WaitMs": 1359,
+ "reply1Text": "",
+ "replayClicked": "▶ Replay",
+ "audioPlaying": {
+  "readyState": 4,
+  "paused": false,
+  "currentTime": 1.42,
+  "duration": 3.41,
+  "error": null,
+  "srcPrefix": "data:audio/wav;base64,UklGRiRM"
+ },
+ "stopVisible": true,
+ "stopClicked": "■ Stop audio",
+ "audioAfterStop": null,
+ "replayNewModelCall": 0,
+ "replaySpeakCall": 1,
+ "readAloudPressed": "true",
+ "reply2WaitMs": 2523,
+ "audioAfterTurn2": {
+  "readyState": 4,
+  "paused": false,
+  "currentTime": 1.85,
+  "duration": 4.12,
+  "error": null
+ },
+ "newSessionClicked": "New session",
+ "afterNewSessionHasReply": false,
+ "totalModelCalls": 0,
+ "problems": [],
+ "pageText": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\n← Back\nLocal Qwen3 – Multilingual\nDraft\nInbound\nEditing saves per section; Publish makes the draft live.\n\nDraft\n\n•\nThis agent has never been published, so it cannot take a call yet.\nConfigure\nVoice & Test\nActivity\nLanguage: German\nModel: qwen3\nVoice: voice library default\nSource: Draft (unsaved changes)\nTests use these effective values; a test override is never saved silently.\nChat & Listen\nLive Voice\nClient Simulations\nPlayground\n\nThe scripted stand-in is never used here.\n\nDraft (unsaved changes)\nPublished version\nNew session\nClear\nLanguage:\nDE\nSQ\nEN\nConfiguration: Draft (unsaved changes)\nRead replies aloud\nModel override\n\nLeave empty to use the agent's selected model.\n\nWas kostet eine Dauerwelle?\nDauerwelle (perm) kostet ab 89 EUR.\nCorrect this answer\n▶ Replay\nTechnical details\nUnd was kostet ein Herrenhaarschnitt?\nHerrenhaarschnitt (men's haircut) kostet ab 25 EUR.\nCorrect this answer\n▶ Replay\n■ Stop audio\nTechnical details\nSend\nStop\nRetry\n\nSelf-hosted. No paid AI API is used un"
+}

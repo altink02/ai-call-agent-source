@@ -32,6 +32,19 @@ class HardwareResponse(BaseModel):
     degraded_reasons: list[str] = Field(default_factory=list)
 
 
+class ChannelReadiness(BaseModel):
+    """Readiness of ONE delivery channel, independent of every other channel.
+
+    This exists because readiness used to be a single global verdict driven by LiveKit and
+    SIP: with audio transport off, the text console, knowledge search, campaigns and
+    evaluations all looked "unavailable" even though they work. Each channel now answers
+    for itself — ready, and if not ready, exactly what is missing.
+    """
+
+    ready: bool
+    detail: str = ""
+
+
 class CapabilitiesResponse(BaseModel):
     """What the running instance can actually do right now.
 
@@ -48,6 +61,7 @@ class CapabilitiesResponse(BaseModel):
     livekit_enabled: bool = False
     sip_enabled: bool = False
     local_models_installed: list[str] = Field(default_factory=list)
+    channels: dict[str, ChannelReadiness] = Field(default_factory=dict)
 
 
 class DashboardSummary(BaseModel):

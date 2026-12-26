@@ -25,11 +25,14 @@ import { NextResponse, type NextRequest } from "next/server";
 const ACCESS_COOKIE = "aca_at";
 const REFRESH_COOKIE = "aca_rt";
 const EXPIRES_COOKIE = "aca_exp";
+const TENANT_COOKIE = "aca_tenant";
 
 /** Matches `REFRESH_SKEW_SECONDS` in `lib/session.ts`. */
 const REFRESH_SKEW_SECONDS = 60;
 
-const API_BASE_URL = (process.env.API_BASE_URL ?? "http://127.0.0.1:8000").replace(/\/+$/, "");
+import { resolveApiBaseUrl } from "./lib/api-url";
+
+const API_BASE_URL = resolveApiBaseUrl(process.env);
 const API_PREFIX = "/api/v1";
 const REFRESH_COOKIE_NAME = process.env.API_REFRESH_COOKIE_NAME ?? "aca_refresh";
 
@@ -62,12 +65,23 @@ export async function proxy(request: NextRequest) {
 
   if (!refreshToken) {
     // Expired with nothing to refresh from: send the operator to sign in rather than letting the
-    // page render a 401 that looks like an application fault.
-    return NextResponse.redirect(loginUrl(request));
+    // page render a 401 that looks like an application fault. Clear the dead cookies too — leaving
+    // them in place is what turned a stale session into a redirect loop.
+    const response = NextResponse.redirect(loginUrl(request));
+    clearAuthCookies(response);
+    return response;
   }
 
   const refreshed = await tryRefresh(refreshToken);
+  if (refreshed === "api_unreachable") {
+    // The API is down or timed out — NOT a rejected session. Clearing cookies here
+    // (the pre-Phase-1 behaviour) logged the operator out every time the API restarted
+    // and turned "intentionally stopped API" into a silent logout loop. Render instead:
+    // `requireSession` surfaces `meError` as an actionable banner on the page itself.
+    return NextResponse.next();
+  }
   if (!refreshed) {
+    // The API actively rejected the refresh token: the session is over.
     const response = NextResponse.redirect(loginUrl(request));
     clearAuthCookies(response);
     return response;
@@ -100,7 +114,14 @@ interface Refreshed {
   refreshToken: string | null;
 }
 
-async function tryRefresh(refreshToken: string): Promise<Refreshed | null> {
+/**
+ * `Refreshed` on success, `"api_unreachable"` when the API could not be reached
+ * (network error / timeout / non-JSON), `null` when the API rejected the session.
+ * The distinction matters: only the last one may destroy cookies.
+ */
+async function tryRefresh(
+  refreshToken: string,
+): Promise<Refreshed | null | "api_unreachable"> {
   let response: Response;
   try {
     response = await fetch(`${API_BASE_URL}${API_PREFIX}/auth/refresh`, {
@@ -112,7 +133,7 @@ async function tryRefresh(refreshToken: string): Promise<Refreshed | null> {
   } catch {
     // The API is down. Do not clear the session — the operator's credentials are still good and
     // logging them out would be a worse outcome than one failed request.
-    return null;
+    return "api_unreachable";
   }
 
   if (!response.ok) return null;
@@ -121,9 +142,10 @@ async function tryRefresh(refreshToken: string): Promise<Refreshed | null> {
   try {
     body = (await response.json()) as typeof body;
   } catch {
-    return null;
+    // 200 with an unparseable body is a broken API, not a broken session.
+    return "api_unreachable";
   }
-  if (!body.access_token) return null;
+  if (!body.access_token) return "api_unreachable";
 
   return {
     accessToken: body.access_token,
@@ -164,7 +186,7 @@ function applySession(
 }
 
 function clearAuthCookies(response: NextResponse): void {
-  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, EXPIRES_COOKIE]) {
+  for (const name of [ACCESS_COOKIE, REFRESH_COOKIE, EXPIRES_COOKIE, TENANT_COOKIE]) {
     response.cookies.delete(name);
   }
 }

@@ -1,0 +1,117 @@
+{
+ "startedAt": "2026-12-24T15:50:28.580Z",
+ "agent": "05ea7779-90ee-4098-a44f-09e0f181b234",
+ "problems": [],
+ "checks": {
+  "tabs": [
+   "Configure",
+   "Voice & Test",
+   "Activity",
+   "Live Voice"
+  ],
+  "languageOptions": [
+   {
+    "value": "de",
+    "label": "DE"
+   },
+   {
+    "value": "en",
+    "label": "EN"
+   },
+   {
+    "value": "sq",
+    "label": "SQ"
+   }
+  ],
+  "lang_sq": {
+   "value": "sq",
+   "strip": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\n← Back\nV21 Browser Temp\nPublished\nInbound\nEditing saves "
+  },
+  "lang_en": {
+   "value": "en",
+   "strip": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\n← Back\nV21 Browser Temp\nPublished\nInbound\nEditing saves "
+  },
+  "lang_de": {
+   "value": "de",
+   "strip": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\n← Back\nV21 Browser Temp\nPublished\nInbound\nEditing saves "
+  },
+  "configOptions": [
+   {
+    "value": "draft",
+    "label": "Draft (unsaved changes)",
+    "disabled": false
+   },
+   {
+    "value": "published",
+    "label": "Published version",
+    "disabled": false
+   }
+  ],
+  "publishedSelected": "published",
+  "stripPublished": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\n← Back\nV21 Browser Temp\nPublished\nInbound\nEditing saves ",
+  "draftSelected": "draft",
+  "stripDraft": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\n← Back\nV21 Browser Temp\nPublished\nInbound\nEditing saves ",
+  "chat_de": {
+   "elapsed_s": 0.5,
+   "matched": true,
+   "snippet": "t & Listen\nLive Voice\nClient Simulations\nPlayground\n\nThe scripted stand-in is never used here.\n\nDraft (unsaved changes)\nPublished version\nNew session\nClear\nLanguage:\nDE\nEN\nSQ\nConfiguration: Draft (unsaved changes)\nRead replies aloud\nModel override\n\nLeave empty to use the agent's selected model.\n\nWas kostet eine Dauerwelle?\nDauerwelle (perm) kostet ab 89 EUR.\nCorrect this answer\n▶ Replay\nTechnical details\nSend\nStop\nRetry\n\nSelf-hosted. No paid AI API is used unless an administrator configures one."
+  },
+  "chat_en": {
+   "elapsed_s": 0,
+   "matched": true,
+   "snippet": "e\nClient Simulations\nPlayground\n\nThe scripted stand-in is never used here.\n\nDraft (unsaved changes)\nPublished version\nNew session\nClear\nLanguage:\nDE\nEN\nSQ\nConfiguration: Draft (unsaved changes)\nRead replies aloud\nModel override\n\nLeave empty to use the agent's selected model.\n\nWas kostet eine Dauerwelle?\nDauerwelle (perm) kostet ab 89 EUR.\nCorrect this answer\n▶ Replay\nTechnical details\nHow much is a perm?\nSend\nStop\nRetry\n\nSelf-hosted. No paid AI API is used unless an administrator configures one."
+  },
+  "simulations": {
+   "hasAdaptive": true,
+   "hasAudio": true,
+   "hasPresets": true,
+   "fileInputs": 1
+  },
+  "reportsBefore": {
+   "headings": [
+    "Reports",
+    "Outcomes",
+    "Languages",
+    "Appointments",
+    "Tickets",
+    "Callbacks",
+    "Tool calls",
+    "Agent performance",
+    "Simulations"
+   ],
+   "inputs": 2,
+   "buttons": [
+    "EN",
+    "DE",
+    "SQ",
+    "Sign out",
+    "Apply"
+   ],
+   "len": 1251
+  },
+  "reportsAfter": {
+   "len": 1262,
+   "hasError": true,
+   "snippet": "AI Call Agent\nSelf-hosted voice agent console\nHome\nAgents\nConversations\nCustomers\nCalendar\nSettings\n\nAPI ENDPOINT\n\nhttp://127.0.0.1:8000\n\nAdmin Tester\nadmin@example.com\nowner\nsuperadmin\nEN\nDE\nSQ\nSign out\nReports\nComputed from stored rows\nBack to Overview\nFrom\nTo\nAgent\nAll agents\nV21 Browser Temp\nLocal Qwen3 – Multilingual\nApply\n\n2026-12-01 → 2027-01-01\n\nCONVERSATIONS\n1\nin the selected window\nANSWE"
+  },
+  "contacts": {
+   "headings": [
+    "Contacts",
+    "Do-not-call list",
+    "Saved support tickets",
+    "Callback requests"
+   ],
+   "rows": 3,
+   "hasSearch": false,
+   "len": 1157
+  },
+  "knowledge": {
+   "headings": [
+    "Knowledge"
+   ],
+   "len": 544,
+   "hasError": false
+  }
+ },
+ "finishedAt": "2026-12-24T15:50:50.077Z"
+}

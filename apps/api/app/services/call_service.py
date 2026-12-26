@@ -20,10 +20,10 @@ import uuid
 from dataclasses import dataclass, field
 from typing import Any
 
-from sqlalchemy import func, select
+from sqlalchemy import func, insert, select
 from sqlalchemy.ext.asyncio import AsyncSession
 
-from app.agent.conversation import AgentSession, AgentSessionConfig
+from app.agent.conversation import AgentSession
 from app.compliance.engine import (
     BlockReason,
     ComplianceDecision,
@@ -33,6 +33,7 @@ from app.compliance.engine import (
 )
 from app.core.config import settings
 from app.core.logging import get_logger
+from app.db.session import get_engine
 from app.db.types import utcnow
 from app.models.agent import Agent, AgentToolBinding
 from app.models.call import (
@@ -276,7 +277,28 @@ async def evaluate_outbound(
 
 
 async def transport_ready() -> tuple[bool, str]:
-    """Whether a real call can actually be placed right now."""
+    """Whether a real call can actually be placed right now.
+
+    WhatsApp Business Calling is the main channel (owner brief), so its
+    readiness is checked first; the legacy SIP/LiveKit path remains as the
+    PSTN fallback. When neither is ready the WhatsApp reason leads the message —
+    with the SIP detail appended, because operators debugging a dial failure
+    need to see that *both* paths are down, not just the first one asked.
+    """
+    from app.services import wa_calling
+
+    wa_ok, wa_detail = await wa_calling.transport_readiness()
+    if wa_ok:
+        return True, wa_detail
+
+    sip_ok, sip_detail = await _pstn_transport_ready()
+    if sip_ok:
+        return True, sip_detail
+    return False, f"{wa_detail} ({sip_detail})"
+
+
+async def _pstn_transport_ready() -> tuple[bool, str]:
+    """The original LiveKit + SIP gate, unchanged (PSTN fallback path)."""
     if not settings.sip_enabled:
         return False, (
             "SIP is not configured, so no PSTN call can be placed. Set SIP_ENABLED=true and "
@@ -293,16 +315,68 @@ async def transport_ready() -> tuple[bool, str]:
     return True, "transport ready"
 
 
+async def active_transport_kind() -> str:
+    """Which channel would actually dial right now: whatsapp | pstn | none."""
+    from app.services import wa_calling
+
+    wa_ok, _ = await wa_calling.transport_readiness()
+    if wa_ok:
+        return "whatsapp"
+    sip_ok, _ = await _pstn_transport_ready()
+    return "pstn" if sip_ok else "none"
+
+
+async def wa_permission_gate(
+    db: AsyncSession, tenant_id: uuid.UUID, contact_id: uuid.UUID | None
+) -> tuple[bool, str]:
+    """WhatsApp dispatch requires a *valid Meta call permission* for the contact.
+
+    Checked immediately before dispatch (spec §11), not only at import: a grant
+    can expire or be revoked between import and dial. Non-WhatsApp transports
+    skip this gate; a campaign row without a contact cannot be verified at all,
+    so it refuses rather than assuming permission.
+    """
+    from app.services import wa_calling
+
+    if await active_transport_kind() != "whatsapp":
+        return True, ""
+    if contact_id is None:
+        return False, (
+            "WhatsApp calling needs a linked contact to verify call permission; "
+            "this queue row has none"
+        )
+    perm = await wa_calling.get_permission(db, tenant_id=tenant_id, contact_id=contact_id)
+    if wa_calling.permission_is_valid(perm):
+        return True, ""
+    if perm is None:
+        return False, (
+            "no WhatsApp call permission for this contact — send a call-permission "
+            "request from the contact page first"
+        )
+    if perm.status.value == "pending":
+        return False, "WhatsApp call permission request is pending the user's reply"
+    if perm.status.value == "rejected":
+        return False, "the user rejected the call-permission request"
+    if perm.status.value == "revoked":
+        return False, "the call permission was revoked (user action or 4 unanswered calls)"
+    if perm.expires_at is not None:
+        return False, (
+            f"the temporary call permission expired {perm.expires_at.isoformat()} — "
+            "request it again"
+        )
+    return False, "the WhatsApp call permission is not valid"
+
+
 # --------------------------------------------------------------------------------------
 # Real call creation
 # --------------------------------------------------------------------------------------
 
 
-async def create_outbound_call(
+async def reserve_outbound_call(
     db: AsyncSession,
     *,
     tenant: Any,
-    agent: Agent,
+    agent: Agent | None,
     to_number: str,
     evaluation: OutboundEvaluation,
     from_number: str | None = None,
@@ -312,48 +386,187 @@ async def create_outbound_call(
     campaign_id: uuid.UUID | None = None,
     language: str | None = None,
     variables: dict[str, Any] | None = None,
-) -> Call:
-    """Persist a queued outbound call. Caller must have verified the transport is ready."""
-    call = Call(
-        tenant_id=tenant.id,
-        agent_id=agent.id,
-        agent_version_id=agent.current_version_id,
-        contact_id=contact_id,
-        campaign_id=campaign_id,
-        phone_number_id=phone_number_id,
-        direction=CallDirection.OUTBOUND,
-        state=CallState.INITIALIZING,
-        from_number=from_number,
-        to_number=evaluation.e164 or to_number,
-        language=language or agent.default_language,
-        prompt_hash=None,
-        llm_model=agent.llm_model_key,
-        stt_model=agent.stt_model_key,
-        tts_model=agent.tts_model_key,
-        voice_id=agent.voice_id,
-        metadata_json={
-            "compliance": evaluation.context,
-            "variables": variables or {},
-            "simulated": False,
-        },
-    )
-    db.add(call)
-    await db.flush()
+) -> Call | None:
+    """Atomically check the tenant's concurrency ceiling and insert the call — or refuse.
 
-    db.add(
-        CallEvent(
-            call_id=call.id,
-            tenant_id=tenant.id,
-            event_type="queued",
-            offset_ms=0,
-            payload={
-                "to_number": call.to_number,
-                "agent_id": str(agent.id),
-                "compliance": evaluation.context,
-            },
-        )
-    )
+    The count and the insert happen in a single ``BEGIN IMMEDIATE`` transaction on a
+    dedicated connection. That is what closes the read-then-create race: two placements
+    racing each other cannot both observe free capacity and both insert, because the
+    immediate transaction serialises them and the second one's count sees the first
+    one's committed row. A plain read-then-insert (the previous shape) passes the check
+    twice under concurrency and overshoots the ceiling.
+
+    Returns ``None`` when the ceiling is already reached; the caller reports
+    ``concurrency_limit``. The caller's session must not be holding SQLite's write lock
+    when this runs — the worker's claim transaction, for example — because the immediate
+    transaction would then wait on the caller's own lock until the busy timeout. Commit
+    first.
+
+    ``agent`` may be ``None`` (a callback with no assigned agent still has to be able to
+    place its call); the agent-derived columns are then left null and the language comes
+    from the caller.
+
+    ``trunk_id`` is accepted for signature compatibility with the route payload; SIP is
+    out of scope, so it is not persisted (``calls`` has no trunk column).
+    """
+    limit = int(getattr(tenant, "max_concurrent_calls", 0) or 1)
+    engine = get_engine()
+    call_id: uuid.UUID | None = None
+
+    async with engine.connect() as conn:
+        # BEGIN IMMEDIATE takes SQLite's write lock before the count, so check-and-insert
+        # is one indivisible unit with respect to every other reserver.
+        await conn.exec_driver_sql("BEGIN IMMEDIATE")
+        try:
+            active = (
+                await conn.execute(
+                    select(func.count())
+                    .select_from(Call)
+                    .where(
+                        Call.tenant_id == tenant.id,
+                        Call.state.in_(
+                            [CallState.INITIALIZING, CallState.RINGING, CallState.ACTIVE]
+                        ),
+                    )
+                )
+            ).scalar_one()
+            if active >= limit:
+                await conn.rollback()
+                return None
+
+            queued = await conn.execute(
+                insert(Call).values(
+                    tenant_id=tenant.id,
+                    agent_id=agent.id if agent is not None else None,
+                    agent_version_id=agent.current_version_id if agent is not None else None,
+                    contact_id=contact_id,
+                    campaign_id=campaign_id,
+                    phone_number_id=phone_number_id,
+                    direction=CallDirection.OUTBOUND,
+                    state=CallState.INITIALIZING,
+                    from_number=from_number,
+                    to_number=evaluation.e164 or to_number,
+                    language=language or (agent.default_language if agent else None),
+                    prompt_hash=None,
+                    llm_model=agent.llm_model_key if agent else None,
+                    stt_model=agent.stt_model_key if agent else None,
+                    tts_model=agent.tts_model_key if agent else None,
+                    voice_id=agent.voice_id if agent else None,
+                    metadata_json={
+                        "compliance": evaluation.context,
+                        "variables": variables or {},
+                        "simulated": False,
+                    },
+                )
+            )
+            primary_key = queued.inserted_primary_key
+            if not primary_key:
+                raise RuntimeError("reservation inserted no call row")
+            call_id = primary_key[0]
+            await conn.execute(
+                insert(CallEvent).values(
+                    call_id=call_id,
+                    tenant_id=tenant.id,
+                    event_type="queued",
+                    offset_ms=0,
+                    payload={
+                        "to_number": evaluation.e164 or to_number,
+                        "agent_id": str(agent.id) if agent is not None else None,
+                        "compliance": evaluation.context,
+                    },
+                )
+            )
+            await conn.commit()
+        except BaseException:
+            await conn.rollback()
+            raise
+
+    # Re-read through the caller's session so the route gets a live ORM object. This read
+    # runs in autocommit (pysqlite opens no transaction for SELECTs), so it observes the
+    # row the reservation just committed without holding any lock.
+    call = (await db.execute(select(Call).where(Call.id == call_id))).scalar_one()
     return call
+
+
+# --------------------------------------------------------------------------------------
+# WhatsApp Business Calling placement (the main-channel dial path)
+# --------------------------------------------------------------------------------------
+
+
+async def place_whatsapp_call(
+    db: AsyncSession,
+    call: Call,
+    *,
+    answer_timeout: float = 25.0,
+    graph_client=None,
+) -> None:
+    """Place the reserved call through Meta's ``POST /calls`` (action connect).
+
+    Sequence: build the WebRTC offer → Graph connect → store the ``wacid`` →
+    wait for the SDP answer (local registry first, then the durable inbox, so
+    the webhook may land in another process) → hand it to the peer connection.
+
+    Raises ``WaCallError`` with the call row already marked FAILED — the caller
+    only fixes up its own queue bookkeeping. Nothing is ever reported as placed
+    unless Graph accepted it, and nothing stays "ringing" without an answer.
+    """
+    from app.services import wa_calling, wa_media
+
+    if call.to_number is None:
+        raise wa_calling.WaCallError("call has no destination number")
+
+    session = wa_media.AiortcSession(call.id)
+    wa_media.register_session(session)
+    try:
+        offer = await session.create_offer()
+        result = await wa_calling.place_outbound_call(
+            to=call.to_number,
+            sdp_offer=offer,
+            callback_data=str(call.id),
+            client=graph_client,
+        )
+    except BaseException:
+        wa_media.pop_session(call.id)
+        await session.close()
+        call.state = CallState.FAILED
+        call.failure_reason = "WhatsApp placement failed before Graph accepted the call"
+        call.ended_at = utcnow()
+        raise
+
+    call.wa_call_id = result.call_id
+    call.state = CallState.RINGING
+    if call.started_at is None:
+        call.started_at = utcnow()
+
+    try:
+        # Cross-process handshake: the webhook writes the answer to the durable
+        # inbox first, then tries the local registry — polling the inbox covers
+        # both cases, and deliver_answer applies it to our peer connection.
+        sdp = await wa_media.wait_for_answer_from_db(
+            call.id, timeout=answer_timeout
+        )
+        await wa_media.deliver_answer(call.id, sdp)
+    except Exception as exc:
+        logger.warning(
+            "whatsapp call handshake failed",
+            extra={"call": str(call.id), "error": str(exc)},
+        )
+        # Best-effort terminate for pricing accuracy; the call fails locally
+        # either way, so a Graph error here must not mask the real reason.
+        import contextlib
+
+        with contextlib.suppress(wa_calling.WaCallError):
+            await wa_calling.terminate_outbound_call(
+                call_id=result.call_id, client=graph_client
+            )
+        wa_media.pop_session(call.id)
+        await session.close()
+        call.state = CallState.FAILED
+        call.failure_reason = (
+            f"SDP answer not received within {answer_timeout:.0f}s — media handshake failed"
+        )
+        call.ended_at = utcnow()
+        raise wa_calling.WaCallError(call.failure_reason) from exc
 
 
 # --------------------------------------------------------------------------------------
@@ -411,45 +624,61 @@ async def run_text_simulation(
         .all()
     )
 
+    from typing import cast as _cast
+
+    from app.api.v1.agents import (
+        _build_retriever,
+        _load_active_agent,
+        _load_approved_examples,
+        _session_config,
+    )
     from app.services.tool_catalogue import get_tool_registry
+
+    # Disabled (archived) agents must not produce conversations anywhere.
+    await _load_active_agent(db, tenant.id, agent.id)
 
     registry = get_tool_registry()
     built = await build_router_for_tenant(db, tenant.id)
 
-    config = AgentSessionConfig(
-        agent_id=str(agent.id),
-        agent_name=agent.name,
-        tenant_id=str(tenant.id),
-        system_prompt=agent.system_prompt,
-        company_facts=agent.company_facts,
-        greeting=agent.greeting,
-        ending=agent.ending,
-        default_language=language or agent.default_language,
-        supported_languages=list(agent.supported_languages),
-        address_form=agent.address_form,
-        albanian_variant=agent.albanian_variant,
-        response_style=agent.response_style,
-        temperature=agent.temperature,
-        max_tokens=agent.max_tokens,
-        max_call_seconds=agent.max_call_seconds,
-        silence_timeout_seconds=agent.silence_timeout_seconds,
-        disclosure_required=agent.disclosure_required,
-        disclosure_text=agent.disclosure_text,
-        recording_notice_text=agent.recording_notice_text,
-        is_recording=False,  # a simulation records nothing
-        custom_vocabulary=list(agent.custom_vocabulary),
-        pronunciation_lexicon=dict(agent.pronunciation_lexicon),
-        timezone=agent.timezone,
-        enabled_tools=[b.tool_name for b in bindings],
-        permissions=frozenset({f"tool:{b.tool_name}" for b in bindings}),
+    # THE SAME builder the playground and the voice runtime use: business facts,
+    # instructions, playbook, model selection, tool bindings and permissions all
+    # reach the session — a simulation that ignored them would test nothing real.
+    principal = _cast(
+        "Any",
+        type(
+            "SimPrincipal",
+            (),
+            {"tenant_id": tenant.id, "permissions": frozenset()},
+        )(),
     )
+    # Trusted source: the VERIFIED customer record bound to this simulation
+    # (contact_id), never a model-generated number. No contact → None.
+    caller: str | None = None
+    if contact_id is not None:
+        from app.models.contact import Contact
+
+        contact = (
+            await db.execute(
+                select(Contact).where(
+                    Contact.id == contact_id, Contact.tenant_id == tenant.id
+                )
+            )
+        ).scalar_one_or_none()
+        if contact is not None and getattr(contact, "phone", None):
+            caller = str(contact.phone)
+    config = _session_config(agent, principal, bindings, caller_number=caller)
+    if language:
+        config.default_language = language
+    config.is_recording = False  # a simulation records nothing
+    config.approved_examples = await _load_approved_examples(db, tenant.id, agent.id)
 
     session = AgentSession(
         config,
         router=built.router,
         tools=registry,
+        retriever=await _build_retriever(db, tenant.id, agent.id),
         commercial_mode=settings.commercial_mode,
-        tool_services=build_tool_services(db, tenant.id),
+        tool_services=build_tool_services(db, tenant.id, timezone=agent.timezone),
     )
     session.start()
 
@@ -483,7 +712,9 @@ async def run_text_simulation(
     # than passed at construction because `Call` is created after `AgentSession` — and without the
     # call id a tool that records something has no timeline to record it on, which is how a
     # recorded complaint ended up as a claim with nothing behind it.
-    session.tool_services = build_tool_services(db, tenant.id, call_id=call.id)
+    session.tool_services = build_tool_services(
+        db, tenant.id, call_id=call.id, timezone=agent.timezone
+    )
 
     transcript = Transcript(call_id=call.id, tenant_id=tenant.id, language=config.default_language)
     db.add(transcript)

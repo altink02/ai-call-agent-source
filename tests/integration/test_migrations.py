@@ -173,3 +173,148 @@ def test_migration_matches_the_models(scratch_db: Path) -> None:
         "`alembic revision --autogenerate -m '<description>'`:\n"
         f"STDOUT:\n{check.stdout}\nSTDERR:\n{check.stderr}"
     )
+
+
+def test_upgrade_head_is_safe_on_existing_dev_lite_schema(scratch_db: Path) -> None:
+    """Owner databases were built by ``create_all`` before Alembic was stamped.
+
+    The owner SQLite file already contained the tables/columns/indexes of
+    e3b845b91a4f..p31a0bfref01 while alembic_version sat at 13d90e59be31.
+    Running ``alembic upgrade head`` there failed with "table call_permissions
+    already exists". Every revision must tolerate pre-existing objects.
+    """
+    import sqlite3
+
+    import sqlalchemy as sa
+    from app.models import Base
+
+    engine = sa.create_engine(f"sqlite:///{scratch_db.as_posix()}")
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+    con = sqlite3.connect(scratch_db)
+    try:
+        con.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        con.execute("INSERT INTO alembic_version (version_num) VALUES ('13d90e59be31')")
+        con.commit()
+    finally:
+        con.close()
+
+    result = _alembic("upgrade", "head", db_path=scratch_db)
+    assert result.returncode == 0, (
+        "alembic upgrade head failed on an existing create_all schema://n"
+        f"STDOUT://n{result.stdout}//nSTDERR://n{result.stderr}"
+    )
+    current = _alembic("current", db_path=scratch_db)
+    assert "v22train01" in (current.stdout + current.stderr)
+
+
+def test_v22_closes_nullable_json_drifts(scratch_db: Path) -> None:
+    """V2.2 A4 (V21-N8): the four nullable-JSON drifts are closed safely.
+
+    Reproduces the owner-database state: ``create_all`` originally built
+    ``agents.playbook/instructions/agent_rules`` and
+    ``provider_configs.last_inference`` while the models still declared them
+    nullable. The V2.2 migration must (a) keep every existing row, (b) flip
+    only the drifted columns to NOT NULL, and (c) leave ``alembic check``
+    clean afterwards.
+    """
+    import sqlite3
+
+    import sqlalchemy as sa
+    from app.models import Base
+
+    engine = sa.create_engine(f"sqlite:///{scratch_db.as_posix()}")
+    try:
+        Base.metadata.create_all(engine)
+    finally:
+        engine.dispose()
+
+    # Force the owner's drift: rebuild the two tables with NULLABLE JSON
+    # columns (SQLite cannot ALTER nullability in place).
+    con = sqlite3.connect(scratch_db)
+    try:
+        for table, columns in (
+            ("agents", ("playbook", "instructions", "agent_rules")),
+            ("provider_configs", ("last_inference",)),
+        ):
+            info = list(con.execute(f"PRAGMA table_info({table})"))
+            cols_sql = []
+            for c in info:
+                name, ctype, notnull, _dflt, _pk = c[1], c[2], c[3], c[4], c[5]
+                if name in columns:
+                    cols_sql.append(f'"{name}" {ctype}')  # drop NOT NULL
+                else:
+                    cols_sql.append(
+                        f'"{name}" {ctype} {"NOT NULL" if notnull else ""} '
+                        f'{"PRIMARY KEY" if _pk else ""}'.strip()
+                    )
+            con.execute(f"DROP TABLE {table}")
+            con.execute(f"CREATE TABLE {table} ({', '.join(cols_sql)})")
+            # one pre-existing row with NULL JSON columns (the owner state)
+            names_all = [c[1] for c in info]
+            values = []
+            for c in info:
+                name, notnull = c[1], c[3]
+                if name in columns:
+                    values.append("NULL")
+                elif notnull:
+                    values.append("'x'")
+                else:
+                    values.append("NULL")
+            con.execute(
+                f"INSERT INTO {table} "
+                f"({', '.join(chr(34) + n + chr(34) for n in names_all)}) "
+                f"VALUES ({', '.join(values)})"
+            )
+        con.execute("CREATE TABLE alembic_version (version_num VARCHAR(32) NOT NULL)")
+        con.execute("INSERT INTO alembic_version (version_num) VALUES ('adptvscn01')")
+        con.commit()
+    finally:
+        con.close()
+
+    up = _alembic("upgrade", "head", db_path=scratch_db)
+    assert up.returncode == 0, up.stderr
+
+    con = sqlite3.connect(scratch_db)
+    try:
+        for table, columns in (
+            ("agents", ("playbook", "instructions", "agent_rules")),
+            ("provider_configs", ("last_inference",)),
+        ):
+            info = {c[1]: c for c in con.execute(f"PRAGMA table_info({table})")}
+            for column in columns:
+                assert info[column][3] == 1, (
+                    f"{table}.{column} is still nullable after v22jsonnn01"
+                )
+            # every row still exists and the backfill wrote an empty object
+            rows = list(con.execute(f"SELECT {', '.join(columns)} FROM {table}"))
+            assert len(rows) == 1, f"{table}: pre-existing row lost in migration"
+            assert all(v == "{}" or v == {} for r in rows for v in r), (
+                f"{table}: NULL JSON not backfilled to {{}}"
+            )
+    finally:
+        con.close()
+
+
+
+def test_alembic_history_has_exactly_one_head(scratch_db: Path) -> None:
+    """Audit F14 — branch merges must not leave multiple heads.
+
+    Two heads mean ``alembic upgrade head`` refuses (or silently picks one)
+    and two deployments could diverge. This asserts the LINEAR history the
+    release contract assumes, without pinning a revision literal.
+    """
+    result = _alembic("heads", db_path=scratch_db)
+    assert result.returncode == 0, result.stderr
+    # `alembic heads` prints one "<revision> (head)" line per head
+    revision_heads = [
+        line.strip()
+        for line in (result.stdout + result.stderr).splitlines()
+        if "(head)" in line and line.strip()
+    ]
+    assert len(revision_heads) == 1, (
+        f"expected exactly one alembic head, found {len(revision_heads)}: "
+        f"{revision_heads}"
+    )

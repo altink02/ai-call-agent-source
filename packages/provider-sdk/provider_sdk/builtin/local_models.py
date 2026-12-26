@@ -18,8 +18,8 @@ Licence notes enforced in code:
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
-import shutil
 import time
 from collections.abc import AsyncIterator
 from pathlib import Path
@@ -40,10 +40,107 @@ from ..types import (
     ProviderKind,
 )
 from ..vad import SpeechState, VADFrame, VADProvider
+from .piper_worker import piper_command, piper_executable_ok
 
 # --------------------------------------------------------------------------------------
 # STT — faster-whisper
 # --------------------------------------------------------------------------------------
+
+
+#: One loaded Whisper model per (model, device, compute type, download root).
+#: Every request builds a fresh provider router, so without this cache each
+#: voice session / readiness call loaded another copy of the weights — on the
+#: owner's 4-thread machine that exhausted the commit limit and failed with
+#: "bad allocation" while an earlier copy was still alive.
+_WHISPER_MODEL_CACHE: dict[tuple[str, str, str, str | None], Any] = {}
+
+
+def reset_whisper_cache_for_tests() -> None:
+    _WHISPER_MODEL_CACHE.clear()
+
+
+def _clamp01(value: float) -> float:
+    return max(0.0, min(1.0, value))
+
+
+def composite_segment_confidence(
+    *,
+    avg_logprob: float | None,
+    no_speech_prob: float | None,
+    compression_ratio: float | None,
+    text: str,
+) -> float:
+    """Evidence-based per-segment confidence in [0, 1].
+
+    V2.2 audit C3: the old ``1 + avg_logprob/5`` mapped every realistic
+    logprob into 0.80-1.00, so the 0.55 gate accepted the garbled SQ/Gheg
+    transcriptions recorded in Round 3 (``avg_logprob`` -0.62...-1.0 scored
+    0.80-0.876 there). This composite keeps the calibrated logprob window
+    and multiplies in the other signals faster-whisper already reports:
+
+    * **avg_logprob** — Round-3 calibration: good DE/EN utterances measured
+      -0.24...-0.38, garbled SQ/Gheg -0.62...-1.0, so the decision edge sits
+      between them (linear 1.0 at >= -0.35 -> 0.0 at <= -0.90).
+    * **no_speech_prob** — silence/vad residue penalised (1.0 at <= 0.30,
+      0.0 at >= 0.65).
+    * **compression_ratio** — Whisper's own gibberish marker (looping text
+      compresses; 1.0 at <= 2.0, 0.0 at >= 3.0 — the classic 2.4 detector
+      lands mid-ramp).
+    * **repetition** — token-frequency runaway inside the segment ("po po
+      po po ..."), independent of compression.
+
+    The product (not an average) is deliberate: ONE collapsing signal must
+    drag the score under the gate; four healthy signals stay near 0.9. The
+    transcript-level echo/previous-turn guard lives in
+    ``app.voice.pipeline._transcript_verdict`` where the conversation state
+    is, and a detected-language mismatch is applied on the result by
+    :func:`apply_language_mismatch`.
+    """
+    # logprob factor (calibrated window)
+    lp = float(avg_logprob if avg_logprob is not None else 0.0)
+    lp_score = _clamp01((lp + 0.90) / 0.55)
+
+    # silence factor
+    nsp = float(no_speech_prob if no_speech_prob is not None else 0.0)
+    nsp_score = _clamp01((0.65 - nsp) / 0.35)
+
+    # gibberish/loop factor
+    cr = float(compression_ratio if compression_ratio is not None else 0.0)
+    # no reported ratio → no evidence → no penalty
+    cr_score = 1.0 if cr <= 0.0 else _clamp01((3.0 - cr) / 1.0)
+
+    # repetition factor from the text itself
+    tokens = str(text or "").casefold().split()
+    if len(tokens) < 4:
+        rep_score = 1.0
+    else:
+        top = max(tokens.count(t) for t in set(tokens))
+        rep_score = _clamp01((0.75 - (top / len(tokens))) / 0.42)
+
+    score = lp_score * nsp_score * cr_score * rep_score
+    return _clamp01(score)
+
+
+def apply_language_mismatch(
+    confidence: float,
+    *,
+    requested: str | None,
+    detected: str | None,
+    probability: float | None,
+) -> float:
+    """Penalise a confident WRONG-language decode (C3 language-mismatch).
+
+    When the caller asked for a language, the decoder confidently returned
+    another one, and the result still claims high probability, the
+    transcript is likely cross-language noise — scale the score down but
+    never to zero (mismatch alone is not proof of garbage).
+    """
+    if not requested or not detected or requested == detected:
+        return confidence
+    prob = float(probability if probability is not None else 0.0)
+    if prob < 0.6:
+        return confidence  # decoder itself is unsure about ITS language
+    return _clamp01(confidence * 0.75)
 
 
 class FasterWhisperSTT(STTProvider):
@@ -72,12 +169,19 @@ class FasterWhisperSTT(STTProvider):
         compute_type: str = "int8",
         download_root: str | None = None,
         language: str | None = None,
+        beam_size: int = 5,
+        cpu_threads: int = 0,
     ) -> None:
         self.model_size = model_size
         self.device = device
         self.compute_type = compute_type
         self.download_root = download_root
         self.default_language = language
+        #: V2.2 Phase B: configurable decoding beam (heuristic — see Settings
+        #: ``stt_beam_size``). 1 = greedy, the historical default elsewhere.
+        self.beam_size = max(1, int(beam_size))
+        #: V2.2 Phase B: CTranslate2 CPU threads (0 = library default).
+        self.cpu_threads = max(0, int(cpu_threads))
         self._model: Any = None
         self._load_error: str | None = None
 
@@ -109,6 +213,11 @@ class FasterWhisperSTT(STTProvider):
     def _ensure_model(self) -> Any:
         if self._model is not None:
             return self._model
+        key = (str(self.model_size), self.device, self.compute_type, self.download_root)
+        cached = _WHISPER_MODEL_CACHE.get(key)
+        if cached is not None:
+            self._model = cached
+            return cached
         if self._load_error:
             raise ProviderUnavailable(self._load_error, provider=self.name)
         try:
@@ -121,16 +230,24 @@ class FasterWhisperSTT(STTProvider):
             raise ProviderUnavailable(self._load_error, provider=self.name) from exc
 
         try:
-            self._model = WhisperModel(
+            kwargs: dict[str, Any] = {}
+            if self.cpu_threads > 0 and self.device == "cpu":
+                kwargs["cpu_threads"] = self.cpu_threads
+            model = WhisperModel(
                 self.model_size,
                 device=self.device,
                 compute_type=self.compute_type,
                 download_root=self.download_root,
+                **kwargs,
             )
         except Exception as exc:
+            # Never cache a load failure: it can be transient (e.g. temporary
+            # memory pressure) and the next session should be able to retry.
             self._load_error = f"could not load whisper model '{self.model_size}': {exc}"
             raise ProviderUnavailable(self._load_error, provider=self.name) from exc
-        return self._model
+        _WHISPER_MODEL_CACHE[key] = model
+        self._model = model
+        return model
 
     async def transcribe_segment(
         self,
@@ -151,7 +268,11 @@ class FasterWhisperSTT(STTProvider):
             segments, info = model.transcribe(
                 samples,
                 language=language or self.default_language,
-                beam_size=1,  # latency over marginal accuracy — this is a phone call
+                # Configurable beam (default 5): on the smallest Whisper model
+                # this is the cheapest accuracy gain for non-native/Bluetooth
+                # microphones (STT stays ~1-2 s for a short utterance on 4 CPU
+                # threads). See Settings `stt_beam_size`.
+                beam_size=self.beam_size,
                 vad_filter=False,  # we already segmented with our own VAD
                 condition_on_previous_text=False,  # prevents runaway repetition
                 initial_prompt=prompt or (", ".join(hotwords) if hotwords else None),
@@ -171,8 +292,16 @@ class FasterWhisperSTT(STTProvider):
                 text=segment.text.strip(),
                 start_ms=int(segment.start * 1000),
                 end_ms=int(segment.end * 1000),
-                # faster-whisper exposes avg_logprob; map it to a rough 0-1 confidence.
-                confidence=max(0.0, min(1.0, 1.0 + (segment.avg_logprob or 0.0) / 5.0)),
+                # V2.2 C3: calibrated composite (avg_logprob window from the
+                # Round-3 recordings × no_speech × compression × repetition)
+                # instead of the old 1 + avg_logprob/5 that scored garbled
+                # SQ/Gheg output 0.80–0.876.
+                confidence=composite_segment_confidence(
+                    avg_logprob=segment.avg_logprob,
+                    no_speech_prob=segment.no_speech_prob,
+                    compression_ratio=getattr(segment, "compression_ratio", None),
+                    text=segment.text,
+                ),
                 uncertain=bool(segment.no_speech_prob and segment.no_speech_prob > 0.5),
             )
             for segment in raw_segments
@@ -181,6 +310,15 @@ class FasterWhisperSTT(STTProvider):
         confidence = (
             sum(s.confidence or 0.0 for s in segments) / len(segments) if segments else None
         )
+        if confidence is not None:
+            # language mismatch (C3): a confident wrong-language decode is
+            # not trustworthy even when its logprob looks fine
+            confidence = apply_language_mismatch(
+                confidence,
+                requested=(language or self.default_language),
+                detected=getattr(info, "language", None),
+                probability=getattr(info, "language_probability", None),
+            )
 
         return TranscriptionResult(
             text=text,
@@ -193,6 +331,12 @@ class FasterWhisperSTT(STTProvider):
             provider=self.name,
             model=f"whisper-{self.model_size}",
         )
+
+    async def warmup(self) -> None:
+        """V2.2 Phase B optional preload: load the model (and its CTranslate2
+        graph) before the first utterance. Never downloads — if the model file
+        is absent this raises exactly like the first transcription would."""
+        self._ensure_model()
 
     async def health(self) -> HealthReport:
         try:
@@ -443,15 +587,39 @@ class PiperTTS(TTSProvider):
     ``piper`` and never links ``libpiper``; it spawns the ``piper`` executable and talks over
     stdin/stdout. That keeps the aggregation boundary clean (D-014).
 
+    Two modes (see :mod:`provider_sdk.builtin.piper_worker` for the verified protocol):
+
+    * ``persistent`` (default since the owner-machine acceptance run) — one long-lived
+      process per (voice, speed) reused across phrases through the process-wide worker
+      manager; warm synthesis measured at 161–210 ms vs 2167–3739 ms for legacy.
+    * ``legacy`` (rollback via ``PIPER_TTS_MODE=legacy``) — one fresh process per phrase;
+      the path that never depends on worker state.
+      Output granularity is **completed-phrase audio** chunked for transport — not
+      token-level streaming.
+
     For on-prem distribution where shipping the GPL binary would trigger source-disclosure
     obligations, use :class:`SherpaOnnxTTS` with the same ``.onnx`` voices instead.
     """
 
     name = "piper"
 
-    def __init__(self, *, executable: str = "piper", voices_dir: str = "models/piper") -> None:
+    def __init__(
+        self,
+        *,
+        executable: str = "piper",
+        voices_dir: str = "models/piper",
+        mode: str | None = None,
+        worker_idle_s: float | None = None,
+        temp_dir: str | None = None,
+    ) -> None:
+        from .piper_worker import resolve_mode
+
         self.executable = executable
         self.voices_dir = Path(voices_dir)
+        self.mode = resolve_mode(mode)
+        self._worker_idle_s = worker_idle_s
+        self._temp_dir = temp_dir or None
+        self._lease_token: int | None = None
 
     def info(self) -> ProviderInfo:
         return ProviderInfo(
@@ -515,7 +683,11 @@ class PiperTTS(TTSProvider):
         return voices
 
     async def synthesize_stream(self, request: SynthesisRequest) -> AsyncIterator[AudioChunk]:
-        if shutil.which(self.executable) is None:
+        if self.mode == "persistent":
+            async for chunk in self._synthesize_persistent(request):
+                yield chunk
+            return
+        if not piper_executable_ok(self.executable):
             raise ProviderUnavailable(
                 f"'{self.executable}' executable not found on PATH. Install Piper separately — it "
                 "is intentionally NOT a Python dependency of this project (GPL-3.0).",
@@ -528,17 +700,39 @@ class PiperTTS(TTSProvider):
 
         started = time.perf_counter()
         process = await asyncio.create_subprocess_exec(
-            self.executable,
-            "--model",
-            str(model_path),
-            "--output_raw",
-            "--length_scale",
-            str(round(1.0 / max(0.5, request.speed), 3)),
+            *piper_command(
+                self.executable,
+                "--model",
+                str(model_path),
+                "--output_raw",
+                "--length_scale",
+                str(round(1.0 / max(0.5, request.speed), 3)),
+            ),
             stdin=asyncio.subprocess.PIPE,
             stdout=asyncio.subprocess.PIPE,
             stderr=asyncio.subprocess.PIPE,
         )
-        stdout, _stderr = await process.communicate(request.text.encode("utf-8"))
+        try:
+            stdout, stderr = await process.communicate(request.text.encode("utf-8"))
+        except asyncio.CancelledError:
+            # Barge-in cancels the TTS task while Piper is still synthesising. On Windows
+            # cancelling communicate() alone leaves the child running and the caller waiting
+            # for the pipe to close; kill the child so cancellation is immediate.
+            with contextlib.suppress(ProcessLookupError, OSError):
+                process.kill()
+            with contextlib.suppress(Exception):
+                await asyncio.wait_for(process.wait(), timeout=1.0)
+            raise
+        if not stdout:
+            # Silence is not a valid synthesis result: surface the engine's stderr so the
+            # owner sees why the voice produced no audio (bad executable, missing model,
+            # crashed subprocess) instead of a silent empty turn.
+            detail = stderr.decode("utf-8", errors="replace").strip()[-400:]
+            raise ProviderUnavailable(
+                f"Piper produced no audio (exit code {process.returncode}): "
+                f"{detail or 'no error output'}",
+                provider=self.name,
+            )
 
         slice_bytes = request.sample_rate // 10 * 2
         for offset in range(0, len(stdout), slice_bytes):
@@ -550,9 +744,92 @@ class PiperTTS(TTSProvider):
             )
 
     async def health(self) -> HealthReport:
-        if shutil.which(self.executable) is None:
+        if not piper_executable_ok(self.executable):
             return HealthReport(state=HealthState.DOWN, detail=f"'{self.executable}' not on PATH")
+        if self.mode == "persistent":
+            from .piper_worker import get_piper_worker_manager
+
+            state = get_piper_worker_manager().state
+            # The process existing is NOT readiness — only a completed synthesis makes
+            # the worker "ready"; anything else is reported as-is.
+            detail = f"piper executable found; persistent worker state={state}"
+            if state == "failed":
+                return HealthReport(state=HealthState.DEGRADED, detail=detail)
+            return HealthReport(state=HealthState.HEALTHY, detail=detail)
         return HealthReport(state=HealthState.HEALTHY, detail="piper executable found")
+
+    # -- persistent mode ---------------------------------------------------------------
+
+    def _worker_spec(self, request: SynthesisRequest) -> Any:
+        from .piper_worker import WorkerSpec
+
+        model_path = self.voices_dir / f"{request.voice_id}.onnx"
+        return WorkerSpec(
+            executable=self.executable,
+            model_path=str(model_path),
+            length_scale=round(1.0 / max(0.5, request.speed), 3),
+        )
+
+    def _ensure_lease(self) -> None:
+        """Hold one conversation lease per provider instance (released in ``aclose``)."""
+        if self._lease_token is None:
+            from .piper_worker import get_piper_worker_manager
+
+            self._lease_token = get_piper_worker_manager().acquire_lease()
+
+    async def _synthesize_persistent(
+        self, request: SynthesisRequest
+    ) -> AsyncIterator[AudioChunk]:
+        from .piper_worker import get_piper_worker_manager
+
+        if not piper_executable_ok(self.executable):
+            raise ProviderUnavailable(
+                f"'{self.executable}' executable not found on PATH. Install Piper separately — it "
+                "is intentionally NOT a Python dependency of this project (GPL-3.0).",
+                provider=self.name,
+            )
+        spec = self._worker_spec(request)
+        if not Path(spec.model_path).exists():
+            raise ProviderUnavailable(f"voice model not found: {spec.model_path}", provider=self.name)
+        # One logical line per request: piper's stdin loop treats every newline as a new
+        # utterance, so multiline text must never leak in as untracked extra requests.
+        text = " ".join((request.text or "").split())
+        if not text:
+            raise ProviderUnavailable("no text to synthesise", provider=self.name)
+
+        self._ensure_lease()
+        manager = get_piper_worker_manager()
+        manager.configure(idle_close_s=self._worker_idle_s, temp_root=self._temp_dir)
+        started = time.perf_counter()
+        result = await manager.submit(
+            text=text,
+            spec=spec,
+            timeout_s=request.timeout_s,
+        )
+        if result.channels != 1:
+            raise ProviderUnavailable(
+                f"Piper output is not mono ({result.channels} channels) — refusing to "
+                "mislabel interleaved data as the browser's mono PCM stream",
+                provider=self.name,
+            )
+        slice_bytes = result.sample_rate // 10 * 2
+        data = result.data
+        for offset in range(0, len(data), slice_bytes):
+            yield AudioChunk(
+                data=data[offset : offset + slice_bytes],
+                sample_rate=result.sample_rate,
+                elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
+                is_final=offset + slice_bytes >= len(data),
+            )
+
+    async def aclose(self) -> None:
+        # The shared worker belongs to the process, not to this provider instance:
+        # releasing the lease lets the idle timer stop it; active sessions keep it warm.
+        if self._lease_token is not None:
+            from .piper_worker import get_piper_worker_manager
+
+            get_piper_worker_manager().release_lease()
+            self._lease_token = None
 
 
 __all__ = [

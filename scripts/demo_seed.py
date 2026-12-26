@@ -54,10 +54,11 @@ def demo_password() -> str:
             "DEMO_PASSWORD is not set.\n"
             "This script creates a throwaway account on a scratch database; it still will not\n"
             "carry a credential in the repository. Set one for this shell only:\n\n"
-            '  export DEMO_PASSWORD="$(python -c \'import secrets; print(secrets.token_urlsafe(18))\')"\n'
+            "  export DEMO_PASSWORD=\"$(python -c 'import secrets; print(secrets.token_urlsafe(18))')\"\n"
         )
         raise SystemExit(2)
     return value
+
 
 SYSTEM_PROMPT = (
     "Du bist eine professionelle, höfliche Telefonassistentin für ein deutschsprachiges "

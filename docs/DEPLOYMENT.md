@@ -3,6 +3,11 @@
 How to run this platform for real. Two paths: the **dev-lite** profile (no containers, no models)
 and the **container stack** (PostgreSQL, LiveKit, SIP, the app).
 
+> **V2.2 Phase F:** the end-to-end owner workflow (Ubuntu install, firewall,
+> backup scheduling, Windows↔Linux migration, honest NOT_RUN matrix) lives in
+> [`CLOUD_DEPLOYMENT.md`](CLOUD_DEPLOYMENT.md) — this document remains the
+> deep-dive reference it points to.
+
 Read [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) §1 first. If you are deploying on a machine without a
 CUDA GPU, you are deploying a **text-mode platform** — the voice stack will not run at
 conversational latency, and no amount of configuration changes that.
@@ -161,6 +166,32 @@ history — a state that is neither migrated nor un-migrated, fixable only by ha
 curl -s http://127.0.0.1:8000/api/v1/system/health | jq
 ```
 
+#### Fresh-clone verification gates (exact order)
+
+On a **fresh clone** the web gate order matters: `npx tsc --noEmit` reads
+`.next/types`, which only exists after a build. Running `tsc` first on a
+clean checkout fails with missing generated route types — that is an
+ordering artefact, not a type error. Always:
+
+```bash
+# backend
+.venv/bin/ruff check apps/api tests packages
+.venv/bin/python scripts/dev.py typecheck
+.venv/bin/python -m pytest tests/ -q -o addopts= -p no:randomly
+.venv/bin/python -m alembic upgrade head && .venv/bin/python -m alembic check
+
+# web — BUILD FIRST, then types, then tests
+cd apps/web && npm ci
+npm run build          # generates .next/types (and type-checks the app)
+npx tsc --noEmit       # clean only AFTER a build on a fresh clone
+npm test               # vitest run
+cd ../..
+```
+
+`python scripts/release_check_v2.py --revision <full-sha>` runs this same
+order for you (web: build → tsc → vitest) and records per-suite commands,
+timestamps, exit codes and test counts in the evidence JSON.
+
 A correctly-degraded deployment looks like this — and the reasons are the point:
 
 ```jsonc
@@ -255,6 +286,27 @@ gunzip -c backup-2026-09-18.sql.gz | docker compose exec -T postgres psql -U aic
 `SECRETS_ENCRYPTION_KEY` **must** be backed up separately. A database dump without it contains
 credentials that can never be decrypted.
 
+#### Scheduled `aca-backup` archives (cron)
+
+The portable full-instance archive (SQLite + knowledge files + manifests, see
+[`PORTABLE_BACKUP_AND_RESTORE.md`](PORTABLE_BACKUP_AND_RESTORE.md)) is created by
+`scripts/scheduled_backup.py` — the same service path as the console button, so a
+cron job and a manual backup are byte-comparable:
+
+```cron
+# /etc/cron.d/aica-backup — daily 03:17, keep 14 archives, alert on failure
+17 3 * * * aica cd /opt/ai-call-agent && .venv/bin/python scripts/scheduled_backup.py --keep 14 >> /var/log/aica-backup.log 2>&1
+```
+
+* `--keep N` prunes older `aca-backup-*.zip` files after a successful creation.
+* The script exits non-zero on failure so cron mail/monitoring sees it.
+* **Restore-test on a schedule too** — an untested backup is a rumour
+  (a dry-run restore against a scratch copy; see CLOUD_DEPLOYMENT §11).
+* Container deployments: run the same command on the host (the archive is
+  written to the mounted `data/backups/` volume) or schedule it inside the
+  `api` container — but never from two places at once (the restore/recreate
+  path takes a single-run lock).
+
 ### Retention
 
 `DEFAULT_RETENTION_DAYS=90` drives the retention purge job, which tombstones expired call audio and
@@ -263,6 +315,20 @@ records the purge in the audit log.
 **If audio is stored on external object storage, the purge removes the reference, not the bytes.**
 Configure a bucket lifecycle rule matching your retention window, or you will accumulate orphaned
 recordings. See [`KNOWN_ISSUES.md`](KNOWN_ISSUES.md) §5.4.
+
+### Piper TTS worker temp directory
+
+Persistent-mode Piper synthesis streams WAV files through a **private temp
+root** (`PIPER_WORKER_TEMP_DIR`, settings `piper_worker_temp_dir`):
+
+* Empty (default) → the system temp directory.
+* Set it to a **local** disk path (never a network or synced drive such as
+  LucidLink/OneDrive): synthesis latency and file locking both suffer on
+  network mounts, and the worker only ever cleans up its own files there.
+* The directory is created on demand; give it the same free space you would
+  give the audio cache (a long call's phrases are kilobytes each).
+* `PIPER_TTS_MODE=legacy` (one process per phrase, no shared temp files)
+  remains the documented rollback path — see `docs/VOICE_PROFILING.md`.
 
 ### Logs
 
@@ -354,3 +420,58 @@ connected to**; TLS termination is documented but unverified; the dashboard does
 The compose file's image tags were resolved against live registries rather than guessed, and the
 configuration is written from the upstream documentation — but **the stack has not been run**. Treat
 §3 as a careful design, not a rehearsal.
+
+---
+
+## 9. Upgrade and rollback (V2 release contract)
+
+Every release is a git revision plus an alembic head. Upgrade and rollback
+are both rehearsed operations — never improvise one under pressure.
+
+### Upgrade (previous release → new release)
+
+1. **Stop writes.** Stop the app containers / dev servers so no migration
+   runs against live traffic.
+2. **Back up the database first** (Section 5 → Backups). For SQLite copy the
+   file while WAL-safe; for Postgres take a logical dump. Name it with the
+   OLD revision: `<db>.pre-<old-sha>`.
+3. **Fetch the new revision** and check out the release tag/SHA:
+   `git fetch origin && git checkout <new-sha>` — never force-push over a
+   release; never `git checkout` a dirty tree (commit or stash first).
+4. **Install dependencies** exactly as the release records them
+   (`uv sync` / `npm ci` — lockfiles are part of the release).
+5. **Run migrations:** `alembic upgrade head`. Read the migration list first
+   (`alembic history`) — migrations are additive; destructive ones require a
+   note in the release manifest.
+6. **Start the stack** and run the release gate:
+   `python scripts/release_check_v2.py --revision <new-sha>`
+   The runner executes the suites itself — required: `lint`, `types`,
+   `tests` (backend pytest, test count parsed from its output), `alembic`;
+   the web suites (`build` → `tsc` → `vitest`) run by default
+   (`--no-web` skips them and records the skip); `--suite api` adds live
+   HTTP probes. Evidence is written only after every suite finished, and
+   `all_ok` requires HEAD == expected, a clean tree, remote HEAD == tested
+   HEAD, all required suites green and a non-zero test count.
+7. **Smoke:** `/system/health` ok, login works, one agent opens in Studio,
+   one evaluation run lists.
+
+### Rollback (new → previous known-good)
+
+1. **Stop the app** (same as upgrade step 1).
+2. **Check out the previous revision:** `git checkout <old-sha>`.
+3. **Restore dependencies** for that revision (`uv sync` / `npm ci`).
+4. **Migrate DOWN only if the release shipped a downgrade script:**
+   `alembic downgrade -1` per step back to the old head. If a migration has
+   no `downgrade()` (data-destructive forward steps), do NOT run blind
+   downgrades — restore the pre-upgrade database backup from step 2 of the
+   upgrade instead. The backup is the guaranteed rollback path.
+5. **Start the stack**, rerun `release_check_v2.py --revision <old-sha>`.
+6. Record the incident: which revision, why, whether the DB was restored.
+
+### Rules
+
+* The **database backup is the only guaranteed data rollback**; alembic
+  downgrades are best-effort and must be listed in the release manifest.
+* Never mix revisions between API and web — they deploy as one unit.
+* Never run migrations from two releases at once (rolling deploys are out of
+  scope for this single-host product).

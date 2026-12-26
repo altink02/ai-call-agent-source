@@ -63,6 +63,9 @@ class ToolResult(BaseModel):
     spoken: str | None = None
     duration_ms: float = 0.0
     simulated: bool = False
+    #: Machine-readable failure kind (e.g. ``confirmation_required``) so the
+    #: executor can react structurally instead of matching error strings.
+    error_code: str | None = None
 
 
 class ToolContext(BaseModel):
@@ -76,7 +79,19 @@ class ToolContext(BaseModel):
     contact_id: str | None = None
     campaign_id: str | None = None
     language: str = "de"
+    #: Business timezone of the agent — tools render stored instants for the
+    #: caller in this zone (storage itself stays UTC).
+    timezone: str = "UTC"
     caller_number: str | None = None
+    #: V2.2 A1 (V21-N1/N3): normalized digit strings a telephone destination
+    #: may match — the calling line, every ≥5-digit run in the caller's own
+    #: transcript this session, and the linked contact record's stored numbers.
+    #: Empty when provenance is not enforced (direct registry calls in tests).
+    authorized_phones: frozenset[str] = Field(default_factory=frozenset)
+    #: True for live conversation sessions: consequential telephone arguments
+    #: MUST match `authorized_phones`. A generic confirmation can never
+    #: authorize a fabricated number (server-side check, not prompt trust).
+    provenance_enforced: bool = False
     #: Granted permissions for the current actor (agent bindings ∩ tenant permissions).
     permissions: frozenset[str] = frozenset()
     confirmed: bool = False
@@ -202,6 +217,23 @@ class ToolRegistry:
         except KeyError as exc:
             raise ToolNotFound(name) from exc
 
+    def validate_arguments(self, name: str, arguments: dict[str, Any]) -> str | None:
+        """Validate arguments against the declared schema without executing anything.
+
+        Returns an error message when invalid, ``None`` when the arguments are acceptable.
+        Used by the conversation layer to validate a proposed action BEFORE asking the
+        caller to confirm it, so an invalid proposal never becomes a pending action.
+        """
+        try:
+            definition = self.get(name)
+        except ToolNotFound:
+            return f"unknown tool '{name}'"
+        try:
+            _validate_arguments(definition.parameters, arguments)
+        except ToolArgumentError as exc:
+            return str(exc)
+        return None
+
     def all(self) -> list[ToolDefinition]:
         return sorted(self._tools.values(), key=lambda t: t.name)
 
@@ -248,20 +280,24 @@ class ToolRegistry:
                 duration_ms=_ms(started),
             )
 
-        # 2. Confirmation gate for side-effecting tools.
-        if definition.requires_confirmation and not context.confirmed:
-            return ToolResult(
-                ok=False,
-                error="caller confirmation required before this action can run",
-                spoken="Soll ich das für Sie erledigen? / Shall I go ahead with that?",
-                duration_ms=_ms(started),
-            )
-
-        # 3. Argument validation against the declared JSON Schema.
+        # 2. Argument validation against the declared JSON Schema. Runs BEFORE the
+        #    confirmation gate so a pending action is only ever created from a
+        #    validated argument set (an invalid proposal must fail as invalid, not
+        #    silently become "awaiting confirmation").
         try:
             _validate_arguments(definition.parameters, arguments)
         except ToolArgumentError as exc:
             return ToolResult(ok=False, error=str(exc), duration_ms=_ms(started))
+
+        # 3. Confirmation gate for side-effecting tools.
+        if definition.requires_confirmation and not context.confirmed:
+            return ToolResult(
+                ok=False,
+                error="caller confirmation required before this action can run",
+                error_code="confirmation_required",
+                spoken="Soll ich das für Sie erledigen? / Shall I go ahead with that?",
+                duration_ms=_ms(started),
+            )
 
         # 4. Declared-but-unimplemented tools must fail honestly rather than pretend.
         if not definition.callable:

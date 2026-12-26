@@ -24,7 +24,8 @@ import {
   translator,
 } from "./dictionaries";
 
-export const LOCALE_COOKIE = "aca_locale";
+export { LOCALE_COOKIE } from "./i18n-cookie";
+import { LOCALE_COOKIE } from "./i18n-cookie";
 
 export async function resolveLocale(): Promise<Locale> {
   const store = await cookies();

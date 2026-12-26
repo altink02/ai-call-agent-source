@@ -1,0 +1,14 @@
+{
+ "modes": true,
+ "fill": "ok",
+ "saveClicked": "Save scenario",
+ "scenarioVisible": true,
+ "toolModeChecked": false,
+ "runClicked": "Run simulation",
+ "runWaitMs": 14701,
+ "resultsText": "Results",
+ "rerunClicked": "Run again",
+ "deleteClicked": "Delete",
+ "scenarioStillVisible": false,
+ "problems": []
+}

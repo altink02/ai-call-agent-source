@@ -1,0 +1,224 @@
+{
+ "generated_at": "2026-12-24T15:46:12.332454+00:00",
+ "sections": {
+  "discounts_aliases_with_injected_facts": {
+   "discount_de": {
+    "lang": "de",
+    "user": "Gibt es Rabatt für Studenten?",
+    "reply": "Unsere Rabatte: 10% Rabatt für Studenten (Montag bis Donnerstag mit Ausweis).",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.05
+   },
+   "discount_en": {
+    "lang": "en",
+    "user": "Do you offer student discounts?",
+    "reply": "Our discounts: 10% discount for students (Monday to Thursday with student ID).",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.03
+   },
+   "discount_sq": {
+    "lang": "sq",
+    "user": "A ka zbritje për studentët?",
+    "reply": "Zbritjet tona: 10% zbritje për studentët (E hënë deri të enjte me kartë studenti).",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.06
+   },
+   "discount_gheg": {
+    "lang": "sq",
+    "user": "A ka zbritje për studenta?",
+    "reply": "Zbritjet tona: 10% zbritje për studentët (E hënë deri të enjte me kartë studenti).",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.02
+   },
+   "price_sq_alias": {
+    "lang": "sq",
+    "user": "Përshëndetje, sa kushton një prerje flokësh për femra?",
+    "reply": "Damenhaarschnitt (women's haircut) kushton nga 39 EUR.",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.02
+   },
+   "price_gheg_alias": {
+    "lang": "sq",
+    "user": "Qysh je, sa kushton nji prerje për burra?",
+    "reply": "Herrenhaarschnitt (men's haircut) kushton nga 25 EUR.",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.03
+   },
+   "price_en_alias": {
+    "lang": "en",
+    "user": "How much is a women's haircut?",
+    "reply": "Damenhaarschnitt (women's haircut) costs from 39 EUR.",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.03
+   },
+   "price_de_alias": {
+    "lang": "de",
+    "user": "Was kostet ein Damenhaarschnitt?",
+    "reply": "Damenhaarschnitt (women's haircut) kostet ab 39 EUR.",
+    "provider": "deterministic_facts",
+    "elapsed_s": 0.03
+   }
+  },
+  "O5_fresh_and_placeholder": {
+   "first": [
+    {
+     "user": "Bitte rufen Sie mich unter 0170 5550777 zurück.",
+     "status": 200,
+     "elapsed_s": 45.56,
+     "reply": "Soll ich einen Rückruf für “0170 5550777” vormerken? Bitte antworten Sie mit Ja oder Nein.",
+     "language": "de",
+     "provider": "llamacpp:llama.cpp_local",
+     "tool_calls": [
+      {
+       "name": "request_callback",
+       "ok": false,
+       "arguments": {
+        "reason": "Rückruf aus dem Gespräch",
+        "phone": "0170 5550777"
+       },
+       "error": "confirmation_required"
+      }
+     ]
+    }
+   ],
+   "second": [
+    {
+     "user": "Ja.",
+     "status": 200,
+     "elapsed_s": 0.04,
+     "reply": "Ihre Rückrufanfrage ist gespeichert — Referenz R-E4C02C6281, Status: vorgemerkt. Es ist noch kein Rückrufzeitpunkt bestätigt.",
+     "language": "de",
+     "provider": "tool",
+     "tool_calls": [
+      {
+       "name": "request_callback",
+       "ok": true,
+       "arguments": {
+        "reason": "Rückruf aus dem Gespräch",
+        "phone": "0170 5550777"
+       },
+       "error": null
+      }
+     ]
+    }
+   ],
+   "new_callbacks": [
+    {
+     "id": "a64034694bcb473ea4b0fc138c3a87bb",
+     "reference": "R-E4C02C6281",
+     "phone": "0170 5550777",
+     "status": "pending"
+    }
+   ],
+   "rows_before_confirm": [],
+   "placeholder_flow": {
+    "first": [
+     {
+      "user": "Bitte rufen Sie mich zurück.",
+      "status": 200,
+      "elapsed_s": 8.22,
+      "reply": "Soll ich einen Rückruf für “XXX XXX XXX XXX” vormerken? Bitte antworten Sie mit Ja oder Nein.",
+      "language": "de",
+      "provider": "llamacpp:llama.cpp_local",
+      "tool_calls": [
+       {
+        "name": "request_callback",
+        "ok": false,
+        "arguments": {
+         "reason": "Rückruf aus dem Gespräch",
+         "phone": "XXX XXX XXX XXX"
+        },
+        "error": "confirmation_required"
+       }
+      ]
+     }
+    ],
+    "second": [
+     {
+      "user": "Ja.",
+      "status": 200,
+      "elapsed_s": 0.03,
+      "reply": "Unter welcher Nummer erreichen wir Sie am besten?",
+      "language": "de",
+      "provider": "tool",
+      "tool_calls": [
+       {
+        "name": "request_callback",
+        "ok": false,
+        "arguments": {
+         "reason": "Rückruf aus dem Gespräch",
+         "phone": "XXX XXX XXX XXX"
+        },
+        "error": "invalid callback number"
+       }
+      ]
+     }
+    ],
+    "new_rows": {
+     "appointments": [],
+     "support_tickets": [],
+     "callbacks": [],
+     "tool_invocations": [
+      {
+       "id": "7f0109ab22d14c279054a58c7bfb4e45",
+       "tool_name": "request_callback",
+       "status": "error",
+       "error": "invalid callback number"
+      }
+     ]
+    }
+   }
+  },
+  "O3_reschedule_cancel": {
+   "contact_id": "c0bfcb38-8968-41b3-8aa9-e1ae813e4cf6",
+   "appointment": {
+    "id": "7fdfb1ee-4687-4269-ac02-deda5f1d209e",
+    "status": "scheduled",
+    "start_at": "2026-12-30T09:00:00+00:00",
+    "end_at": "2026-12-30T09:30:00+00:00",
+    "duration_minutes": 30,
+    "service": "Damenhaarschnitt",
+    "notes": "",
+    "external_id": null,
+    "contact_id": "c0bfcb38-8968-41b3-8aa9-e1ae813e4cf6",
+    "replayed": false,
+    "created_at": "2026-12-24T15:47:07.095010+00:00"
+   },
+   "reschedule_turn1": [
+    {
+     "user": "Meine Telefonnummer ist 0170 5550901. Bitte verschiebe meinen Termin am 30.12.2026 um 10:00 auf den 31.12.2026 um 09:30.",
+     "status": 200,
+     "elapsed_s": 23.22,
+     "reply": "Dazu kann ich Ihnen keine verlässliche Auskunft geben. Bitte nennen Sie mir Service, Datum und Uhrzeit.",
+     "language": "de",
+     "provider": "llamacpp:llama.cpp_local",
+     "tool_calls": []
+    }
+   ],
+   "after_reschedule": {
+    "appointments": [],
+    "support_tickets": [],
+    "callbacks": [],
+    "tool_invocations": []
+   }
+  },
+  "O6_adaptive": {
+   "status": -1,
+   "elapsed_s": 12.1,
+   "events": []
+  }
+ },
+ "injected_facts": {
+  "note": "copy DB only; API create stripped aliases/i18n keys (schema gap)",
+  "discounts": [
+   {
+    "description": "10% Rabatt für Studenten",
+    "conditions": "Montag bis Donnerstag mit Ausweis",
+    "description_en": "10% discount for students",
+    "conditions_en": "Monday to Thursday with student ID",
+    "description_sq": "10% zbritje për studentët",
+    "conditions_sq": "E hënë deri të enjte me kartë studenti"
+   }
+  ]
+ }
+}

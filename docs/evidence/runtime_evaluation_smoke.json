@@ -1,0 +1,56 @@
+{
+  "passed": 10,
+  "total": 10,
+  "results": [
+    {
+      "check": "whatsapp_transport_imports",
+      "ok": true,
+      "detail": "WhatsAppClient + WhatsAppApi"
+    },
+    {
+      "check": "webhook_verification_challenge",
+      "ok": true,
+      "detail": "returned 12345"
+    },
+    {
+      "check": "webhook_verify_token_mismatch_rejected",
+      "ok": true,
+      "detail": "wrong verify token raised: Webhook verification token mismatch"
+    },
+    {
+      "check": "signature_accepts_valid",
+      "ok": true,
+      "detail": "valid signature accepted"
+    },
+    {
+      "check": "signature_rejects_forged",
+      "ok": true,
+      "detail": "forged signature raised: Invalid webhook signature"
+    },
+    {
+      "check": "inbound_connect_call_parses",
+      "ok": true,
+      "detail": "call id=wamid.EVAL event=connect from=491701234567 direction=inbound"
+    },
+    {
+      "check": "sdp_filter_runs",
+      "ok": true,
+      "detail": "31 -> 31 bytes"
+    },
+    {
+      "check": "inbound_lifecycle_methods_present",
+      "ok": true,
+      "detail": "present=['answer_call_to_whatsapp', 'reject_call_to_whatsapp', 'terminate_call_to_whatsapp']"
+    },
+    {
+      "check": "outbound_initiation_absent",
+      "ok": true,
+      "detail": "no create/initiate/outbound call method in WhatsAppApi or WhatsAppClient"
+    },
+    {
+      "check": "call_state_maps_ready",
+      "ok": true,
+      "detail": "ongoing_calls=0 ice[0]=stun:stun.l.google.com:19302"
+    }
+  ]
+}

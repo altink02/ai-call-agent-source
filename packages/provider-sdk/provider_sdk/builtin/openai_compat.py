@@ -132,9 +132,22 @@ class _BaseHTTP:
             await self._client.aclose()
         self._client = None
 
-    def _map_error(self, exc: Exception) -> Exception:
+    def _effective_timeout(self, request_timeout_s: float | None) -> float:
+        """The provider's configured timeout is a floor, never overridden by the request default.
+
+        ``LLMRequest.timeout_s`` defaults to 20 s, which is far too short for a CPU-only
+        llama.cpp server prefilling a ~1,700-token agent prompt (~25-30 s). Using the request
+        value directly silently cut the call off and fell back to the scripted LLM even though
+        the operator had configured a longer timeout on the provider row.
+        """
+        return max(request_timeout_s or 0.0, self.timeout_s)
+
+    def _map_error(self, exc: Exception, *, timeout_s: float | None = None) -> Exception:
         if isinstance(exc, httpx.TimeoutException):
-            return ProviderTimeout(f"timeout after {self.timeout_s}s", provider=self.provider_name)
+            return ProviderTimeout(
+                f"timeout after {timeout_s if timeout_s is not None else self.timeout_s}s",
+                provider=self.provider_name,
+            )
         if isinstance(exc, httpx.ConnectError):
             return ProviderUnavailable(
                 f"cannot reach {self.base_url} — is the server running?",
@@ -236,15 +249,16 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
     async def generate(self, request: LLMRequest) -> LLMResponse:
         started = time.perf_counter()
         client = await self.client()
+        timeout_s = self._effective_timeout(request.timeout_s)
         try:
             response = await client.post(
                 "/chat/completions",
                 json=self._payload(request, stream=False),
-                timeout=request.timeout_s or self.timeout_s,
+                timeout=timeout_s,
             )
             response.raise_for_status()
         except Exception as exc:
-            raise self._map_error(exc) from exc
+            raise self._map_error(exc, timeout_s=timeout_s) from exc
 
         body = response.json()
         choice = (body.get("choices") or [{}])[0]
@@ -294,15 +308,18 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
     async def stream(self, request: LLMRequest) -> AsyncIterator[LLMChunk]:
         started = time.perf_counter()
         client = await self.client()
+        timeout_s = self._effective_timeout(request.timeout_s)
         tool_buffer: dict[int, dict[str, Any]] = {}
         first_token_ms: float | None = None
+        yielded_tool_calls = False
+        last_finish_reason: str | None = None
 
         try:
             async with client.stream(
                 "POST",
                 "/chat/completions",
                 json=self._payload(request, stream=True),
-                timeout=request.timeout_s or self.timeout_s,
+                timeout=timeout_s,
             ) as response:
                 if response.status_code >= 400:
                     body = (await response.aread()).decode("utf-8", "replace")[:500]
@@ -356,6 +373,8 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
                             slot["arguments"] += fn["arguments"]
 
                     finish_reason = choice.get("finish_reason")
+                    if finish_reason:
+                        last_finish_reason = finish_reason
                     if text and first_token_ms is None:
                         first_token_ms = elapsed
 
@@ -384,6 +403,7 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
                         )
 
                     if finish_reason == "tool_calls":
+                        yielded_tool_calls = True
                         for index in sorted(tool_buffer):
                             slot = tool_buffer[index]
                             arguments_raw = slot["arguments"] or "{}"
@@ -400,10 +420,36 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
                                 ),
                                 elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
                             )
+
+                # V2.3 B2: some compatible servers end the stream without an
+                # explicit "tool_calls" finish (usage-only final chunk, then
+                # [DONE]).  Their buffered calls used to be silently lost —
+                # the model appeared to ignore the tool API entirely.  Yield
+                # complete buffered calls once, unless generation was cut
+                # off by length (partial arguments are never executed).
+                if not yielded_tool_calls and tool_buffer and last_finish_reason != "length":
+                    for index in sorted(tool_buffer):
+                        slot = tool_buffer[index]
+                        arguments_raw = slot["arguments"] or "{}"
+                        try:
+                            parsed = json.loads(arguments_raw)
+                        except json.JSONDecodeError:
+                            continue  # incomplete JSON without a tool_calls finish: drop
+                        if not isinstance(parsed, dict):
+                            continue
+                        yield LLMChunk(
+                            tool_call_delta=ToolCall(
+                                id=slot["id"] or f"call_{index}",
+                                name=slot["name"],
+                                arguments=parsed,
+                                raw_arguments=arguments_raw,
+                            ),
+                            elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
+                        )
         except ProviderCancelled:
             raise
         except Exception as exc:
-            raise self._map_error(exc) from exc
+            raise self._map_error(exc, timeout_s=timeout_s) from exc
 
     async def health(self) -> HealthReport:
         return await self._ping("/models")

@@ -1,0 +1,568 @@
+{
+ "label": "interrupt",
+ "wav": "C:\\Users\\panti\\WorkBuddy AI\\spaces\\2026_12_21_14-29-12\\fake_mic\\interrupt.wav",
+ "language": "de",
+ "voice": "de_DE-thorsten-medium",
+ "startedAt": "2026-12-22T16:10:51.938Z",
+ "samples": [
+  {
+   "t": 2,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 4,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 6,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 8,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\n\nListening… say something like “Guten Tag, wann haben Sie samstags geöffnet?”\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 10,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 12,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 14,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 16,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 18,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 20,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 22,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 24,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 26,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 28,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 30,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 32,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 34,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 36,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 38,
+   "pill": null,
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 0,
+    "ctxState": "running",
+    "playedSamples": 0
+   },
+   "wsBinaryFrames": 0,
+   "wsBinaryBytes": 0
+  },
+  {
+   "t": 40,
+   "pill": "Speaking",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 38,
+    "ctxState": "running",
+    "playedSamples": 90880
+   },
+   "wsBinaryFrames": 38,
+   "wsBinaryBytes": 181761
+  },
+  {
+   "t": 42,
+   "pill": "Speaking",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 38,
+    "ctxState": "running",
+    "playedSamples": 90880
+   },
+   "wsBinaryFrames": 38,
+   "wsBinaryBytes": 181761
+  },
+  {
+   "t": 44,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 46,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 48,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 50,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 52,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 54,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 56,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  },
+  {
+   "t": 58,
+   "pill": "Listening",
+   "transcript": "LIVE TRANSCRIPT\nDE · de_DE-thorsten-medium · Draft\nYOU\n\nWann haben Sie samstags geöffnet?\n\nYOU\n\nWas kostet eine Dauer Welle bei Ihnen?\n\nASSISTANT · LLAMACPP:LLAMA.CPP_LOCAL / QWEN3\n\nSamstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?\n\n",
+   "diag": "Menu\nOverview\nAgents\nConversations\nContacts\nCampaigns\nSettings",
+   "audio": {
+    "contexts": 1,
+    "sourcesStarted": 54,
+    "ctxState": "running",
+    "playedSamples": 128256
+   },
+   "wsBinaryFrames": 54,
+   "wsBinaryBytes": 256515
+  }
+ ],
+ "languageSet": "de",
+ "voiceSet": "de_DE-thorsten-medium",
+ "voiceOptions": [
+  "",
+  "de_DE-kerstin-low",
+  "de_DE-thorsten-medium",
+  "en_US-joe-medium",
+  "en_US-ljspeech-medium",
+  "sq_AL-edon-medium"
+ ],
+ "startClicked": true,
+ "ended": true,
+ "problems": [],
+ "wsEvents": [
+  {
+   "type": "session",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Wann haben Sie samstags geöffnet?",
+   "message": "",
+   "utt": 1,
+   "stt_ms": 6814.6
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "audio_stop",
+   "text": "",
+   "reason": "barge_in",
+   "message": "",
+   "utt": 2
+  },
+  {
+   "type": "state",
+   "state": "interrupted",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "understanding",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "user",
+   "text": "Was kostet eine Dauer Welle bei Ihnen?",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 3839.9
+  },
+  {
+   "type": "state",
+   "state": "thinking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "transcript",
+   "role": "assistant",
+   "text": "Samstag ist die Öffnung von 09:00 bis 14:00. Was kostet eine Dauer Welle?",
+   "message": "",
+   "utt": 3
+  },
+  {
+   "type": "state",
+   "state": "speaking",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 3839.9,
+   "ttft_ms": 13575.3,
+   "first_audio_ms": 26290.2,
+   "total_ms": 26290.2
+  },
+  {
+   "type": "audio_end",
+   "text": "",
+   "message": "",
+   "utt": 3
+  },
+  {
+   "type": "turn_metrics",
+   "text": "",
+   "message": "",
+   "utt": 3,
+   "stt_ms": 3839.9,
+   "ttft_ms": 13575.3,
+   "first_audio_ms": 26290.2,
+   "total_ms": 30685.4
+  },
+  {
+   "type": "state",
+   "state": "listening",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "speech_start",
+   "text": "",
+   "message": ""
+  },
+  {
+   "type": "state",
+   "state": "disconnected",
+   "text": "",
+   "message": ""
+  }
+ ],
+ "wsBinaryFrames": 54,
+ "wsBinaryBytes": 256515
+}

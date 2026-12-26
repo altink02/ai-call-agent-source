@@ -20,6 +20,9 @@ dependencies = [
     "pyjwt>=2.9",
     "cryptography>=43.0",
     "httpx>=0.27",
+    # WebRTC offer/answer for WhatsApp Business Calling (main channel). BSD-3;
+    # wheels install cleanly, and readiness (wa_calling) reports honestly if absent.
+    "aiortc>=1.14",
     "structlog>=24.4",
     "slowapi>=0.1.9",
     "email-validator>=2.2",

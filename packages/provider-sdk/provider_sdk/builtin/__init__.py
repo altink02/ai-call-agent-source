@@ -262,6 +262,12 @@ def build_provider(provider_type: str, config: dict[str, Any]) -> Any:
             compute_type=config.get("compute_type", "int8"),
             download_root=config.get("download_root"),
             language=config.get("language"),
+            beam_size=int(
+                config["beam_size"] if config.get("beam_size") is not None else 5
+            ),
+            cpu_threads=int(
+                config["cpu_threads"] if config.get("cpu_threads") is not None else 0
+            ),
         )
 
     if key == "openai_compatible_stt":
@@ -288,6 +294,9 @@ def build_provider(provider_type: str, config: dict[str, Any]) -> Any:
         return PiperTTS(
             executable=config.get("executable", "piper"),
             voices_dir=config.get("voices_dir", "models/piper"),
+            mode=config.get("mode"),
+            worker_idle_s=config.get("worker_idle_s"),
+            temp_dir=config.get("temp_dir"),
         )
 
     if key == "openai_compatible_tts":

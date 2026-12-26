@@ -141,6 +141,11 @@ export interface HardwareResponse {
   degraded_reasons: string[];
 }
 
+export interface ChannelReadiness {
+  ready: boolean;
+  detail: string;
+}
+
 export interface CapabilitiesResponse {
   profile: string;
   degraded: boolean;
@@ -151,6 +156,51 @@ export interface CapabilitiesResponse {
   livekit_enabled: boolean;
   sip_enabled: boolean;
   local_models_installed: string[];
+  channels: Record<string, ChannelReadiness>;
+}
+
+export interface ReportsOverview {
+  range: { from: string; to: string; agent_id: string | null; is_default: boolean };
+  conversations: {
+    total: number;
+    inbound: number;
+    outbound: number;
+    answered: number;
+    answer_rate: number | null;
+    average_duration_seconds: number | null;
+    successful: number;
+    failures: number;
+    transfers: number;
+  };
+  outcomes: Record<string, number>;
+  languages: Record<string, number>;
+  appointments: { total: number; by_status: Record<string, number> };
+  tickets: { total: number; by_status: Record<string, number> };
+  callbacks: { total: number; by_status: Record<string, number> };
+  tools: {
+    total: number;
+    success: number;
+    failure: number;
+    success_rate: number | null;
+    average_duration_ms: number | null;
+    by_name: Record<string, { count: number; success: number; failure: number }>;
+  };
+  business_actions: { total: number; by_resource: Record<string, number> };
+  agents: Array<{
+    agent_id: string;
+    name: string;
+    calls: number;
+    successful: number;
+    success_rate: number | null;
+    average_duration_seconds: number | null;
+  }>;
+  simulations: {
+    total: number;
+    passed: number;
+    failed: number;
+    by_status: Record<string, number>;
+    note: string;
+  };
 }
 
 export interface DashboardSummary {
@@ -239,6 +289,101 @@ export interface AgentPublic {
   updated_at: string;
 }
 
+export interface BusinessService {
+  name: string;
+  price?: string | null;
+  currency?: string;
+  /** "exact" = the price IS the price; "from" = starting-from ("ab …"). */
+  price_qualifier?: string;
+  /** Optional unit exactly as the owner phrases it ("pro Person"). */
+  unit?: string;
+  notes?: string;
+  /** Alternative names in any language — bound by FactGuard to this service. */
+  aliases?: string[];
+  /** Typical duration in minutes — default booking duration for this service. */
+  duration_minutes?: number | null;
+  /** Active status: inactive services are never quoted and never bookable. */
+  active?: boolean;
+  /** Booking eligibility: false lets the owner keep a service for reference only. */
+  bookable?: boolean;
+}
+
+/** One owner-approved discount rule (verbatim, never computed). */
+export interface BusinessDiscount {
+  description: string;
+  conditions?: string;
+  /** V2.2 A3: owner-authored per-language renderings (verbatim — the app
+   * never invents or machine-translates them). Empty falls back to the base. */
+  description_de?: string;
+  conditions_de?: string;
+  description_en?: string;
+  conditions_en?: string;
+  description_sq?: string;
+  conditions_sq?: string;
+}
+
+export interface BusinessException {
+  date: string;
+  label?: string;
+  closed?: boolean;
+  hours?: string;
+}
+
+/** Phase 3.1 structured facts — exact values, arbitrary businesses. */
+export interface BusinessFacts {
+  services?: BusinessService[];
+  opening_hours?: Record<string, string>;
+  exceptions?: BusinessException[];
+  discounts?: BusinessDiscount[];
+}
+
+/** A support ticket exactly as stored (Phase 3.1 correctness — the row the assistant announced). */
+/**
+ * An appointment booked through the agent's authorised booking tool.
+ * Status values arrive from the API enum and are shown as sent (see
+ * dictionaries.ts note on enum values).
+ */
+export interface AppointmentPublic {
+  id: string;
+  contact_id?: string | null;
+  call_id?: string | null;
+  location?: string | null;
+  service?: string | null;
+  status: string;
+  start_at: string;
+  end_at: string;
+  duration_minutes: number;
+  notes: string;
+  created_at: string;
+}
+
+export interface SupportTicketPublic {
+  id: string;
+  contact_id?: string | null;
+  call_id?: string | null;
+  reference: string;
+  subject: string;
+  status: string;
+  priority: string;
+  category?: string | null;
+  created_at: string;
+}
+
+/** A callback REQUEST (status pending until a human acts) — never a placed call. */
+export interface CallbackPublic {
+  id: string;
+  contact_id?: string | null;
+  call_id?: string | null;
+  reference?: string | null;
+  phone: string;
+  status: string;
+  scheduled_at?: string | null;
+  reason?: string | null;
+  preferred_language?: string | null;
+  attempts: number;
+  created_at: string;
+}
+
 export interface AgentDetail extends AgentPublic {
   language_priority: string[];
   language_switch_enabled: boolean;
@@ -248,6 +393,7 @@ export interface AgentDetail extends AgentPublic {
   fallback_provider_order: string[];
   system_prompt: string;
   company_facts: string;
+  business_facts?: BusinessFacts | null;
   ending: string;
   temperature: number;
   max_tokens: number;
@@ -269,6 +415,10 @@ export interface AgentDetail extends AgentPublic {
   webhook_ids: string[];
   custom_vocabulary: string[];
   pronunciation_lexicon: Record<string, string>;
+  /** Phase 2 structured configuration (draft). */
+  playbook: Record<string, unknown>;
+  instructions: Record<string, unknown>;
+  agent_rules: Record<string, unknown>;
 }
 
 export interface TemplateInfo {
@@ -292,6 +442,11 @@ export interface TemplateInfo {
  * `is_published` distinguishes the version calls currently run from the ones it superseded. The
  * `prompt_hash` is what makes it possible to prove that what is live is what was reviewed.
  */
+/** One version INCLUDING its stored configuration — the draft-vs-published diff data. */
+export interface AgentVersionDetail extends AgentVersionPublic {
+  config: Record<string, unknown>;
+}
+
 export interface AgentVersionPublic {
   id: string;
   agent_id: string;
@@ -409,6 +564,14 @@ export interface KnowledgeSourcePublic {
 // Contacts
 // ---------------------------------------------------------------------------------------------
 
+export interface WaCallPermissionSnapshot {
+  status: "pending" | "granted" | "rejected" | "revoked";
+  permanent: boolean;
+  expires_at: string | null;
+  valid: boolean;
+  unanswered_count: number;
+}
+
 export interface ContactPublic {
   id: string;
   first_name: string;
@@ -427,6 +590,8 @@ export interface ContactPublic {
   last_contacted_at: string | null;
   call_count: number;
   created_at: string;
+  /** WhatsApp call-permission snapshot (null = no record). */
+  wa_call_permission: WaCallPermissionSnapshot | null;
 }
 
 export interface DncPublic {
@@ -461,8 +626,78 @@ export interface ProviderConfigPublic {
   last_health_detail: string | null;
   last_health_at: string | null;
   last_latency_ms: number | null;
+  /** Phase 2: the last *genuine* generation — health alone is not proof. */
+  last_inference_at: string | null;
+  last_inference: Record<string, unknown>;
+  /** Phase 3: non-credential settings such as context_length (budgeting). */
+  extra: Record<string, unknown>;
   created_at: string;
   updated_at: string;
+}
+
+/** Phase 2 — an owner-approved example or a playground correction (draft until approved). */
+export interface ExamplePublic {
+  id: string;
+  agent_id: string;
+  customer_says: string;
+  assistant_should_say: string;
+  action_hint: string;
+  why: string;
+  language: string;
+  scenario: string;
+  status: "draft" | "approved" | "disabled";
+  origin: "manual" | "correction";
+  source_message: string;
+  source_reply: string;
+  created_at: string;
+  updated_at: string;
+}
+
+/** Phase 2 — the assembled system prompt with its provenance. */
+/** Phase 3 §4 — advanced prompt diagnostics (token costs, tool schemas). */
+export interface PromptDiagnostics {
+  mode: "compact" | "full";
+  estimated_prompt_tokens: number;
+  sections: Array<{ label: string; tokens: number }>;
+  tool_schema_tokens: number;
+  tool_count: number;
+  history_tokens: number;
+  context_budget_tokens: number | null;
+  tool_top_k?: number;
+  max_tokens_reply: number;
+}
+
+export interface PromptPreview {
+  system_prompt: string;
+  prompt_hash: string;
+  estimated_tokens: string;
+  source: "draft" | "published";
+  config_version: number | null;
+  approved_examples: number;
+  diagnostics?: PromptDiagnostics;
+}
+
+/** Phase 2 — one turn of the playground/console. */
+export interface TestTurn {
+  session_id: string;
+  reply: string;
+  language: string;
+  tool_calls: Array<{
+    name: string;
+    arguments: Record<string, unknown>;
+    ok: boolean;
+    error: string | null;
+    duration_ms: number;
+  }>;
+  retrieved: number;
+  latency: Record<string, number>;
+  provider: string;
+  model: string | null;
+  simulated: boolean;
+  blocked_reason: string | null;
+  tokens: number;
+  config_source: "draft" | "published";
+  config_version: number | null;
 }
 
 export interface ModelWithFit {
@@ -549,6 +784,75 @@ export interface ToolCatalogue {
   stats: ToolRegistryStats;
   /** The API's own plain-language statement of how many tools really work. Rendered verbatim. */
   note: string;
+}
+
+// ---------------------------------------------------------------------------------------------
+// Settings: business/privacy + Channels -> WhatsApp (V2 §11)
+// ---------------------------------------------------------------------------------------------
+
+/** GET/PATCH /api/v1/settings/business — tenant business, timezone and privacy switches. */
+export interface BusinessSettings {
+  tenant_id: string;
+  name: string;
+  timezone: string;
+  default_locale: string;
+  recording_enabled: boolean;
+  recording_retention_days: number;
+  transcript_retention_days: number;
+  disclosure_required: boolean;
+  pii_redaction_enabled: boolean;
+  /** Availability config: mon..sun -> {open, close} "HH:MM"; holidays = ISO dates. */
+  business_hours: Record<string, { open: string; close: string } | null>;
+  holidays: string[];
+}
+
+/** Secret fields are write-only projections — never the value itself. */
+export interface SecretMask {
+  set: boolean;
+  masked: string | null;
+}
+
+/** GET/PUT /api/v1/settings/channels/whatsapp — masked channel configuration. */
+export interface WhatsAppChannelView {
+  configured: boolean;
+  source: "database" | "environment" | "none";
+  readiness_ok: boolean;
+  readiness_detail: string;
+  phone_number_id: string;
+  display_phone_number: string;
+  mapping_state: "mapped" | "missing_display_phone" | "missing_phone_number_id";
+  mapping_hint: string;
+  graph_version: string;
+  business_country: string;
+  meta_app_id: string;
+  callback_url: string;
+  inbound_enabled: boolean;
+  assigned_agent_id: string | null;
+  default_language: string;
+  features: Record<string, boolean>;
+  token: SecretMask;
+  app_secret: SecretMask;
+  verify_token: SecretMask;
+  last_test_ok: boolean | null;
+  last_test_detail: string | null;
+  webhook_state: "not_registered" | "awaiting_verification" | "verified" | "failed";
+  webhook_detail: string;
+  live_test_state: "not_run";
+}
+
+/** POST /api/v1/settings/channels/whatsapp/test — non-mutating read-only check. */
+export interface WhatsAppTestResult {
+  ok: boolean;
+  detail: string;
+  checked_at: string;
+  operation: string;
+}
+
+/** POST /api/v1/settings/channels/whatsapp/webhook — explicit registration. */
+export interface WhatsAppWebhookResult {
+  ok: boolean;
+  state: "awaiting_verification" | "verified" | "failed";
+  detail: string;
 }
 
 // ---------------------------------------------------------------------------------------------

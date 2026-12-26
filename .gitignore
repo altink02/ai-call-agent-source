@@ -37,6 +37,8 @@ npm-debug.log*
 data/*.db
 data/*.db-shm
 data/*.db-wal
+# Owner backups hold the entire database and knowledge files — never in Git.
+data/backups/
 # Benchmark scratch space, recreated on every run.
 data/benchmark-storage/
 data/benchmark-models/
@@ -46,11 +48,18 @@ data/_autogen_scratch.db
 # so they must never be committed even though they are short-lived.
 data/_*
 !data/_*/
+# Runtime logs written by run_local.py / dev helpers (api.log, web.log) and ad-hoc token dumps.
+data/*.log
+data/tok.txt
+data/openapi.json
 data/recordings/*
 data/uploads/*
 !data/recordings/.gitkeep
 !data/uploads/.gitkeep
-models/
+# Root-level model weights only. This rule was previously `models/` (no leading slash), which
+# also swallowed `apps/api/app/models/` — the ORM package — and is why that directory never
+# made it into git. Keep it anchored to the repository root.
+/models/
 *.gguf
 *.onnx
 *.bin
@@ -69,7 +78,9 @@ build/
 *.log
 tmp/
 .cache/
-backups/
+# Runtime backups directory at the REPO ROOT only — source code lives in
+# directories named "backups" (e.g. the owner backup UI) and must be tracked.
+/backups/
 
 # --- assistant working state ---
 # The assistant that built this project keeps its own scratch memory in here. It is not part of the
@@ -77,3 +88,6 @@ backups/
 # workable by someone who does not use that tool. The durable knowledge lives in HANDOVER.md and
 # docs/IMPLEMENTATION_STATUS.md, which are committed.
 .workbuddy-ai/
+
+# Local Voice Test Mode machine state
+data/local_voice_mode_stopped.json

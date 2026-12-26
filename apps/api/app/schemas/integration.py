@@ -215,3 +215,68 @@ class EvaluationRunRequest(BaseModel):
     #: Text-mode runs need no audio hardware and are always available.
     mode: str = Field(default="text", max_length=20)
     max_cases: int = Field(default=200, ge=1, le=2000)
+    #: Side-effect policy for the run (V2 §6-C): "none" (default — the agent
+    #: cannot execute any tool; cases expecting tools are skipped with the
+    #: reason, never scored as a model failure) or "real" (agent's bound tools
+    #: execute — owner explicitly accepts side effects for this batch).
+    tool_mode: str = Field(default="none", pattern="^(none|real)$")
+
+
+class AdaptiveSimulationRequest(BaseModel):
+    """One adaptive customer-roleplay run (V2 §7).
+
+    The customer role is played by SEQUENTIAL inference through the same local
+    model the agent uses — never a second resident model, never a paid service.
+    Only the customer's own scenario/goal is given to the customer prompt: no
+    expected answers, no grading criteria, nothing the real caller would not
+    know.
+    """
+
+    agent_id: uuid.UUID
+    #: Optional persona key (friendly, impatient, …, custom) describing the
+    #: caller's own demeanour — never grading instructions.
+    persona: str = Field(default="custom", max_length=40)
+    #: The customer's situation, in their own words (e.g. "my fringe is too long").
+    scenario: str = Field(min_length=1, max_length=1000)
+    #: What the customer wants from the call — again their words, not a rubric.
+    goal: str = Field(default="", max_length=500)
+    language: str = Field(default="de", pattern="^(de|en|sq)$")
+    #: Hard bound on conversation length (agent replies counted).
+    max_turns: int = Field(default=6, ge=1, le=12)
+    #: Hard wall-clock bound for the whole run.
+    deadline_seconds: int = Field(default=120, ge=5, le=300)
+    #: Run against the published snapshot instead of the editable draft.
+    use_published: bool = False
+    #: Side-effect policy — "none" (default) keeps the agent read-only.
+    tool_mode: str = Field(default="none", pattern="^(none|real)$")
+
+
+class AdaptivePresetPublic(BaseModel):
+    id: str
+    name: str
+    persona: str
+    scenario: str
+    goal: str
+    language: str
+    builtin: bool = False
+
+
+class AdaptivePresetCreate(BaseModel):
+    name: str = Field(min_length=1, max_length=200)
+    persona: str = Field(default="custom", max_length=40)
+    scenario: str = Field(min_length=1, max_length=1000)
+    goal: str = Field(default="", max_length=500)
+    language: str = Field(default="de", pattern="^(de|en|sq)$")
+
+
+class EvaluationCaseCreate(BaseModel):
+    """A saved client-simulation scenario (deterministic scripted customer)."""
+
+    title: str = Field(min_length=1, max_length=300)
+    key: str | None = Field(default=None, max_length=160)
+    language: str = Field(default="de", pattern="^(de|sq|en|mixed)$")
+    #: Customer turns in order — the bounded batch (<= 50 turns).
+    script: list[str] = Field(min_length=1, max_length=50)
+    expectations: dict = Field(default_factory=dict)
+    tags: list[str] = Field(default_factory=list)
+    suite_id: uuid.UUID | None = None

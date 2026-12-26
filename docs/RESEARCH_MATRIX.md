@@ -192,3 +192,87 @@ Decision vocabulary: **USE** (ship it) · **OPTIONAL** (available, not default) 
 *Secondary:* Asterisk/Kamailio/PJSIP/SIPp are copyleft (fine as unmodified out-of-process services); Langfuse `ee/` is not MIT; k6 is AGPL-3.0; Piper voice weights need per-voice provenance.
 
 **Clean, ship-ready core:** LiveKit Server/SIP (Apache-2.0) · LiveKit Agents (Apache-2.0) · Pipecat (BSD-2) · faster-whisper / whisper.cpp (MIT) · Whisper weights (MIT) · sherpa-onnx (Apache-2.0) · Silero VAD (MIT) · SmartTurn (BSD-2) · Chatterbox (MIT code + weights) · PostgreSQL / pgvector (PostgreSQL Licence) · Qdrant (Apache-2.0) · BGE-M3 (MIT) · Valkey (BSD-3) · Qwen3 (Apache-2.0) · llama.cpp / Ollama / vLLM / SGLang (MIT / Apache-2.0) · OpenTelemetry (Apache-2.0) · Promptfoo (MIT) · Locust (MIT) · Common Voice `sq`/`aln` (CC0-1.0).
+
+---
+
+## 12. V2.2 Phase H — training stack & future-path research (research-only)
+
+**Status of everything below: RESEARCH ONLY. Nothing was installed,
+downloaded or executed** (standing rule: no install without approval;
+V2.2 additionally forbids model downloads, training jobs, account
+creation, billing activation and external deployment). Sources were
+checked in December 2026; licences change — re-verify before any future
+install.
+
+### 12.1 Fine-tuning frameworks (for the *future* opt-in path)
+
+| Tool | Licence | Commercial use | Hardware (vendor-stated minimums) | Portability | Verdict |
+|---|---|---|---|---|---|
+| **Unsloth** (core library) | **Apache-2.0** | ✅ yes | NVIDIA CUDA compute ≥ 7.0 (T4/RTX 20-series+), CUDA ≥ 12.4; QLoRA VRAM ≈ 3.5 GB (3B) / 6 GB (8B) / 8.5 GB (14B) | Exports GGUF (llama.cpp/Ollama), safetensors, merged 16-bit; Linux/WSL/Windows/macOS paths | **Candidate for a future authorized run.** Fastest route to a QLoRA adapter on modest hardware |
+| **Unsloth Studio / `unsloth` CLI** | **AGPL-3.0** | ⚠️ self-host fine; *network-serving modified* Studio triggers source-offer obligations | same as core | — | **Do not embed in a product/service without a licence review**; use the Apache-2.0 core API only |
+| **Hugging Face PEFT** | **Apache-2.0** | ✅ | any torch backend; LoRA on 3B ≈ 14 GB GPU (their table) | adapter `safetensors` + `merge_and_unload()` | Generic LoRA/DoRA/IA3 — the reference implementation |
+| **Hugging Face TRL** | **Apache-2.0** (LICENSE + pyproject verified) | ✅ | NVIDIA GPU for anything beyond toy runs; DDP/DeepSpeed/FSDP via Accelerate | CLI + Python; integrates PEFT/QLoRA (bitsandbytes) | SFT/DPO/KTO/GRPO trainers — matches our future checkpoint/eval/rollback shape |
+| **Transformers** | **Apache-2.0** | ✅ | — | HF-format ↔ our llama.cpp conversion path | Trainer + tokenizer stack |
+
+**Licence-inheritance trap (why our adapter manifest must be explicit):**
+research on Hub metadata ([arXiv 2605.24383](https://arxiv.org/html/2605.24383))
+shows PEFT, TRL (≥0.12), Unsloth and mergekit write a *fixed or empty*
+licence into children's model cards regardless of the base model —
+adapter uploads routinely lose the parent licence. Our
+`TRAINING_STUDIO.md` §6 adapter manifest therefore carries
+`base_model.name/revision/license` as **required** fields, plus the
+dataset id/version/checksum, so provenance survives tool defaults.
+
+### 12.2 Inference, conversion, speech
+
+| Component | Licence | Role | Note |
+|---|---|---|---|
+| **llama.cpp** | **MIT** | local LLM inference (already our runtime) | `convert_hf_to_gguf.py` (HF folder → `--outtype f16`) then `llama-quantize … Q4_K_M`; GGUF is a single portable file (weights+tokenizer+metadata). Tool licence ≠ model licence — Qwen3-1.7B stays Apache-2.0. v1.0.0 (2026-11-13) marks API stability |
+| **CTranslate2** | **MIT** (SYSTRAN/OpenNMT) | **inference only** — Whisper, Qwen2/3, BERT… | It *is* faster-whisper's runtime (already shipped). int8/FP16 quantization, CPU (MKL/oneDNN) + GPU CC ≥ 7.0. **No training capability — by design** |
+| **Whisper fine-tuning** (future) | openai/whisper **MIT** + HF Trainer | possible STT adaptation | Legally clean *only* with CC0 data (Common Voice §9); **NOT attempted in V2.2** (no downloads, no training) |
+| **NVIDIA CUDA Toolkit** | **proprietary NVIDIA EULA** (no-cost; redistribution restricted) | GPU compute | Host driver + toolkit required; **NVIDIA Container Toolkit = Apache-2.0** for the compose `gpu` profile. No GPU exists in this build environment → profile is **NOT_RUN** |
+
+### 12.3 Datasets for a future multilingual training run
+
+| Dataset | Licence | Commercial derivatives | Relevance |
+|---|---|---|---|
+| **Common Voice Scripted 27.0 — Albanian (`sq`)** | **CC0-1.0** | ✅ (waiver; no attribution) | 9.26 h / 6,553 clips / 155 speakers (2026-09-17); sentence corpus is **47.9% Kosovo Laws** — domain-perfect for our booking/ticket vocabulary. **No Gheg variant** (standard `sq` only) |
+| **Common Voice Spontaneous 5.0 — Gheg (`aln`)** | **CC0-1.0** | ✅ | **10.86 h / 1,654 clips / 14 speakers** (§9) — the only open Gheg speech corpus found; tiny + non-standard orthography |
+| **FLEURS** | **CC-BY-4.0** | ✅ with attribution | 102 languages incl. Albanian — eval benchmark more than training set |
+| **VoxPopuli / CoVoST-2** | **CC0** | ✅ | additional multilingual speech |
+| **MMS / MMS-TTS** | **CC-BY-NC-4.0** | ❌ | **exclude** (non-commercial) — same verdict as §9 |
+
+**Gheg gap remains the binding constraint:** ~10.9 h spontaneous Gheg +
+scripted `sq` legally clean but thin — the honest path is targeted data
+collection (owner-approved recordings via the Training Studio's
+authorized-audio import), not a licence workaround.
+
+### 12.4 FUTO — excluded
+
+**FUTO's models are NOT commercially cleared and were NOT downloaded or
+integrated.** Alternatives already in-shipped-defaults cover the same
+slot: **Qwen3-1.7B (Apache-2.0)** local default + **Mistral
+(Apache-2.0)** option, both runnable via llama.cpp (§11 clean-ship
+core). Nothing in the platform depends on FUTO; re-evaluate only if a
+future licence review explicitly clears it.
+
+### 12.5 Free-GPU research policy
+
+Per V2.2 rules: **no account creation, no billing activation, no external
+deployment** — so no free-tier GPU platform was even evaluated for use.
+When (and only when) the owner authorizes a training run, two
+provider-neutral options exist: (a) local CUDA on owned hardware (compose
+`gpu` profile + Unsloth/TRL above), or (b) a bring-your-own-key remote
+endpoint configured through the existing `external_ai` authorization +
+data-flow disclosure (`MODEL_RUNTIME_PROFILES.md` §5). No vendor is
+endorsed here.
+
+### 12.6 Phase H status matrix
+
+| Item | Status |
+|---|---|
+| Licence/provenance research (frameworks, conversion, datasets) | **DONE** (this section; sources Dec 2026) |
+| Any package installed / model downloaded / training executed | **NOT RUN — prohibited by V2.2** |
+| GPU hardware validation of VRAM figures | **NOT_RUN** (no GPU here; figures are vendor-stated) |
+| FUTO integration | **EXCLUDED — not commercially cleared** |
+| Free-GPU platform accounts | **NOT RUN — prohibited (no accounts/billing)** |

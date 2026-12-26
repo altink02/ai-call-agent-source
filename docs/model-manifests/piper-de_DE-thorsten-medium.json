@@ -1,0 +1,44 @@
+{
+  "id": "piper-de_DE-thorsten-medium",
+  "display_name": "Piper de_DE-thorsten-medium (German neural voice)",
+  "kind": "tts",
+  "file_name": "de_DE-thorsten-medium.onnx",
+  "size_bytes": 63221984,
+  "sha256": "fd270eb3d1ebf91d763f8a0f949b1b1bebdfefaea18c3aaf8577dd34536e064f",
+  "config_file": "de_DE-thorsten-medium.onnx.json",
+  "config_sha256": "e5bb7410dcbbcc0be6f4544f6bc66612b315ab5cb3099ec44bb46d860bc7cca9",
+  "format": "ONNX (Piper VITS)",
+  "upstream": "rhasspy/piper-voices de/de_DE/thorsten/medium (Hugging Face)",
+  "license": {
+    "engine": "Piper (OHF-Voice/piper1-gpl) is GPL-3.0; used out-of-process via CLI, not linked into the app",
+    "weights": "MIT (piper-voices repository)",
+    "commercial_allowed": true,
+    "risk": "LOW"
+  },
+  "runtime": {
+    "engine": "piper-tts (OHF-Voice/piper1-gpl)",
+    "version": "1.9.2",
+    "binary": "C:/Users/panti/.local/piper/venv/Scripts/piper.exe (dedicated venv, NOT in the app .venv)",
+    "sample_rate_hz": 22050,
+    "channels": 1,
+    "app_provider_type": "piper",
+    "app_provider_id": "78413556-cf19-4f84-8db1-eaf1bcaf6c43",
+    "app_voice_id": "de_DE-thorsten-medium (registered voice id 6d8f021a-13b0-4b96-a9e9-dc4f844402d6)",
+    "app_provider_extra": {
+      "executable": "C:/Users/panti/.local/piper/venv/Scripts/piper.exe",
+      "voices_dir": "C:/Volumes/localai/test/AI-Models/Text-To-Speech/piper"
+    }
+  },
+  "storage": {
+    "model_dir": "C:\\Volumes\\localai\\test\\AI-Models\\Text-To-Speech\\piper",
+    "lucidlink_filespace_mount": "C:\\Volumes\\localai\\test"
+  },
+  "measured": {
+    "host": "Intel i3-9100 (4 threads), 16 GB RAM, Windows 11, no dedicated GPU",
+    "provider_test": "ok:true, detail 'piper executable found'",
+    "synthesis_cli": "4.02 s of 22050 Hz mono WAV for one German test sentence; output file piper_de_test.wav",
+    "synthesis_via_app": "POST /api/v1/providers/voices/6d8f021a-.../preview -> 178,688 bytes PCM, 2.17 s, simulated=false, provider=piper, detail 'rendered by piper'",
+    "roundtrip": "faster-whisper base transcribed the Piper output exactly (1.9 s)"
+  },
+  "notes": "The legacy rhasspy/piper 2023.11.14-2 Windows binary fails on German voices ('aɪ' is not a single codepoint); use piper-tts 1.9.2. piper-tts MUST live in its own venv (C:/Users/panti/.local/piper/venv): installed in the app .venv it makes scripts/licence_gate.py fail (GPL-3.0 package not on the allowlist). The app only invokes piper.exe as a subprocess. espeak-ng 1.52.0 stays installed only as the emergency fallback voice. Only one German voice is installed; more voices are single .onnx + .onnx.json pairs dropped into the same LucidLink folder."
+}

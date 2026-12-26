@@ -1,0 +1,52 @@
+{
+ "readiness": {
+  "tts_engine": "Piper de_DE-thorsten-medium — 5 voices installed",
+  "tts_worker": "ready mode=legacy",
+  "llm": "llama.cpp Qwen3-1.7B",
+  "stt": "faster-whisper base"
+ },
+ "persistent_vs_legacy_real_piper": {
+  "voice": "de_DE-thorsten-medium",
+  "phrases": 3,
+  "persistent_ms": [
+   3494.3,
+   547.5,
+   311.5
+  ],
+  "legacy_ms": [
+   2317.7,
+   2324.9,
+   2203.6
+  ],
+  "persistent_snapshot": {
+   "state": "ready",
+   "cold_start_ms": 3476.88,
+   "restarts": 0,
+   "queue_max": 8
+  },
+  "assessment": "real persistent worker reused one process; cold 3494 ms, warm 548/312 ms vs legacy ~2204-2325 ms per phrase; simulated tests 29/29 pass on Windows after fix; default remains legacy"
+ },
+ "synthetic_browser_voice": {
+  "events": [
+   "session:",
+   "state:listening",
+   "speech_start:",
+   "state:understanding",
+   "transcript:Hallo, wie geht es Ihnen?",
+   "state:thinking",
+   "audio_stop:barge_in",
+   "interrupt_metrics:barge_in",
+   "state:interrupted",
+   "state:listening",
+   "speech_start:",
+   "state:understanding",
+   "transcript:Hallo, wie geht es Ihnen?",
+   "state:thinking",
+   "state:disconnected"
+  ],
+  "audio_frames": 0,
+  "note": "STT recognized; no reply/TTS before looped fake-mic barge-in"
+ },
+ "human_listening": "NOT_RUN; no subjective naturalness/intelligibility claim",
+ "bloopers": "legacy latency target remains open; persistent mode not enabled by default"
+}

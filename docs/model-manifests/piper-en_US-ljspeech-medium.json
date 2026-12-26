@@ -1,0 +1,40 @@
+{
+  "id": "piper-en_US-ljspeech-medium",
+  "display_name": "Piper en_US-ljspeech-medium (US English female (LJSpeech), medium quality)",
+  "kind": "tts",
+  "file_name": "en_US-ljspeech-medium.onnx",
+  "size_bytes": 63531379,
+  "sha256": "6f52a751e2349abe7a76735eb09dc1875298c77ea2342ffd2fef79ff81b87f22",
+  "config_file": "en_US-ljspeech-medium.onnx.json",
+  "config_sha256": "141d612cc0a95ed7efc1ca936b845c2364967f2e9217c5dbfcf69fc4d6c65860",
+  "format": "ONNX (Piper VITS)",
+  "upstream": "rhasspy/piper-voices en/en_US/ljspeech/medium (Hugging Face)",
+  "license": {
+    "engine": "Piper (OHF-Voice/piper1-gpl) is GPL-3.0; used out-of-process via CLI, not linked into the app",
+    "weights": "Public domain",
+    "weights_source": "https://keithito.com/LJ-Speech-Dataset/",
+    "commercial_allowed": true,
+    "risk": "LOW for weights; engine GPL-3.0 requires out-of-process use"
+  },
+  "runtime": {
+    "engine": "piper-tts (OHF-Voice/piper1-gpl)",
+    "version": "1.9.2",
+    "binary": "C:/Users/panti/.local/piper/venv/Scripts/piper.exe (dedicated venv, NOT in the app .venv)",
+    "sample_rate_hz": 22050,
+    "channels": 1,
+    "app_provider_type": "piper",
+    "app_provider_extra": {
+      "executable": "C:/Users/panti/.local/piper/venv/Scripts/piper.exe",
+      "voices_dir": "C:/Volumes/localai/test/AI-Models/Text-To-Speech/piper"
+    }
+  },
+  "storage": {
+    "model_dir": "C://Volumes//localai//test//AI-Models//Text-To-Speech//piper",
+    "lucidlink_filespace_mount": "C://Volumes//localai//test"
+  },
+  "measured": {
+    "host": "Intel i3-9100 (4 threads), 16 GB RAM, Windows 11, no dedicated GPU",
+    "synthesis_via_app": "POST /api/v1/providers/voices/{id}/preview -> real piper PCM, simulated=false (see docs/evidence/phase3_1/voice_samples)"
+  },
+  "notes": "Downloaded 2026-12-22 with owner approval; SHA-256 verified after download. Registered in the app voice library (provider_type piper, engine piper-subprocess). License check: weights are CC0/public domain; the Piper engine itself is GPL-3.0 and only ever invoked as a separate process."
+}

@@ -1,5 +1,10 @@
 # Implementation Status
 
+> **Stale snapshot — do not use for current status.** Measured 2026-09-18,
+> before Phases 1–2. Current, re-run numbers live in
+> [`VERIFICATION_MATRIX.md`](VERIFICATION_MATRIX.md) and [`HANDOVER.md`](HANDOVER.md)
+> (Phase 2 implemented: 226 tests, real inference NOT RUN).
+
 **Measured:** 2026-09-18 · **Method:** every number below was produced by running code, not by reading it.
 
 This document answers one question: *what exists right now, and how do I know?*

@@ -1,0 +1,112 @@
+{
+  "evidence_class": "sandbox_browser_automation",
+  "what_this_proves": [
+    "production frontend build serves every captured route without console errors",
+    "Home -> Open agent test -> Voice & Test click-through works",
+    "theme light/dark applies (no-flash script) at 1440 and 390 widths",
+    "settings/channels, calendar (with a real booking), simulations panel render"
+  ],
+  "what_this_does_NOT_prove": [
+    "no microphone capture (none in sandbox)",
+    "no real model reply — typed message shows the honest 'model not connected' state",
+    "no real WhatsApp delivery or Meta verification (external)",
+    "no human voice-quality judgement (synthetic/not captured here)"
+  ],
+  "source_sha": "2cc4d766df4c01781bfecbc380e51e5dc29f7592",
+  "stack": {
+    "api": "uvicorn :8010 with isolated temp SQLite (alembic head p31a0bfref01)",
+    "web": "production `next build` served on :3100",
+    "owner_data_used": false
+  },
+  "click_trace": [
+    {
+      "step": "api_login",
+      "ok": true
+    },
+    {
+      "step": "agent_created",
+      "id": "8a5b611a-831e-4e52-a1dd-8f044089513b"
+    },
+    {
+      "step": "business_hours_saved"
+    },
+    {
+      "step": "appointment_booked",
+      "slot": "2026-12-23T09:30:00+01:00"
+    },
+    {
+      "step": "scenario_saved"
+    },
+    {
+      "step": "browser_login",
+      "url": "http://127.0.0.1:3100/"
+    },
+    {
+      "step": "screenshot",
+      "name": "home-light-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "home-dark-1440"
+    },
+    {
+      "step": "click_open_agent_test",
+      "href": "/agents/8a5b611a-831e-4e52-a1dd-8f044089513b?section=voice_test"
+    },
+    {
+      "step": "voice_test_reached",
+      "url": "http://127.0.0.1:3100/agents/8a5b611a-831e-4e52-a1dd-8f044089513b?section=voice_test"
+    },
+    {
+      "step": "screenshot",
+      "name": "voice-test-chat-light-1440"
+    },
+    {
+      "step": "typed_message_sent"
+    },
+    {
+      "step": "screenshot",
+      "name": "voice-test-typed-reply-light-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "voice-test-simulations-light-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "settings-whatsapp-light-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "settings-whatsapp-dark-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "settings-appearance-light-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "calendar-light-1440"
+    },
+    {
+      "step": "screenshot",
+      "name": "home-light-390"
+    },
+    {
+      "step": "screenshot",
+      "name": "settings-whatsapp-light-390"
+    },
+    {
+      "step": "screenshot",
+      "name": "calendar-light-390"
+    },
+    {
+      "step": "screenshot",
+      "name": "agents-list-light-390"
+    }
+  ],
+  "console_errors": [],
+  "page_errors": [],
+  "failed_requests": [],
+  "generated_at": "2026-12-23T07:52:08.379Z"
+}

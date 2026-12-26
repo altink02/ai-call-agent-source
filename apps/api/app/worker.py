@@ -34,14 +34,17 @@ from collections.abc import Awaitable, Callable
 from datetime import timedelta
 from typing import Any, cast
 
-from sqlalchemy import delete, or_, select, update
+from sqlalchemy import delete, func, or_, select, update
 from sqlalchemy.engine import CursorResult
 from sqlalchemy.ext.asyncio import AsyncSession
 
 from app.core.logging import configure_logging, get_logger
 from app.db.session import check_database, dispose_engine, session_scope
 from app.db.types import utcnow
-from app.models.call import Call, CallState
+from app.models.agent import Agent, AgentStatus
+from app.models.call import Call, CallOutcomeEnum, CallState
+from app.models.campaign import Campaign, CampaignContact, CampaignStatus, ContactState
+from app.models.contact import Callback, CallbackStatus
 from app.models.integration import (
     DeliveryStatus,
     JobStatus,
@@ -49,6 +52,8 @@ from app.models.integration import (
     Webhook,
     WebhookDelivery,
 )
+from app.models.knowledge import IngestionStatus, KnowledgeBase, KnowledgeSource, SourceType
+from app.models.tenant import Tenant
 from app.services.webhook_delivery import apply_outcome, attempt_delivery
 
 logger = get_logger(__name__)
@@ -235,6 +240,582 @@ async def handle_stale_call_reaper(db: AsyncSession, job: ScheduledJob) -> dict[
     return {"reaped": len(stuck), "cutoff_hours": 2}
 
 
+# --------------------------------------------------------------------------------------
+# Campaign / callback / knowledge handlers
+# --------------------------------------------------------------------------------------
+
+#: States a call counts as "in flight" for capacity purposes (matches the compliance engine).
+_LIVE_CALL_STATES = (CallState.INITIALIZING, CallState.RINGING, CallState.ACTIVE)
+
+#: How long a campaign contact waits after a deferral (no transport, ceiling reached) before
+#: the tick looks at it again. Short enough to pick up a restored transport promptly, long
+#: enough that an idle queue is not rescanned every few seconds.
+_DISPATCH_BACKOFF = timedelta(minutes=5)
+
+
+def _within_calling_window(campaign: Campaign, row: CampaignContact, now) -> bool:
+    """Weekday + time-of-day gate for one queued recipient.
+
+    ``allowed_weekdays`` uses Python's convention (0 = Monday), matching the schema default
+    ``[0, 1, 2, 3, 4]``. When ``respect_contact_timezone`` is set and the row carries a
+    timezone, the window is evaluated there; otherwise UTC — the campaign has no timezone
+    column of its own, and guessing one would silently shift every window.
+    """
+    from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
+
+    tz_name = row.timezone if campaign.respect_contact_timezone else None
+    tz = None
+    if tz_name:
+        try:
+            tz = ZoneInfo(tz_name)
+        except (ZoneInfoNotFoundError, ValueError):
+            tz = None
+    local = now.astimezone(tz) if tz else now
+
+    if campaign.allowed_weekdays and local.weekday() not in campaign.allowed_weekdays:
+        return False
+
+    if campaign.calling_window:
+        hhmm = local.strftime("%H:%M")
+        inside = False
+        for window in campaign.calling_window:
+            if not isinstance(window, dict):
+                continue
+            start = str(window.get("start", "00:00"))
+            end = str(window.get("end", "23:59"))
+            # A window with start <= end is same-day; otherwise it wraps midnight (22:00–06:00).
+            inside = start <= hhmm < end if start <= end else hhmm >= start or hhmm < end
+            if inside:
+                break
+        if not inside:
+            return False
+    return True
+
+
+async def _place_whatsapp_or_fail(
+    db: AsyncSession, row: Any, call: Any, tenant: Any, stats: dict[str, Any]
+) -> bool:
+    """Place a reserved call through WhatsApp Graph; fold failures into the queue.
+
+    Returns True when Graph accepted the call and the media handshake completed.
+    Permission errors mark the contact FAILED with Meta's own reason (and mirror
+    the revocation); transient errors requeue within the dispatch backoff so a
+    network blip does not permanently burn the contact.
+    """
+    from app.services import call_service, wa_calling
+
+    try:
+        await call_service.place_whatsapp_call(db, call)
+        return True
+    except wa_calling.NoCallPermission as exc:
+        if row.contact_id is not None:
+            perm = await wa_calling.get_permission(
+                db, tenant_id=tenant.id, contact_id=row.contact_id
+            )
+            if perm is not None:
+                perm.status = wa_calling.CallPermissionStatus.REVOKED
+                perm.last_error = str(exc)
+        row.state = ContactState.FAILED
+        row.skip_reason = str(exc)
+        stats["placement_failed"] = stats.get("placement_failed", 0) + 1
+        return False
+    except wa_calling.WaCallError as exc:
+        if exc.retryable:
+            row.state = ContactState.QUEUED
+            row.next_attempt_at = utcnow() + _DISPATCH_BACKOFF
+            row.skip_reason = f"transient placement failure: {exc}"
+            stats["deferred"] += 1
+        else:
+            row.state = ContactState.FAILED
+            row.skip_reason = str(exc)
+            stats["placement_failed"] = stats.get("placement_failed", 0) + 1
+        return False
+    except Exception as exc:
+        row.state = ContactState.FAILED
+        row.skip_reason = f"placement error: {exc}"
+        stats["placement_failed"] = stats.get("placement_failed", 0) + 1
+        return False
+
+
+async def handle_campaign_tick(db: AsyncSession, job: ScheduledJob) -> dict[str, Any]:
+    """Drive every RUNNING campaign one step: finalise finished calls, then dial what is due.
+
+    Three properties matter here:
+
+    * **Reconcile before dispatch.** A contact whose call has ended is finalised first, which
+      frees its concurrency slot for the next recipient in the same tick.
+    * **Commit before reserving.** The capacity reservation runs in its own immediate
+      transaction; holding SQLite's write lock here would make it wait on this session's own
+      claim transaction until the busy timeout. The handler therefore commits its pending
+      row changes before each reservation (see ``reserve_outbound_call``).
+    * **Defer, do not burn.** With no transport — or at the concurrency ceiling — a queued
+      row stays QUEUED with a backoff and a visible ``skip_reason``. Attempts are only
+      consumed when a call was actually placed.
+    """
+    from app.services import call_service
+
+    now = utcnow()
+    stats: dict[str, Any] = {
+        "campaigns": 0,
+        "dispatched": 0,
+        "suppressed": 0,
+        "deferred": 0,
+        "finalized": 0,
+        "retried": 0,
+        "completed": 0,
+        "failed": 0,
+        "campaigns_blocked": 0,
+    }
+
+    # --- Phase 1: finalise contacts whose call reached a terminal state. -----------------
+    attempt_rows = (
+        (
+            await db.execute(
+                select(CampaignContact).where(CampaignContact.state == ContactState.ATTEMPTING)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if attempt_rows:
+        campaign_ids = {row.campaign_id for row in attempt_rows}
+        campaigns = {
+            c.id: c
+            for c in (
+                (await db.execute(select(Campaign).where(Campaign.id.in_(campaign_ids))))
+                .scalars()
+                .all()
+            )
+        }
+        for row in attempt_rows:
+            campaign = campaigns.get(row.campaign_id)
+            if campaign is None or row.call_id is None:
+                # Nothing to reconcile against: requeue rather than stall forever.
+                row.state = ContactState.QUEUED
+                row.next_attempt_at = now + _DISPATCH_BACKOFF
+                row.skip_reason = "attempt lost its call record; requeued"
+                stats["retried"] += 1
+                continue
+            call = (
+                (await db.execute(select(Call).where(Call.id == row.call_id)))
+                .scalars()
+                .one_or_none()
+            )
+            if call is None:
+                row.state = ContactState.QUEUED
+                row.next_attempt_at = now + _DISPATCH_BACKOFF
+                row.skip_reason = "call record missing; requeued"
+                stats["retried"] += 1
+                continue
+            terminal = call.state in (CallState.COMPLETED, CallState.FAILED) or (
+                call.ended_at is not None and call.state not in _LIVE_CALL_STATES
+            )
+            if terminal:
+                stats["finalized"] += 1
+                if call.outcome == CallOutcomeEnum.SUCCESS:
+                    row.state = ContactState.COMPLETED
+                    row.skip_reason = None
+                    campaign.completed_contacts = (campaign.completed_contacts or 0) + 1
+                    stats["completed"] += 1
+                elif row.attempts < (campaign.max_retries or 0):
+                    row.state = ContactState.QUEUED
+                    row.next_attempt_at = now + timedelta(
+                        minutes=max(1, campaign.retry_spacing_minutes or 60)
+                    )
+                    row.skip_reason = call.failure_reason or (
+                        f"attempt {row.attempts} ended without success"
+                    )
+                    stats["retried"] += 1
+                else:
+                    row.state = ContactState.FAILED
+                    row.skip_reason = call.failure_reason or (
+                        f"retry limit reached after {row.attempts} attempt(s)"
+                    )
+                    campaign.failed_contacts = (campaign.failed_contacts or 0) + 1
+                    stats["failed"] += 1
+            # else: call still live — leave the row ATTEMPTING.
+
+    # Persist reconciliations and release any write lock before reserving capacity.
+    await db.commit()
+
+    # --- Phase 2: dispatch due recipients. ------------------------------------------------
+    running = (
+        (
+            await db.execute(
+                select(Campaign).where(
+                    Campaign.status == CampaignStatus.RUNNING,
+                    Campaign.deleted_at.is_(None),
+                )
+            )
+        )
+        .scalars()
+        .all()
+    )
+    transport_ok = False
+    transport_detail = "not checked"
+    for campaign in running:
+        stats["campaigns"] += 1
+        agent = (
+            (await db.execute(select(Agent).where(Agent.id == campaign.agent_id)))
+            .scalars()
+            .one_or_none()
+        )
+        if (
+            agent is None
+            or agent.deleted_at is not None
+            or agent.status is not AgentStatus.PUBLISHED
+        ):
+            stats["campaigns_blocked"] += 1
+            continue
+        tenant = (
+            (await db.execute(select(Tenant).where(Tenant.id == campaign.tenant_id)))
+            .scalars()
+            .one_or_none()
+        )
+        if tenant is None:
+            stats["campaigns_blocked"] += 1
+            continue
+
+        in_flight = (
+            await db.execute(
+                select(func.count())
+                .select_from(CampaignContact)
+                .where(
+                    CampaignContact.campaign_id == campaign.id,
+                    CampaignContact.state == ContactState.ATTEMPTING,
+                )
+            )
+        ).scalar_one()
+        slots = (campaign.max_concurrency or 1) - in_flight
+        if slots <= 0:
+            continue
+
+        due = (
+            (
+                await db.execute(
+                    select(CampaignContact)
+                    .where(
+                        CampaignContact.campaign_id == campaign.id,
+                        CampaignContact.state == ContactState.QUEUED,
+                        or_(
+                            CampaignContact.next_attempt_at.is_(None),
+                            CampaignContact.next_attempt_at <= now,
+                        ),
+                    )
+                    .order_by(CampaignContact.next_attempt_at.asc().nullsfirst())
+                    .limit(slots)
+                )
+            )
+            .scalars()
+            .all()
+        )
+        if not due:
+            continue
+
+        # Check transport once per tick: without it nothing can be dialled, and every due
+        # row defers with the same visible reason.
+        if not transport_ok:
+            transport_ok, transport_detail = await call_service.transport_ready()
+
+        for row in due:
+            if not transport_ok:
+                row.skip_reason = transport_detail
+                row.next_attempt_at = now + _DISPATCH_BACKOFF
+                stats["deferred"] += 1
+                continue
+            if not _within_calling_window(campaign, row, now):
+                stats["deferred"] += 1
+                continue
+
+            # WhatsApp call permission is re-checked immediately before dispatch
+            # (spec §11): grants expire and get revoked between import and dial.
+            perm_ok, perm_detail = await call_service.wa_permission_gate(
+                db, tenant.id, row.contact_id
+            )
+            if not perm_ok:
+                row.skip_reason = perm_detail
+                row.next_attempt_at = now + _DISPATCH_BACKOFF
+                stats["deferred"] += 1
+                continue
+
+            evaluation = await call_service.evaluate_outbound(
+                db,
+                tenant=tenant,
+                agent=agent,
+                raw_phone=row.phone,
+                contact_id=row.contact_id,
+                is_marketing=campaign.require_consent,
+                attempts=row.attempts or 0,
+            )
+            if not evaluation.allowed:
+                row.state = ContactState.SUPPRESSED
+                row.skip_reason = evaluation.decision.detail
+                stats["suppressed"] += 1
+                continue
+
+            # Persist suppressions and release the write lock before the reservation.
+            await db.commit()
+            call = await call_service.reserve_outbound_call(
+                db,
+                tenant=tenant,
+                agent=agent,
+                to_number=row.phone,
+                evaluation=evaluation,
+                contact_id=row.contact_id,
+                campaign_id=campaign.id,
+                language=agent.default_language,
+                variables=row.variables or {},
+            )
+            if call is None:
+                row.next_attempt_at = now + _DISPATCH_BACKOFF
+                row.skip_reason = "concurrency ceiling reached; requeued"
+                stats["deferred"] += 1
+                break  # ceiling is tenant-wide: stop trying to fill slots this tick
+
+            row.state = ContactState.ATTEMPTING
+            row.call_id = call.id
+            row.attempts = (row.attempts or 0) + 1
+            row.last_attempt_at = now
+            row.next_attempt_at = None
+            row.skip_reason = None
+
+            if (
+                await call_service.active_transport_kind() == "whatsapp"
+                and not await _place_whatsapp_or_fail(db, row, call, tenant, stats)
+            ):
+                continue
+            stats["dispatched"] += 1
+
+    await db.commit()
+    return stats
+
+
+async def handle_callback_dispatch(db: AsyncSession, job: ScheduledJob) -> dict[str, Any]:
+    """Place due callbacks and reconcile callbacks whose call has ended.
+
+    A callback is a promise to call someone back. Leaving it PENDING for ever breaks that
+    promise silently, so this handler does two things: it finalises IN_PROGRESS rows whose
+    call reached a terminal state, and it dials due PENDING rows when — and only when —
+    transport exists. Without transport the rows stay PENDING with attempts counted, which
+    is visible in the queue rather than hidden behind a no-op.
+    """
+    from app.services import call_service
+
+    now = utcnow()
+    stats: dict[str, Any] = {
+        "dispatched": 0,
+        "suppressed": 0,
+        "deferred": 0,
+        "completed": 0,
+        "failed": 0,
+    }
+
+    # --- Reconcile: callbacks whose call has ended. ---------------------------------------
+    in_progress = (
+        (await db.execute(select(Callback).where(Callback.status == CallbackStatus.IN_PROGRESS)))
+        .scalars()
+        .all()
+    )
+    for row in in_progress:
+        call = None
+        if row.call_id is not None:
+            call = (
+                (await db.execute(select(Call).where(Call.id == row.call_id)))
+                .scalars()
+                .one_or_none()
+            )
+        if call is None or call.state in (CallState.COMPLETED, CallState.FAILED):
+            if call is not None and call.outcome == CallOutcomeEnum.SUCCESS:
+                row.status = CallbackStatus.COMPLETED
+                row.completed_at = now
+                stats["completed"] += 1
+            elif (row.attempts or 0) >= 3:
+                row.status = CallbackStatus.FAILED
+                stats["failed"] += 1
+            else:
+                row.status = CallbackStatus.PENDING
+                row.scheduled_at = now + timedelta(minutes=15)
+
+    await db.commit()
+
+    # --- Dispatch due PENDING callbacks. ---------------------------------------------------
+    due = (
+        (
+            await db.execute(
+                select(Callback)
+                .where(
+                    Callback.status == CallbackStatus.PENDING,
+                    Callback.scheduled_at.is_not(None),
+                    Callback.scheduled_at <= now,
+                )
+                .order_by(Callback.scheduled_at.asc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not due:
+        return stats
+
+    transport_ok, transport_detail = await call_service.transport_ready()
+    if not transport_ok:
+        for row in due:
+            row.attempts = (row.attempts or 0) + 1
+            stats["deferred"] += 1
+        await db.commit()
+        return {**stats, "transport": transport_detail}
+
+    for row in due:
+        tenant = (
+            (await db.execute(select(Tenant).where(Tenant.id == row.tenant_id)))
+            .scalars()
+            .one_or_none()
+        )
+        if tenant is None:
+            row.status = CallbackStatus.FAILED
+            stats["failed"] += 1
+            continue
+        agent = None
+        if row.assigned_agent_id is not None:
+            agent = (
+                (await db.execute(select(Agent).where(Agent.id == row.assigned_agent_id)))
+                .scalars()
+                .one_or_none()
+            )
+
+        evaluation = await call_service.evaluate_outbound(
+            db,
+            tenant=tenant,
+            agent=agent,
+            raw_phone=row.phone,
+            contact_id=row.contact_id,
+            is_marketing=False,
+            attempts=row.attempts or 0,
+        )
+        if not evaluation.allowed:
+            # Permanent refusal (DNC, opt-out, invalid number): fail honestly with the
+            # reason in the log; the queue row itself has no free-text failure column.
+            row.status = CallbackStatus.FAILED
+            row.attempts = (row.attempts or 0) + 1
+            stats["suppressed"] += 1
+            logger.warning(
+                "callback refused by compliance",
+                extra={"callback_id": str(row.id), "reason": evaluation.decision.detail},
+            )
+            continue
+
+        await db.commit()
+        call = await call_service.reserve_outbound_call(
+            db,
+            tenant=tenant,
+            agent=agent,
+            to_number=row.phone,
+            evaluation=evaluation,
+            contact_id=row.contact_id,
+            language=getattr(agent, "default_language", None) or row.preferred_language,
+            variables={"callback_id": str(row.id)},
+        )
+        if call is None:
+            row.attempts = (row.attempts or 0) + 1
+            row.scheduled_at = now + timedelta(minutes=15)
+            stats["deferred"] += 1
+            continue
+
+        row.status = CallbackStatus.IN_PROGRESS
+        row.call_id = call.id
+        row.attempts = (row.attempts or 0) + 1
+        stats["dispatched"] += 1
+
+    await db.commit()
+    return stats
+
+
+async def handle_knowledge_reindex(db: AsyncSession, job: ScheduledJob) -> dict[str, Any]:
+    """Refresh knowledge sources whose ``next_refresh_at`` has passed.
+
+    Only source types whose content ``ingest_source`` can actually fetch without a crawler
+    or binary extractor are re-ingested; the rest are skipped with their next refresh pushed
+    forward, so an unsupported source cannot hot-loop the queue. Re-ingestion is idempotent
+    (content-hash comparison), so an unchanged source costs one fetch, not a re-embed.
+    """
+    from app.services import knowledge as knowledge_service
+
+    now = utcnow()
+    stats: dict[str, Any] = {
+        "due": 0,
+        "reindexed": 0,
+        "unchanged": 0,
+        "failed": 0,
+        "skipped": 0,
+    }
+
+    due = (
+        (
+            await db.execute(
+                select(KnowledgeSource)
+                .where(
+                    KnowledgeSource.deleted_at.is_(None),
+                    KnowledgeSource.next_refresh_at.is_not(None),
+                    KnowledgeSource.next_refresh_at <= now,
+                )
+                .order_by(KnowledgeSource.next_refresh_at.asc())
+                .limit(20)
+            )
+        )
+        .scalars()
+        .all()
+    )
+    if not due:
+        return stats
+    stats["due"] = len(due)
+
+    fetchable = (SourceType.TXT, SourceType.MARKDOWN, SourceType.HTML, SourceType.FAQ)
+
+    for source in due:
+        base = (
+            (
+                await db.execute(
+                    select(KnowledgeBase).where(KnowledgeBase.id == source.knowledge_base_id)
+                )
+            )
+            .scalars()
+            .one_or_none()
+        )
+        if base is None or base.deleted_at is not None:
+            source.next_refresh_at = None
+            stats["skipped"] += 1
+            continue
+
+        if source.source_type not in fetchable:
+            # No crawler/extractor for WEBSITE/SITEMAP/API/binary formats: pushing the
+            # refresh forward keeps the queue honest without pretending to have reindexed.
+            source.next_refresh_at = now + timedelta(hours=source.refresh_interval_hours or 24)
+            stats["skipped"] += 1
+            continue
+
+        outcome = await knowledge_service.ingest_source(
+            db,
+            tenant_id=source.tenant_id,
+            source=source,
+            knowledge_base=base,
+        )
+        if outcome.status == IngestionStatus.FAILED.value:
+            stats["failed"] += 1
+        elif outcome.skipped:
+            stats["unchanged"] += 1
+        else:
+            stats["reindexed"] += 1
+
+        # ingest_source only advances next_refresh_at on its full-success path; an
+        # unchanged hash (early return) would otherwise stay due and re-fetch every tick.
+        if source.next_refresh_at is None or source.next_refresh_at <= now:
+            source.next_refresh_at = now + timedelta(hours=source.refresh_interval_hours or 24)
+
+    await db.commit()
+    return stats
+
+
 async def handle_noop(db: AsyncSession, job: ScheduledJob) -> dict[str, Any]:
     """Explicit no-op for job types that are declared but not yet implemented.
 
@@ -244,15 +825,16 @@ async def handle_noop(db: AsyncSession, job: ScheduledJob) -> dict[str, Any]:
     return {"note": f"job type {job.job_type!r} has no handler yet; recorded and skipped"}
 
 
-#: Registry mapping job type to handler. Campaign ticks and callback scheduling are declared here
-#: so the queue is honest about what it will and will not execute.
+#: Registry mapping job type to handler. Every declared job type has a real handler — the
+#: queue must be honest about what it executes; ``handle_noop`` remains only as the fallback
+#: for types someone registers later without implementing.
 JOB_HANDLERS: dict[str, Callable[[AsyncSession, ScheduledJob], Awaitable[dict[str, Any]]]] = {
     "webhook.retry": handle_webhook_retry,
     "retention.purge": handle_retention_purge,
     "calls.reap_stale": handle_stale_call_reaper,
-    "campaign.tick": handle_noop,
-    "callback.dispatch": handle_noop,
-    "knowledge.reindex": handle_noop,
+    "campaign.tick": handle_campaign_tick,
+    "callback.dispatch": handle_callback_dispatch,
+    "knowledge.reindex": handle_knowledge_reindex,
 }
 
 #: Job types created automatically on a schedule by the worker itself, with their period in seconds.
@@ -260,6 +842,12 @@ PERIODIC_JOBS: tuple[tuple[str, int], ...] = (
     ("webhook.retry", 30),
     ("calls.reap_stale", 900),
     ("retention.purge", 86_400),
+    # A tick is cheap when there is nothing to do (two indexed queries) and picks up queued
+    # recipients within a minute of a slot freeing up. The reindex runs hourly: refresh
+    # intervals are measured in hours, so a faster cadence would only re-check timestamps.
+    ("campaign.tick", 60),
+    ("callback.dispatch", 60),
+    ("knowledge.reindex", 3600),
 )
 
 

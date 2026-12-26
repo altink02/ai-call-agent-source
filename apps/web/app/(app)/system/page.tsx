@@ -1,3 +1,5 @@
+import Link from "next/link";
+
 import {
   Card,
   CardBody,
@@ -7,6 +9,7 @@ import {
   ErrorPanel,
   Grid,
   HonestyBanner,
+  LinkButton,
   PageHeader,
   Pill,
   StatCard,
@@ -61,7 +64,21 @@ export default async function SystemPage() {
 
   return (
     <div className="space-y-6">
-      <PageHeader title={t("system.title")} subtitle={t("system.subtitle")} />
+      <PageHeader
+        title={t("system.title")}
+        subtitle={t("system.subtitle")}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            <LinkButton href="/system/backups">{t("backups.openLabel")}</LinkButton>
+            <Link
+              href="/system/evidence"
+              className="rounded-md border border-line-strong px-3 py-1.5 text-sm text-ink-secondary hover:bg-surface-overlay"
+            >
+              {t("evidence.open")}
+            </Link>
+          </div>
+        }
+      />
 
       <Card>
         <CardHeader

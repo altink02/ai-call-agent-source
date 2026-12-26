@@ -1,0 +1,177 @@
+{
+ "nav": [
+  {
+   "href": "/",
+   "text": "Home"
+  },
+  {
+   "href": "/agents",
+   "text": "Agents"
+  },
+  {
+   "href": "/calls",
+   "text": "Conversations"
+  },
+  {
+   "href": "/customers",
+   "text": "Customers"
+  },
+  {
+   "href": "/calendar",
+   "text": "Calendar"
+  },
+  {
+   "href": "/settings",
+   "text": "Settings"
+  }
+ ],
+ "afterLogin": "/",
+ "homeOldTalk": false,
+ "routes": {
+  "/": {
+   "hasError": false,
+   "textLen": 3381,
+   "inputs": 1
+  },
+  "/agents": {
+   "hasError": false,
+   "textLen": 743,
+   "inputs": 1
+  },
+  "/agents/new": {
+   "hasError": false,
+   "textLen": 1250,
+   "inputs": 21
+  },
+  "/calls": {
+   "hasError": false,
+   "textLen": 858,
+   "inputs": 1
+  },
+  "/campaigns": {
+   "hasError": false,
+   "textLen": 704,
+   "inputs": 1
+  },
+  "/contacts": {
+   "hasError": false,
+   "textLen": 1157,
+   "inputs": 11
+  },
+  "/customers": {
+   "hasError": false,
+   "textLen": 522,
+   "inputs": 1
+  },
+  "/customers?view=tickets": {
+   "hasError": false,
+   "textLen": 504,
+   "inputs": 1
+  },
+  "/customers?view=callbacks": {
+   "hasError": false,
+   "textLen": 503,
+   "inputs": 1
+  },
+  "/knowledge": {
+   "hasError": false,
+   "textLen": 544,
+   "inputs": 1
+  },
+  "/providers": {
+   "hasError": false,
+   "textLen": 4900,
+   "inputs": 1
+  },
+  "/tools": {
+   "hasError": false,
+   "textLen": 26535,
+   "inputs": 4
+  },
+  "/system": {
+   "hasError": false,
+   "textLen": 5795,
+   "inputs": 1
+  },
+  "/system/evidence": {
+   "hasError": false,
+   "textLen": 5347,
+   "inputs": 1
+  },
+  "/settings": {
+   "hasError": false,
+   "textLen": 818,
+   "inputs": 1
+  },
+  "/settings/models": {
+   "hasError": false,
+   "textLen": 1417,
+   "inputs": 5
+  },
+  "/settings/channels": {
+   "hasError": false,
+   "textLen": 2898,
+   "inputs": 12
+  },
+  "/settings/channels/whatsapp": {
+   "hasError": false,
+   "textLen": 33,
+   "inputs": 0
+  },
+  "/settings/business": {
+   "hasError": false,
+   "textLen": 855,
+   "inputs": 26
+  },
+  "/settings/privacy": {
+   "hasError": false,
+   "textLen": 879,
+   "inputs": 5
+  },
+  "/settings/appearance": {
+   "hasError": false,
+   "textLen": 1122,
+   "inputs": 1
+  },
+  "/calendar": {
+   "hasError": false,
+   "textLen": 824,
+   "inputs": 7
+  },
+  "/reports": {
+   "hasError": false,
+   "textLen": 1246,
+   "inputs": 4
+  }
+ },
+ "agentDetail": {
+  "path": "/agents/0214d8ac-61b1-4f5a-b788-ba7fc5f61208",
+  "hasVoiceTest": true,
+  "tabs": [
+   "EN",
+   "DE",
+   "SQ",
+   "Sign out",
+   "Configure",
+   "Voice & Test",
+   "Activity",
+   "Overview",
+   "Instructions",
+   "Script & playbook",
+   "Rules",
+   "Effective prompt",
+   "Examples",
+   "Versions",
+   "Save"
+  ]
+ },
+ "settingsHasWhatsApp": true,
+ "mobile": {
+  "scrollW": 390,
+  "clientW": 390,
+  "overflow": false
+ },
+ "problems": [
+  "HTTP 404: http://localhost:3000/settings/channels/whatsapp"
+ ]
+}

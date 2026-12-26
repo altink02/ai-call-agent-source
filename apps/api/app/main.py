@@ -106,6 +106,16 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
         logger.warning("seeding failed", extra={"error": str(exc)})
 
     try:
+        from app.services.channel_config import overlay_whatsapp_settings
+
+        async with session_scope() as db:
+            loaded = await overlay_whatsapp_settings(db)
+        if loaded:
+            logger.info("whatsapp channel settings overlaid from saved configuration")
+    except Exception as exc:
+        logger.warning("whatsapp channel overlay failed", extra={"error": str(exc)})
+
+    try:
         from app.services.tool_catalogue import get_tool_registry
 
         stats = get_tool_registry().stats()
@@ -130,6 +140,14 @@ async def lifespan(app: FastAPI) -> AsyncIterator[None]:
     yield
 
     logger.info("shutting down")
+    # Stop the persistent Piper worker (opt-in mode) before tearing down the engine:
+    # kill the child process and remove its private temp WAVs. Never fails shutdown.
+    try:
+        from provider_sdk.builtin.piper_worker import shutdown_piper_workers
+
+        await shutdown_piper_workers()
+    except Exception as exc:
+        logger.warning("piper worker shutdown failed", extra={"error": str(exc)})
     await dispose_engine()
 
 
