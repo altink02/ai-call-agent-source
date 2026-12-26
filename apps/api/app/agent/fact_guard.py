@@ -222,10 +222,17 @@ class FactIndex:
                 toks = _tokens(alias)
                 if toks:
                     groups.append(toks)
-            if any(
-                group and all(re.search(rf"\b{re.escape(t)}", needle) for t in group)
-                for group in groups
-            ):
+            def _token_present(token: str) -> bool:
+                if re.search(rf"\b{re.escape(token)}", needle):
+                    return True
+                # Albanian definite/genitive inflection changes only the final
+                # vowel ("prerja" -> "prerjes"); a >=5-char stem keeps the
+                # binding while avoiding short-token false positives (V2.3 B6).
+                if len(token) >= 6:
+                    return bool(re.search(rf"\b{re.escape(token[:-1])}", needle))
+                return False
+
+            if any(group and all(_token_present(t) for t in group) for group in groups):
                 hits.append(service)
         return hits
 
@@ -414,11 +421,15 @@ _CLAIM_PATTERNS: dict[str, list[re.Pattern[str]]] = {
     ],
     "appointment_booked": [
         re.compile(r"(?:termin|appointment|reservierung|booking|rendez-vous)\b[^.]{0,60}"
-                   r"(?:gebucht|reserviert|best[äa]tigt|vereinbart|fixed|booked|reserved|confirmed|arranged)", re.I),
-        re.compile(r"(?:ich\w*\s+habe|we've|i've)\s+[^.]{0,50}"
-                   r"(?:gebucht|reserviert|booked|reserved)", re.I),
+                   r"(?:gebucht|reserviert|best[äa]tigt|vereinbart|gespeichert|registriert|"
+                   r"eingetragen|erfasst|vorgemerkt|fixed|booked|reserved|confirmed|"
+                   r"arranged|saved|stored|registered|scheduled)", re.I),
+        re.compile(r"(?:ich\w*\s+habe|wir\w*\s+haben|we've|i've)\s+[^.]{0,50}"
+                   r"(?:gebucht|reserviert|gespeichert|registriert|eingetragen|erfasst|"
+                   r"booked|reserved|saved|stored|registered)", re.I),
         re.compile(r"(?:takimi|termini|rezervimi)\b[^.]{0,50}"
-                   r"(?:u\s+rezervua|u\s+konfirmua|eshte\s+regjistruar|u\s+programua)", re.I),
+                   r"(?:u\s+rezervua|u\s+konfirmua|eshte\s+regjistruar|u\s+programua|"
+                   r"ruajtur|regjistruar)", re.I),
     ],
     "transfer": [
         re.compile(r"(?:ich\w*\s+verbinde|we're\s+transferring|i'm\s+transferring|let\s+me\s+transfer)"
@@ -953,6 +964,7 @@ class TurnGuard:
         language: str,
         timezone: str = "UTC",
         emit: Callable[[str], None] | None = None,
+        hold_all: bool = False,
     ) -> None:
         self.index = index
         self.language = _lang_of(language)
@@ -967,6 +979,11 @@ class TurnGuard:
         self._owner_allows_gas = owner_advertises_gas(index.services)
         self.on_emit = emit
         self._splitter = SentenceChunker(min_chars=1, max_chars=10_000)
+        # V2.3 B1: on a protected business-action turn the session holds
+        # EVERY model sentence until the authoritative outcome is known —
+        # a success claim the regexes do not recognise must never reach
+        # TTS/history before the tool result (or its absence) is known.
+        self.hold_all = hold_all
         self._held: list[str] = []
         self._hold = False
         self.emitted: list[str] = []
@@ -1479,10 +1496,18 @@ class TurnGuard:
                 self._emit(piece)
         return out
 
+    def discard_held(self) -> None:
+        """Drop held sentences without emitting them (session-controlled reply follows)."""
+        self._held = []
+        self._hold = False
+
     def _process(self, sentence: str, evidence: list[Evidence] | None) -> str:
         # Action claims cannot be validated mid-stream (the tool may not have run
         # yet) — hold them, and hold everything after them to preserve order.
-        if evidence is None and self._claim_action(sentence) and not self._negated(sentence):
+        if evidence is None and (
+            self.hold_all
+            or (self._claim_action(sentence) and not self._negated(sentence))
+        ):
             self._hold = True
         if self._hold:
             self._held.append(sentence)

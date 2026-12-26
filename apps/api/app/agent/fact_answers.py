@@ -45,7 +45,10 @@ _QUESTION_MARK = re.compile(r"\?")
 
 _PRICE_VOCAB = re.compile(
     r"\b(?:kostet|kosten|preis(?:e)?|teuer|cheap|expensive|costs?|price|how\s+much|"
-    r"sa\s+kushton|sa\s+jan[eë]|çmim(?:i)?|s[aä]\s*preis)\b",
+    # SQ standard + ASCII spellings (V2.3 B6): "Sa kushton…?", "Sa është…?"
+    # and ASCII "Sa eshte cmimi…?" must all bind to the structured price.
+    r"sa\s+kushton|kushton|sa\s+(?:jan[eë]|eshte|është)|çmim\w*|cmim\w*|"
+    r"s[aä]\s*preis)\b",
     re.IGNORECASE,
 )
 _HOURS_VOCAB = re.compile(
@@ -87,6 +90,20 @@ _SIDE_EFFECT_INTENT = re.compile(
     r"anliegen|k[eë]rkes[eë]|bestell|order|kauf|buy)\b",
     re.IGNORECASE,
 )
+#: Public-transport timetables are not the business's opening hours (V2.3 B6):
+#: SQ "Cilat janë oraret e autobusit?" must abstain here, never answer with
+#: the salon's week.  Explicit business-hours phrasing still routes normally.
+_TRANSPORT_SCHEDULE = re.compile(
+    r"\b(?:autobus\w*|bus\w*|tren\w*|train|tram\w*|avion\w*|fluturim\w*|"
+    r"nisje\w*|departure\w*|fahrplan|timetable|orari\s+i\s+(?:autobusi|trenit)|"
+    r"kur\s+nis)\b",
+    re.IGNORECASE,
+)
+_BUSINESS_HOURS_PHRASE = re.compile(
+    r"\b(?:opening\s+hours|öffnungszeiten|oraret\s+e\s+pun[eë]s|orari\s+i\s+pun[eë]s)\b",
+    re.IGNORECASE,
+)
+
 _GREETING_ONLY = re.compile(
     r"^(?:hallo|hi|hey|hello|guten\s+tag|gr[uü]ezi|moin|salut|përsh[eë]ndetje|tungjatjeta|"
     r"good\s+morning|guten\s+morgen|servus|guten\s+abend)[.!]?\s*$",
@@ -207,6 +224,13 @@ def answer_from_facts(text: str, index: FactIndex, language: str, now) -> str | 
 
     has_price = bool(_PRICE_VOCAB.search(body))
     has_hours = bool(_HOURS_VOCAB.search(body)) or bool(_WEEKDAY_OR_DATE.search(body))
+    if has_hours and _TRANSPORT_SCHEDULE.search(body) and not _BUSINESS_HOURS_PHRASE.search(body):
+        # A bus/train timetable question — not a business-hours question.
+        # Abstain (the model/knowledge path may answer) instead of returning
+        # this business's opening hours.
+        has_hours = False
+        if not has_price and not bool(_DISCOUNT_VOCAB.search(body)):
+            return None
     has_discount = bool(_DISCOUNT_VOCAB.search(body))
     if not has_price and not has_hours and not has_discount:
         return None

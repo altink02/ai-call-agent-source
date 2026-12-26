@@ -490,11 +490,19 @@ class TestCallerConfirmationWorkflow:
         # unrelated turn: the proposal is discarded, nothing executed
         assert session._pending_action is None
         assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0
-        # a late "yes" must not execute anything (no pending proposal anymore)
-        await session.respond("Ja.")
+        # a late "yes" must not execute anything (no pending proposal anymore).
+        # V2.3 B1: the stale approval is answered from the authoritative
+        # SUPERSEDED outcome — the model is not consulted, so no wording can
+        # claim the discarded proposal succeeded.
+        stale = await session.respond("Ja.")
+        assert session._pending_action is None
         assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0
-        # the model re-proposing creates a NEW gated proposal, still unexecuted
+        assert "nichts gespeichert" in stale.reply
+        # the caller asking again makes the model re-propose: a NEW gated
+        # proposal, still unexecuted without a fresh approval
+        await session.respond("Bitte speichern.")
         assert session._pending_action is not None
+        assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0
         await session.respond("Nein.")
         assert session._pending_action is None
         assert await _ticket_count(db_session, tenant, "Ohne Zustimmung") == 0

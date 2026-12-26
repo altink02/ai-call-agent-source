@@ -215,7 +215,7 @@ def _register_call_control(registry: ToolRegistry) -> None:
 
     @registry.tool(
         "transfer_call",
-        "Transfer the caller to a human. Provide a short summary so the human has context.",
+        "Transfer the caller to a human. Provide a short summary so the human has context. Use only for a human handover the caller wants.",
         ToolCategory.CALL_CONTROL,
         parameters={
             "type": "object",
@@ -239,7 +239,11 @@ def _register_call_control(registry: ToolRegistry) -> None:
             return ToolResult(
                 ok=False,
                 error=f"transfer target '{target}' is not configured for this agent",
-                spoken="Ich kann Sie leider nicht direkt verbinden. Ich notiere Ihren Rückrufwunsch.",
+                spoken=_say(context.language, {
+                    "de": "Ich kann Sie leider nicht direkt verbinden. Ich notiere Ihren Rückrufwunsch.",
+                    "en": "I can't connect you directly. I'll note your callback request instead.",
+                    "sq": "Nuk mund t'ju lidh drejtpërdrejt. Në vend të kësaj do të shënoj kërkesën tuaj për thirrje.",
+                }),
             )
         return ToolResult(
             ok=True,
@@ -249,18 +253,22 @@ def _register_call_control(registry: ToolRegistry) -> None:
                 "warm": warm,
                 "summary": arguments.get("summary", ""),
             },
-            spoken="Einen Moment bitte, ich verbinde Sie.",
+            spoken=_say(context.language, {
+                "de": "Einen Moment bitte, ich verbinde Sie.",
+                "en": "One moment please, I'm connecting you.",
+                "sq": "Një moment ju lutem, po ju lidh.",
+            }),
         )
 
     @registry.tool(
         "request_callback",
-        "Log a callback request from the caller.",
+        "Log a callback request ONLY when the caller asks to be called back. Never use it for an appointment request. The phone must be a number the caller actually stated (or the calling line); never invent one.",
         ToolCategory.CALL_CONTROL,
         parameters={
             "type": "object",
             "properties": {
                 "reason": {"type": "string", "maxLength": 500},
-                "phone": {"type": "string", "maxLength": 32},
+                "phone": {"type": "string", "maxLength": 32, "description": "Verified caller number only — never invent or guess a number."},
             },
         },
         side_effect=SideEffect.WRITE,
@@ -578,9 +586,11 @@ def _register_compliance(registry: ToolRegistry) -> None:
                     "the do-not-call list is not reachable from this context, so the number's "
                     "status is unknown"
                 ),
-                spoken=(
-                    "Das kann ich im Moment nicht prüfen. I am not able to check that right now."
-                ),
+                spoken=_say(context.language, {
+                    "de": "Das kann ich im Moment nicht prüfen.",
+                    "en": "I can't check that right now.",
+                    "sq": "Nuk mund ta kontrolloj këtë tani.",
+                }),
             )
         blocked = await checker(phone)
         return ToolResult(ok=True, data={"phone": phone, "on_do_not_call": bool(blocked)})
@@ -622,7 +632,11 @@ def _register_compliance(registry: ToolRegistry) -> None:
             return ToolResult(
                 ok=False,
                 error="no phone number in the request or the call context, so nothing was recorded",
-                spoken="Ich konnte Ihre Nummer nicht zuordnen. Bitte nennen Sie sie mir noch einmal.",
+                spoken=_say(context.language, {
+                    "de": "Ich konnte Ihre Nummer nicht zuordnen. Bitte nennen Sie sie mir noch einmal.",
+                    "en": "I couldn't match your number. Please say it again.",
+                    "sq": "Nuk mund ta lidhja numrin tuaj. Ju lutem thojeni përsëri.",
+                }),
             )
         if writer is None:
             return ToolResult(
@@ -631,17 +645,28 @@ def _register_compliance(registry: ToolRegistry) -> None:
                     "the suppression list is not reachable from this context; the opt-out was NOT "
                     "recorded"
                 ),
-                spoken=(
-                    "Ich kann das gerade nicht speichern. Bitte bleiben Sie kurz in der Leitung, "
-                    "ich verbinde Sie mit einer Person."
-                ),
+                spoken=_say(context.language, {
+                    "de": "Ich kann das gerade nicht speichern. Bitte bleiben Sie kurz in der Leitung, ich verbinde Sie mit einer Person.",
+                    "en": "I can't save that right now. Please stay on the line — I'll connect you with a person.",
+                    "sq": "Nuk mund ta ruaj këtë tani. Ju lutem qëndroni një moment në linjë, po ju lidh me një person.",
+                }),
             )
 
         recorded = await writer(phone, scope=scope, note="requested during a call")
         return ToolResult(
             ok=True,
-            data={"opt_out_recorded": True, "phone": recorded, "scope": scope},
-            spoken="Ich habe vermerkt, dass Sie nicht mehr kontaktiert werden möchten.",
+            data={
+                "action": "opt_out_recorded",
+                "record_id": str(recorded),
+                "opt_out_recorded": True,
+                "phone": recorded,
+                "scope": scope,
+            },
+            spoken=_say(context.language, {
+                "de": "Ich habe vermerkt, dass Sie nicht mehr kontaktiert werden möchten.",
+                "en": "I've recorded that you don't want to be contacted again.",
+                "sq": "E regjistova që nuk dëshironi të kontaktoheni më.",
+            }),
         )
 
     @registry.tool(
@@ -978,7 +1003,7 @@ def _register_internal(registry: ToolRegistry) -> None:
 def _register_support(registry: ToolRegistry) -> None:
     @registry.tool(
         "create_support_ticket",
-        "Create a support ticket for the caller's issue.",
+        "Create a support ticket for the caller's issue/problem. Use only for issues or requests — never for an appointment booking or a callback.",
         ToolCategory.SUPPORT,
         parameters={
             "type": "object",
@@ -1360,7 +1385,7 @@ def _register_sales(registry: ToolRegistry) -> None:
 def _register_messaging(registry: ToolRegistry) -> None:
     @registry.tool(
         "send_sms",
-        "Send an SMS to the caller. Requires the caller's consent for SMS contact.",
+        "Send an SMS to a verified caller number. Requires the caller's consent for SMS contact.",
         ToolCategory.MESSAGING,
         parameters={
             "type": "object",
@@ -1380,7 +1405,11 @@ def _register_messaging(registry: ToolRegistry) -> None:
             return ToolResult(
                 ok=False,
                 error="no phone number available",
-                spoken="Unter welcher Nummer soll ich die Nachricht senden?",
+                spoken=_say(context.language, {
+                    "de": "Unter welcher Nummer soll ich die Nachricht senden?",
+                    "en": "What number should I send the message to?",
+                    "sq": "Nën çfarë numri duhet ta dërgoj mesazhin?",
+                }),
             )
         sms_verdict = _verify_phone(
             to,
@@ -1404,17 +1433,29 @@ def _register_messaging(registry: ToolRegistry) -> None:
             return ToolResult(
                 ok=False,
                 error="no messaging provider configured",
-                spoken="Ich kann Ihnen leider keine SMS senden. Ich notiere es stattdessen.",
+                spoken=_say(context.language, {
+                    "de": "Ich kann Ihnen leider keine SMS senden. Ich notiere es stattdessen.",
+                    "en": "I can't send an SMS right now. I'll note the request instead.",
+                    "sq": "Nuk mund të dërgoj SMS tani. Në vend të kësaj do ta shënoj kërkesën.",
+                }),
             )
         message_id = await sender.send(to, arguments["body"])
+        simulated = sender.name == "console-messaging"
         return ToolResult(
             ok=True,
             data={
+                "action": "message_sent",
+                "record_id": str(message_id),
                 "message_id": message_id,
                 "to": to,
-                "simulated": sender.name == "console-messaging",
+                "simulated": simulated,
             },
-            spoken="Ich habe Ihnen die Informationen per SMS geschickt.",
+            spoken=_say(context.language, {
+                "de": "Ich habe die Nachricht vorbereitet — sie wurde in dieser Umgebung nicht tatsächlich gesendet." if simulated else "Ich habe Ihnen die Informationen per SMS geschickt.",
+                "en": "I only prepared the message — it was not actually sent in this environment." if simulated else "I've sent you the information by SMS.",
+                "sq": "E përgatita vetëm mesazhin — në këtë ambient nuk u dërgua realisht." if simulated else "Jua dërgova informacionin me SMS.",
+            }),
+            simulated=simulated,
         )
 
     @registry.tool(
@@ -1461,13 +1502,30 @@ def _register_messaging(registry: ToolRegistry) -> None:
             return ToolResult(
                 ok=False,
                 error="no messaging provider or destination configured",
-                spoken="Ich kann Ihnen die Bestätigung leider nicht senden.",
+                spoken=_say(context.language, {
+                    "de": "Ich kann Ihnen die Bestätigung leider nicht senden.",
+                    "en": "I can't send the confirmation right now.",
+                    "sq": "Nuk mund ta dërgoj konfirmimin tani.",
+                }),
             )
         message_id = await sender.send(to, arguments["body"], template="confirmation")
+        simulated = sender.name == "console-messaging"
         return ToolResult(
             ok=True,
-            data={"message_id": message_id, "to": to, "channel": arguments.get("channel", "sms")},
-            spoken="Die Bestätigung ist unterwegs.",
+            data={
+                "action": "message_sent",
+                "record_id": str(message_id),
+                "message_id": message_id,
+                "to": to,
+                "channel": arguments.get("channel", "sms"),
+                "simulated": simulated,
+            },
+            spoken=_say(context.language, {
+                "de": "Ich habe die Nachricht vorbereitet — sie wurde in dieser Umgebung nicht tatsächlich gesendet." if simulated else "Die Bestätigung ist unterwegs.",
+                "en": "I only prepared the message — it was not actually sent in this environment." if simulated else "The confirmation is on its way.",
+                "sq": "E përgatita vetëm mesazhin — në këtë ambient nuk u dërgua realisht." if simulated else "Konfirmimi është nisur.",
+            }),
+            simulated=simulated,
         )
 
     @registry.tool(
@@ -1650,14 +1708,14 @@ def _register_calendar(registry: ToolRegistry) -> None:
 
     @registry.tool(
         "book_appointment",
-        "Book an appointment at a specific time (server-checked for double-booking).",
+        "Propose an appointment booking at an exact time. Use for appointment requests — never as a substitute for a callback, ticket or message. The caller confirms before anything is stored; never state it is booked before that confirmation and a successful result.",
         ToolCategory.CALENDAR,
         parameters={
             "type": "object",
             "properties": {
-                "start_at": {"type": "string", "description": "ISO 8601 with timezone offset"},
+                "start_at": {"type": "string", "description": "ISO 8601 local date-time the caller asked for; the server reads the wall time in the business timezone."},
                 "duration_minutes": {"type": "integer", "minimum": 5, "maximum": 600},
-                "service": {"type": "string", "maxLength": 200},
+                "service": {"type": "string", "maxLength": 200, "description": "The exact service the caller requested, when known. Omit rather than guess."},
                 "notes": {"type": "string", "maxLength": 2000},
                 "idempotency_key": {"type": "string", "maxLength": 120},
             },

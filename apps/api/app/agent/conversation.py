@@ -46,17 +46,26 @@ from provider_sdk import (
 )
 from tool_sdk import ToolContext, ToolRegistry, ToolResult
 
+from app.agent.action_state import (
+    TERMINAL_STATUSES,
+    ActionOutcome,
+    ActionStatus,
+    BookingDraft,
+    missing_info_reply,
+    outcome_reply,
+)
 from app.agent.fact_guard import (
     FactIndex,
     TurnGuard,
     _lang_of,
+    _norm,
     _scrub_iso_datetimes,
     booking_refusal,
     evidence_from_executions,
     neutral,
-    render_confirmation,
     service_duration,
 )
+from app.agent.intent import Intent, detect_intent, tool_priority_for
 from app.agent.prompt import (
     PromptInputs,
     build_messages,
@@ -144,20 +153,110 @@ LANGUAGE_CUES: dict[str, tuple[str, ...]] = {
 _ALBANIAN_MARKERS = re.compile(r"[ëçÇË]|\b(shqip|faleminderit|përshëndetje|takim)\b", re.IGNORECASE)
 
 
+def _canonical_language(tag: str | None) -> str:
+    """Base language for rendering: en-US -> en, gheg/tosk/sq-* -> sq."""
+    raw = str(tag or "").strip().replace("_", "-").lower()
+    primary = raw.split("-")[0] if raw else ""
+    return "sq" if primary in {"sq", "gheg", "tosk"} else primary
+
+
+def _resolve_supported_language(requested: str | None, supported: list[str]) -> str | None:
+    """Canonical requested language if this agent offers it, else None.
+
+    Matching is on the base language (``en-US`` satisfies an ``en`` agent,
+    ``gheg`` an ``sq`` agent) — an exact-string miss must never silently
+    degrade to the default (V2.3 B6).
+    """
+    canon = _canonical_language(requested)
+    if not canon:
+        return None
+    offered = {_canonical_language(item) for item in (supported or [])}
+    return canon if canon in offered else None
+
+
+def _canonical_supported(supported: list[str] | None, default: str) -> list[str]:
+    out: list[str] = []
+    for item in supported or []:
+        canon = _canonical_language(item)
+        if canon and canon not in out:
+            out.append(canon)
+    if not out:
+        fallback = _canonical_language(default)
+        out = [fallback] if fallback else ["de"]
+    return out
+
+
+#: Language names a caller may ask to switch to (folded spellings via _norm).
+_LANGUAGE_REQUEST_NAMES: tuple[tuple[str, tuple[str, ...]], ...] = (
+    ("fr", ("franzosisch", "francais", "french")),
+    ("it", ("italienisch", "italiano", "italian")),
+    ("es", ("spanisch", "espanol", "spanish")),
+    ("tr", ("turkisch", "turkce", "turkish")),
+    ("pt", ("portugiesisch", "portugues", "portuguese")),
+    ("de", ("deutsch", "german", "gjermanisht")),
+    ("en", ("englisch", "english", "anglisht")),
+    ("gheg", ("gheg",)),
+    ("sq", ("albanisch", "albanian", "shqip")),
+)
+_LANGUAGE_SWITCH_CUE = re.compile(
+    r"\b(?:sprechen|wechseln|switch|change|speak|talk|continue|weiter|flasim|vazhdoj\w*|kaloj\w*|mundemi)\b"
+)
+
+_OPTION_NAMES: dict[str, dict[str, str]] = {
+    "de": {"de": "Deutsch", "en": "Englisch", "sq": "Albanisch"},
+    "en": {"de": "German", "en": "English", "sq": "Albanian"},
+    "sq": {"de": "Gjermanisht", "en": "Anglisht", "sq": "Shqip"},
+}
+_REQUESTED_NAMES: dict[str, dict[str, str]] = {
+    "de": {"fr": "Französisch", "it": "Italienisch", "es": "Spanisch", "tr": "Türkisch", "pt": "Portugiesisch"},
+    "en": {"fr": "French", "it": "Italian", "es": "Spanish", "tr": "Turkish", "pt": "Portuguese"},
+    "sq": {"fr": "Frëngjisht", "it": "Italisht", "es": "Spanjisht", "tr": "Turqisht", "pt": "Portugalisht"},
+}
+
+
+def _language_request_code(text: str) -> str | None:
+    """Language code named in an explicit switch request, else None."""
+    norm = _norm(text or "")
+    if not norm or not _LANGUAGE_SWITCH_CUE.search(norm):
+        return None
+    for code, names in _LANGUAGE_REQUEST_NAMES:
+        if any(re.search(rf"\b{re.escape(name)}\b", norm) for name in names):
+            return code
+    return None
+
+
+def unsupported_language_reply(requested: str | None, current: str | None, supported: list[str]) -> str:
+    """Explicit, localized "that language is not offered" sentence (V2.3 B6)."""
+    lang = _lang_of(current)
+    requested_canon = _canonical_language(requested) or (requested or "")
+    requested_name = _REQUESTED_NAMES.get(lang, {}).get(
+        requested_canon, _REQUESTED_NAMES["en"].get(requested_canon, requested_canon)
+    )
+    offered = _canonical_supported(supported, current or "de")
+    options = ", ".join(_OPTION_NAMES.get(lang, _OPTION_NAMES["de"]).get(code, code) for code in offered)
+    if lang == "en":
+        return f"That language ({requested_name}) isn't offered. We can continue in {options}."
+    if lang == "sq":
+        return f"Kjo gjuhë ({requested_name}) nuk ofrohet. Mund të vazhdojmë në {options}."
+    return f"Diese Sprache ({requested_name}) wird nicht angeboten. Wir können auf {options} weitersprechen."
+
+
 def detect_language(text: str, *, supported: list[str], fallback: str = "de") -> str:
     """Best-effort language detection restricted to the agent's supported languages."""
+    offered = _canonical_supported(supported, fallback)
+    fallback_canon = _resolve_supported_language(fallback, supported) or offered[0]
     if not text.strip():
-        return fallback
-    if _ALBANIAN_MARKERS.search(text) and "sq" in supported:
+        return fallback_canon
+    if _ALBANIAN_MARKERS.search(text) and "sq" in offered:
         return "sq"
 
     tokens = set(re.findall(r"\w+", text.lower()))
     scores: dict[str, int] = {}
-    for language in supported:
+    for language in offered:
         cues = LANGUAGE_CUES.get(language, ())
         scores[language] = sum(1 for cue in cues if cue in tokens)
-    best = max(scores, key=lambda k: scores[k], default=fallback)
-    return best if scores.get(best, 0) > 0 else fallback
+    best = max(scores, key=lambda k: scores[k], default=fallback_canon)
+    return best if scores.get(best, 0) > 0 else fallback_canon
 
 
 # --------------------------------------------------------------------------------------
@@ -265,6 +364,34 @@ _TOOL_SYNONYMS: dict[str, tuple[str, ...]] = {
     "opening": ("check_calling_hours",),
     "hours": ("check_calling_hours",),
     "when": ("check_calling_hours", "list_available_slots"),
+    # Albanian cues (V2.3 B2/B4): callers speak SQ while descriptions are
+    # mostly English — without these the relevance score silently matched
+    # nothing and the booking schema could be selected out.
+    "takim": ("appointment", "book"),
+    "takimi": ("appointment", "book"),
+    "termini": ("appointment", "book"),
+    "rezervoj": ("book_appointment", "appointment"),
+    "rezervo": ("book_appointment", "appointment"),
+    "caktoj": ("book_appointment", "appointment"),
+    "caktova": ("book_appointment", "appointment"),
+    "thirrje": ("callback", "call"),
+    "thirr": ("callback", "call"),
+    "telefononi": ("callback", "phone", "call"),
+    "numrin": ("phone", "number"),
+    "numri": ("phone", "number"),
+    "bilete": ("ticket",),
+    "biletë": ("ticket",),
+    "tikete": ("ticket",),
+    "tiketë": ("ticket",),
+    "ankese": ("ticket", "issue"),
+    "ankesë": ("ticket", "issue"),
+    "problemi": ("issue", "ticket"),
+    "cmimi": ("price", "cost"),
+    "çmimi": ("price", "cost"),
+    "kushton": ("price", "cost"),
+    "oraret": ("hours", "calling"),
+    "orari": ("hours", "calling"),
+    "uhr": ("appointment", "book", "hours"),
 }
 
 
@@ -280,6 +407,33 @@ _ALWAYS_TOOLS = frozenset(
         "save_opt_out",
         "redact_sensitive_transcript",
         "request_callback",
+    }
+)
+
+#: Fill order for always-on tools once intent/relevance slots are taken.
+_ALWAYS_TOOL_PRIORITY: tuple[str, ...] = (
+    "request_callback",
+    "check_do_not_call",
+    "save_opt_out",
+    "check_calling_hours",
+    "get_disclosure_requirement",
+    "log_disclosure",
+    "redact_sensitive_transcript",
+)
+
+#: Tools whose execution changes business state; their success claims require
+#: an authoritative ActionOutcome (V2.3 B1).
+_CONSEQUENTIAL_ACTIONS = frozenset(
+    {
+        "book_appointment",
+        "reschedule_appointment",
+        "cancel_appointment",
+        "create_support_ticket",
+        "request_callback",
+        "send_sms",
+        "send_confirmation_message",
+        "save_opt_out",
+        "transfer_call",
     }
 )
 
@@ -696,10 +850,26 @@ class AgentSession:
             "timezone": (self.tool_services.get("timezone") or config.timezone or "UTC"),
         }
 
+        # V2.3 B5/B6: one canonical language space for the whole session
+        # (en-US -> en, gheg -> sq rendering) so templates, prompts and the
+        # guard can never disagree and silently fall back to German.
+        self._supported_languages = _canonical_supported(
+            config.supported_languages, config.default_language
+        )
+        self._default_language = (
+            _resolve_supported_language(config.default_language, config.supported_languages)
+            or self._supported_languages[0]
+        )
+        self._albanian_variant = (
+            "kosovo"
+            if _canonical_language(config.default_language) == "sq"
+            and str(config.default_language).strip().lower().startswith(("gheg", "tosk"))
+            else config.albanian_variant
+        )
         self.machine = CallStateMachine()
-        self.turn_detector = LayeredTurnDetector(language=config.default_language)
+        self.turn_detector = LayeredTurnDetector(language=self._default_language)
         self.history: list[ChatMessage] = []
-        self.language = config.default_language
+        self.language = self._default_language
         self.turn_index = 0
         self.latency_samples: list[dict[str, float]] = []
         # Phase 3: barge-in flag + streamed-text accumulator for interrupted turns.
@@ -708,6 +878,18 @@ class AgentSession:
         #: Server-owned pending action waiting for the caller's explicit yes/no. Bound
         #: to this session/action/customer/argument set; never set from model output.
         self._pending_action: _PendingAction | None = None
+        #: V2.3 B1: authoritative outcome of the latest consequential action
+        #: attempt; rendered claims are derived from this, never from text.
+        self._last_action_outcome = ActionOutcome(ActionStatus.NONE, turn_index=0)
+        #: V2.3 B2: caller-stated booking slots carried across turns.  A
+        #: superseded proposal's details survive as *context only* — the
+        #: proposal itself is dead until re-validated and re-confirmed.
+        self._booking_draft = BookingDraft()
+        #: Slots the caller changed while correcting a proposal (detected in
+        #: ``_handle_pending_reply`` before generation absorbs the same text
+        #: again) — merged into the next absorb so the correction, not a
+        #: stale model value, wins in ``_draft_merged_call``.
+        self._draft_caller_changed: set[str] = set()
         #: Last caller turn — structured intent validation (V2.1 O2) compares
         #: the model's chosen tool against the caller's own words.
         self._last_user_text = ""
@@ -737,10 +919,10 @@ class AgentSession:
             company_facts=self.config.company_facts,
             business_facts=dict(self.config.business_facts or {}),
             custom_system_prompt=self.config.system_prompt,
-            default_language=self.config.default_language,
-            supported_languages=self.config.supported_languages,
+            default_language=self._default_language,
+            supported_languages=list(self._supported_languages),
             address_form=self.config.address_form,
-            albanian_variant=self.config.albanian_variant,
+            albanian_variant=self._albanian_variant,
             response_style=self.config.response_style,
             max_tokens=self.config.max_tokens,
             disclosure_required=self.config.disclosure_required,
@@ -769,6 +951,7 @@ class AgentSession:
         example never leaks into an English turn.
         """
         matches: list[str] = []
+        chars = 0
         for ex in self.config.approved_examples:
             ex_lang = str(ex.get("language") or "").lower()
             if ex_lang not in {"all", self.language}:
@@ -785,31 +968,42 @@ class AgentSession:
             if why:
                 line += f"\nWhy: {why[:300]}"
             matches.append(line)
-            if len(matches) >= 6:
+            chars += len(line)
+            # V2.3 B8: a total character budget (the count cap alone allowed
+            # 3 x ~1,300-char examples ≈ 975 prompt tokens in compact mode).
+            if len(matches) >= 6 or (matches and chars > 1800):
                 break
         return matches
 
     def _tool_summary(self) -> list[str]:
+        # V2.3 B8: names only.  Full descriptions ride in the attached tool
+        # schemas; repeating them in the system prompt duplicated several
+        # hundred tokens and let the two copies disagree (B2 confusion).
         if not self.tools or not self.config.enabled_tools:
             return []
-        lines: list[str] = []
+        names: list[str] = []
         for name in self.config.enabled_tools:
             try:
                 definition = self.tools.get(name)
             except Exception:
                 continue
             if definition.callable:
-                lines.append(f"{definition.name}: {definition.description}")
-        return lines[:40]
+                names.append(definition.name)
+        return names[:40]
 
-    def _available_tool_specs(self, user_text: str = "") -> list[ToolSpec]:
-        """Bound tool specs, relevance-selected down to ``config.tool_top_k``.
+    def _available_tool_specs(
+        self, user_text: str = "", *, intent: Intent | None = None
+    ) -> list[ToolSpec]:
+        """Bound tool specs under ``config.tool_top_k``, intent-first.
 
-        Phase 3 section 4: a small local model loses language adherence when
-        every tool schema ships on every request (owner-machine evidence: 4
-        schemas ~ 1.7k prompt tokens). When more tools are bound than the
-        budget, only the top-k most relevant to this utterance are sent; the
-        selection is deterministic (relevance score, then name).
+        Phase 3: only the top-k most relevant schemas ship.  V2.3 B2 fix:
+        the detected action family's tools take the first slots (a booking
+        turn must see ``book_appointment``), then relevance fills the rest,
+        then always-on safety tools in a fixed priority order.  The old
+        order let several always-on tools (callback/compliance) occupy the
+        whole budget and crowd the booking schema out entirely — the model
+        then literally could not call it and either clarified forever or
+        fell back to the always-shipped callback tool.
         """
         if not self.tools or not self.config.enabled_tools:
             return []
@@ -831,34 +1025,46 @@ class AgentSession:
         if top_k <= 0 or len(specs) <= top_k:
             return specs
 
-        import re as _re
+        if intent is None:
+            intent = detect_intent(user_text or "")
+        by_name = {spec.name: spec for spec in specs}
 
         query_tokens = {
-            t for t in _re.findall(r"[a-z0-9äöüß]+", (user_text or "").lower()) if len(t) > 2
+            t for t in re.findall(r"[^\W_]+", (user_text or "").lower()) if len(t) > 2
         }
-        # Phase 3.1: callers speak German (or Albanian) while most tool
-        # descriptions are English — a tiny bilingual cue table keeps relevance
-        # selection honest instead of silently matching nothing.
         expanded = set(query_tokens)
         for token in query_tokens:
             expanded.update(_TOOL_SYNONYMS.get(token, ()))
 
-        def score(spec: ToolSpec) -> tuple[int, str]:
+        def hits(spec: ToolSpec) -> int:
             haystack = f"{spec.name.replace('_', ' ')} {spec.description}".lower()
-            hits = sum(1 for t in expanded if t in haystack)
-            return (-hits, spec.name)
+            return sum(1 for t in expanded if t in haystack)
 
-        specs.sort(key=score)
+        selected: list[ToolSpec] = []
 
-        # Phase 3.1: do not ship schemas when no action is plausibly needed —
-        # but NEVER drop a compliance/safety tool (owner contract §4: relevant
-        # selection may not omit a necessary tool to save tokens).
-        always = [s for s in specs if s.name in _ALWAYS_TOOLS]
-        relevant = [s for s in specs if s.name not in _ALWAYS_TOOLS and score(s)[0] < 0]
-        # Budget applies to the whole request: safety tools always keep their
-        # slot, relevance fills the rest — never more than top_k schemas.
-        selected = relevant[: max(0, top_k - len(always))] + always
-        return selected[:top_k]
+        def _take(spec: ToolSpec) -> None:
+            if spec not in selected and len(selected) < top_k:
+                selected.append(spec)
+
+        # 1 — the caller's stated action family first.
+        for name in tool_priority_for(intent, user_text or ""):
+            spec = by_name.get(name)
+            if spec is not None:
+                _take(spec)
+        # 2 — relevance for the rest of the budget.
+        scored = sorted(
+            (spec for spec in specs if spec.name not in _ALWAYS_TOOLS),
+            key=lambda spec: (-hits(spec), spec.name),
+        )
+        for spec in scored:
+            if hits(spec) > 0:
+                _take(spec)
+        # 3 — always-on safety tools, priority order, with what's left.
+        for name in _ALWAYS_TOOL_PRIORITY:
+            spec = by_name.get(name)
+            if spec is not None:
+                _take(spec)
+        return selected
 
     def request_interrupt(self) -> None:
         """Barge-in: stop generation at the next streamed chunk (Phase 3 8/11)."""
@@ -889,10 +1095,13 @@ class AgentSession:
             self.machine.to(CallState.RINGING, reason="call signalled")
         self.machine.to(CallState.ACTIVE, reason="session started")
 
-        if language and language in self.config.supported_languages:
-            self.language = language
-            self.turn_detector.language = language
-        if self.language == self.config.default_language:
+        resolved = _resolve_supported_language(language, self.config.supported_languages)
+        if resolved:
+            self.language = resolved
+            self.turn_detector.language = resolved
+            if str(language or "").strip().lower().startswith(("gheg", "tosk")):
+                self._albanian_variant = "kosovo"
+        if self.language == self._default_language:
             greeting = self.config.greeting or _default_greeting(self.config.agent_name, self.language)
         else:
             greeting = _default_greeting(self.config.agent_name, self.language)
@@ -949,23 +1158,82 @@ class AgentSession:
 
         self.turn_index += 1
 
-        # 1. Language: detect, and switch if the caller changed language.
-        detected = language or detect_language(
-            user_text,
-            supported=self.config.supported_languages,
-            fallback=self.config.default_language,
-        )
-        if detected != self.language and detected in self.config.supported_languages:
+        # 1. Language: an explicit transport choice is honoured when the
+        # agent offers it; an unsupported choice gets an explicit localized
+        # reply (V2.3 B6) — never a silent default-language answer.
+        if language:
+            resolved_arg = _resolve_supported_language(
+                language, self.config.supported_languages
+            )
+            if resolved_arg is None:
+                reply = unsupported_language_reply(
+                    language, self.language, self._supported_languages
+                )
+                self.history.append(ChatMessage.user(user_text))
+                self.history.append(ChatMessage.assistant(reply))
+                self._last_user_text = user_text
+                result.reply = reply
+                result.language = self.language
+                result.provider = "language_policy"
+                result.blocked_reason = "language_not_supported"
+                result.latency["generation_ms"] = _ms(time.perf_counter())
+                result.latency["total_ms"] = _ms(started)
+                self._trim_history()
+                self.latency_samples.append(result.latency)
+                self.machine.to(CallState.LISTENING, reason="unsupported language", force=True)
+                return result
+            detected = resolved_arg
+        else:
+            detected = detect_language(
+                user_text,
+                supported=self._supported_languages,
+                fallback=self._default_language,
+            )
+        if detected != self.language:
             logger.info(
                 "language switch",
                 extra={"from": self.language, "to": detected, "turn": self.turn_index},
             )
             self.language = detected
             self.turn_detector.language = detected
+            if str(language or "").strip().lower().startswith(("gheg", "tosk")):
+                self._albanian_variant = "kosovo"
         result.language = self.language
 
         self.history.append(ChatMessage.user(user_text))
         self._last_user_text = user_text
+
+        # 1a. Explicit spoken language-switch request ("Sprechen wir
+        # Französisch?"): honoured when offered, explicitly refused in the
+        # current language when not (V2.3 B6) — the model never silently
+        # answers in the default instead.
+        requested_code = _language_request_code(user_text)
+        if requested_code:
+            resolved_request = _resolve_supported_language(
+                requested_code, self.config.supported_languages
+            )
+            if resolved_request is None:
+                reply = unsupported_language_reply(
+                    requested_code, self.language, self._supported_languages
+                )
+                result.reply = reply
+                result.provider = "language_policy"
+                result.blocked_reason = "language_not_supported"
+                result.latency["generation_ms"] = _ms(time.perf_counter())
+                result.latency["total_ms"] = _ms(started)
+                if on_delta is not None:
+                    on_delta(reply)
+                self.history.append(ChatMessage.assistant(reply))
+                self._trim_history()
+                self.latency_samples.append(result.latency)
+                self.machine.to(CallState.LISTENING, reason="unsupported language request", force=True)
+                return result
+            if language is None and resolved_request != self.language:
+                self.language = resolved_request
+                self.turn_detector.language = resolved_request
+                result.language = self.language
+                if requested_code == "gheg":
+                    self._albanian_variant = "kosovo"
 
         # 1b. Server-owned pending action: an explicit yes/no answer either executes
         # exactly the proposed action with its bound arguments or cancels it. Any
@@ -977,6 +1245,29 @@ class AgentSession:
             )
             if handled is not None:
                 return handled
+
+        # 1b-bis. A bare approval with NO pending proposal (V2.3 B1, the
+        # de_booking_correction T3 shape): the previous proposal was
+        # cancelled/superseded/failed — or already completed.  Answer from
+        # the authoritative ActionOutcome; the model is not consulted, so
+        # no wording of a false success claim can ever be produced.
+        if self._pending_action is None and _approval_decision(user_text) == "approve":
+            outcome = self._last_action_outcome
+            if outcome.action and outcome.status in TERMINAL_STATUSES:
+                reply = outcome_reply(outcome, self.language)
+                if outcome.status is ActionStatus.SUCCEEDED:
+                    outcome.status = ActionStatus.ALREADY_COMPLETED
+                if on_delta is not None:
+                    on_delta(reply)
+                result.reply = reply
+                result.provider = "action_outcome"
+                result.latency["generation_ms"] = _ms(time.perf_counter())
+                result.latency["total_ms"] = _ms(started)
+                self.history.append(ChatMessage.assistant(reply))
+                self._trim_history()
+                self.latency_samples.append(result.latency)
+                self.machine.to(CallState.LISTENING, reason="stale approval answered from outcome", force=True)
+                return result
 
         # 1c. Deterministic SAFETY gate (V2 §2): immediate danger and requests
         # for forbidden gas work are answered from code. Prompt instructions
@@ -1116,22 +1407,88 @@ class AgentSession:
         on_delta: Callable[[str], None] | None,
         started: float,
     ) -> TurnResult | None:
-        """Handle the caller's answer to the server-owned confirmation question."""
+        """Handle the caller's answer to the server-owned confirmation question.
+
+        V2.3 B1: every transition is recorded as an authoritative
+        :class:`ActionOutcome` — reject -> cancelled, non-answer ->
+        superseded (details survive only as booking-draft context),
+        approve -> authorized execution -> succeeded/failed/ambiguous.
+        The spoken reply is rendered from that outcome.
+        """
         from app.agent.state import CallState
 
         pending = self._pending_action
         if pending is None:
             return None
         decision = _approval_decision(user_text)
+
+        def _supersede() -> None:
+            """Discard the proposal; its details survive as draft context only."""
+            self._last_action_outcome = ActionOutcome(
+                status=ActionStatus.SUPERSEDED,
+                action=pending.action,
+                fingerprint=pending.fingerprint,
+                turn_index=self.turn_index,
+                detail={"question": pending.question},
+            )
+            if pending.action == "book_appointment":
+                self._booking_draft.merge_arguments(pending.arguments, overwrite=True)
+
         if decision is None:
-            # Not an answer to the question: drop the proposal; normal flow resumes.
+            # Not an answer to the question: the proposal is dead.  Record
+            # it as superseded so a later bare "Ja" can never resurrect or
+            # claim it; a booking's stated details remain as draft context
+            # for a newly validated proposal on the normal path.
             self._pending_action = None
+            _supersede()
             return None
+
+        if decision == "reject" and pending.action == "book_appointment":
+            # "Nein, um 18 Uhr bitte" is a correction, not a refusal: when
+            # the caller's words change the stated slots, the proposal is
+            # superseded and the corrected details flow into a NEW proposal
+            # on the normal path (V2.3 B2) — never executed as-is.
+            index = FactIndex.from_facts(self.config.business_facts)
+            probe = BookingDraft(
+                service=self._booking_draft.service,
+                booking_date=self._booking_draft.booking_date,
+                booking_time=self._booking_draft.booking_time,
+            )
+            probe.merge_arguments(pending.arguments, overwrite=True)
+            before = (probe.service, probe.booking_date, probe.booking_time)
+            probe.merge_text(
+                user_text,
+                index,
+                self.language,
+                datetime.now(ZoneInfo(self.config.timezone or "UTC")),
+            )
+            after = (probe.service, probe.booking_date, probe.booking_time)
+            if before != after:
+                self._pending_action = None
+                _supersede()
+                self._booking_draft = probe
+                _names = ("service", "date", "time")
+                self._draft_caller_changed = {
+                    n
+                    for n, b, a in zip(_names, before, after, strict=True)
+                    if b != a
+                }
+                return None
+
         self._pending_action = None
         self.machine.to(CallState.THINKING, reason="confirmation answer", force=True)
         gen_started = time.perf_counter()
 
         if decision == "reject":
+            self._last_action_outcome = ActionOutcome(
+                status=ActionStatus.CANCELLED,
+                action=pending.action,
+                fingerprint=pending.fingerprint,
+                turn_index=self.turn_index,
+                detail={"question": pending.question},
+            )
+            if pending.action == "book_appointment":
+                self._booking_draft.clear()
             reply = _cancel_reply(self.language)
             if on_delta is not None:
                 on_delta(reply)
@@ -1144,35 +1501,43 @@ class AgentSession:
             self.machine.to(CallState.LISTENING, reason="confirmation rejected", force=True)
             return result
 
-        # Approval: execute ONLY the pending action with its bound arguments. The
-        # registry still enforces permissions outside the model.
+        # Approval: execute ONLY the pending action with its bound arguments.
+        self._last_action_outcome = ActionOutcome(
+            status=ActionStatus.AUTHORIZED_EXECUTION,
+            action=pending.action,
+            fingerprint=pending.fingerprint,
+            turn_index=self.turn_index,
+            detail={"question": pending.question},
+        )
         call = ToolCall(
             id=f"confirm-{uuid.uuid4().hex[:8]}",
             name=pending.action,
             arguments=dict(pending.arguments),
         )
-        execution = await self._execute_tool(call, approved=True)
+        try:
+            execution = await self._execute_tool(call, approved=True)
+        except asyncio.CancelledError:
+            # Interrupted/cancelled mid-execution: the write may or may not
+            # have landed (idempotent writers replay safely).  That is an
+            # AMBIGUOUS outcome — never dressed up as success or failure.
+            self._last_action_outcome = ActionOutcome(
+                status=ActionStatus.AMBIGUOUS,
+                action=pending.action,
+                fingerprint=pending.fingerprint,
+                turn_index=self.turn_index,
+                detail={"question": pending.question},
+            )
+            raise
         result.tool_executions = [execution]
-        data = execution.result if isinstance(execution.result, dict) else {}
-        confirmation = ""
-        if execution.ok and data.get("reference"):
-            confirmation = render_confirmation(
-                str(data.get("action") or ""),
-                str(data.get("reference") or ""),
-                data.get("status"),
-                self.language,
-            )
-            # Defense in depth: never speak a raw stored instant, whatever the
-            # tool put into its reference (Round-3 O3).
-            confirmation = _scrub_iso_datetimes(
-                confirmation, ZoneInfo(self.config.timezone or "UTC")
-            )
-        if confirmation:
-            reply = confirmation
-        elif not execution.ok and execution.spoken:
-            reply = execution.spoken
-        else:
-            reply = _failure_reply(self.language)
+        outcome = self._record_execution_outcome(
+            execution, fingerprint=pending.fingerprint
+        )
+        reply = outcome_reply(outcome, self.language)
+        # Defense in depth: never speak a raw stored instant, whatever the
+        # tool put into its reference (Round-3 O3).
+        reply = _scrub_iso_datetimes(
+            reply, ZoneInfo(self.config.timezone or "UTC")
+        )
         if on_delta is not None:
             on_delta(reply)
         result.reply = reply
@@ -1187,6 +1552,87 @@ class AgentSession:
         self.machine.to(CallState.LISTENING, reason="confirmation executed", force=True)
         return result
 
+    @staticmethod
+    def _is_protected_turn(
+        intent: Intent, last_status: ActionStatus, draft: BookingDraft
+    ) -> bool:
+        """True when this turn may produce consequential business-action text.
+
+        Protected turns hold EVERY model sentence until the authoritative
+        outcome is known (V2.3 B1): action-family intents, turns while a
+        caller-stated booking draft is active, and follow-ups right after a
+        succeeded/ambiguous consequential execution.
+        """
+        if intent in (Intent.BOOKING, Intent.TICKET, Intent.CALLBACK):
+            return True
+        if draft.is_active():
+            return True
+        return last_status in (ActionStatus.SUCCEEDED, ActionStatus.AMBIGUOUS)
+
+    def _record_execution_outcome(
+        self, execution: ToolExecution, *, fingerprint: str | None = None
+    ) -> ActionOutcome:
+        """Record the authoritative outcome of one tool execution (V2.3 B1)."""
+        outcome = ActionOutcome.from_execution(
+            execution, turn_index=self.turn_index, fingerprint=fingerprint
+        )
+        if (
+            execution.name in _CONSEQUENTIAL_ACTIONS
+            or outcome.status is ActionStatus.AWAITING_CONFIRMATION
+        ):
+            self._last_action_outcome = outcome
+        if (
+            execution.name == "book_appointment"
+            and outcome.status is ActionStatus.SUCCEEDED
+        ):
+            self._booking_draft.clear()
+        return outcome
+
+    def _absorb_draft(self, user_text: str, index: FactIndex) -> set[str]:
+        """Merge this turn's caller-stated booking slots; report changed fields."""
+        draft = self._booking_draft
+        before = (draft.service, draft.booking_date, draft.booking_time)
+        now = datetime.now(ZoneInfo(self.config.timezone or "UTC"))
+        draft.merge_text(user_text, index, self.language, now)
+        after = (draft.service, draft.booking_date, draft.booking_time)
+        names = ("service", "date", "time")
+        changed = {n for n, b, a in zip(names, before, after, strict=True) if b != a}
+        # Fields the caller changed while correcting a proposal were already
+        # applied to the draft by the pending-reply probe; they still count
+        # as caller-stated this turn.
+        changed |= self._draft_caller_changed
+        self._draft_caller_changed = set()
+        return changed
+
+    def _draft_merged_call(self, call: ToolCall, changed: set[str]) -> ToolCall:
+        """Caller-stated slots win over the model's booking arguments (V2.3 B2).
+
+        Slots the caller stated/changed THIS turn overwrite the model's
+        values; other slots only fill gaps the model left empty.  The caller
+        owns service/date/time; the model owns intent and phrasing.
+        """
+        if call.name != "book_appointment":
+            return call
+        args = dict(call.arguments)
+        draft = self._booking_draft
+        if draft.service and (
+            "service" in changed or not str(args.get("service") or "").strip()
+        ):
+            args["service"] = draft.service
+        if (
+            draft.booking_date is not None
+            and draft.booking_time is not None
+            and (
+                "date" in changed
+                or "time" in changed
+                or not str(args.get("start_at") or "").strip()
+            )
+        ):
+            start_at = draft.arguments(self.config.timezone or "UTC").get("start_at")
+            if start_at:
+                args["start_at"] = start_at
+        return ToolCall(id=call.id, name=call.name, arguments=args)
+
     async def _generate_with_tools(
         self,
         hits: list[RetrievalHit],
@@ -1195,7 +1641,17 @@ class AgentSession:
         on_delta: Callable[[str], None] | None = None,
         on_attempt: Callable[[], None] | None = None,
     ) -> tuple[str, list[ToolExecution], str | None, str | None, bool]:
-        """Stream a reply, executing tool calls until the model produces text."""
+        """Stream a reply, executing tool calls until the model produces text.
+
+        V2.3 B1/B2: on protected business-action turns every model sentence
+        is held until tool outcomes are known; the spoken reply is then
+        rendered from the authoritative :class:`ActionOutcome` (confirmation
+        question, failure / missing-information text) — never from model
+        wording.  Caller-stated booking slots are merged into the model's
+        booking call before validation, and a complete caller-stated draft
+        the model failed to propose is proposed deterministically through
+        the same confirmation gate.
+        """
         # Phase 3.1 (latency): the system prompt is built WITHOUT per-turn
         # knowledge so it stays byte-identical across turns — a llama.cpp slot
         # can reuse the evaluated prefix. Retrieved knowledge rides the current
@@ -1209,11 +1665,18 @@ class AgentSession:
             if on_delta is not None:
                 on_delta(piece)
 
+        index = FactIndex.from_facts(self.config.business_facts)
+        intent = detect_intent(self._last_user_text)
+        changed = self._absorb_draft(self._last_user_text, index)
+        protected = self._is_protected_turn(
+            intent, self._last_action_outcome.status, self._booking_draft
+        )
         guard = TurnGuard(
-            index=FactIndex.from_facts(self.config.business_facts),
+            index=index,
             language=self.language,
             timezone=self.config.timezone or "UTC",
             emit=_emit_approved,
+            hold_all=protected,
         )
         #: Cumulative fact/safety validation cost (V2 §8) — guard.feed runs per
         #: streamed chunk, guard.flush once at the end; both are measured.
@@ -1222,7 +1685,7 @@ class AgentSession:
         system_prompt = build_system_prompt(self._prompt_inputs(knowledge=""))
         # The last history entry is the caller's message for this turn (appended by respond()).
         user_text = self.history[-1].content if self.history else ""
-        tool_specs = self._available_tool_specs(user_text)
+        tool_specs = self._available_tool_specs(user_text, intent=intent)
         result.latency["prompt_ms"] = round((time.perf_counter() - prompt_started) * 1000, 1)
 
         executions: list[ToolExecution] = []
@@ -1234,6 +1697,7 @@ class AgentSession:
         tool_total_ms = 0.0
         pending_question: str | None = None
         clarification: str | None = None
+        failed_outcome: ActionOutcome | None = None
 
         while iterations <= self.config.max_tool_iterations:
             iterations += 1
@@ -1338,6 +1802,12 @@ class AgentSession:
             final_text = text
 
             if pending_calls:
+                # V2.3 B2: the caller's own stated slots merge into booking
+                # calls BEFORE validation/reconciliation — a correction can
+                # never be overwritten by the model's stale interpretation.
+                pending_calls = [
+                    self._draft_merged_call(c, changed) for c in pending_calls
+                ]
                 # V2.1 O2: structured intent validation — a write tool that
                 # contradicts the caller's own words never executes (it is
                 # corrected when the right tool's arguments are derivable,
@@ -1352,6 +1822,12 @@ class AgentSession:
             for call in pending_calls:
                 execution = await self._execute_tool(call)
                 executions.append(execution)
+                recorded = self._record_execution_outcome(execution)
+                if (
+                    recorded.status is ActionStatus.FAILED
+                    and execution.name in _CONSEQUENTIAL_ACTIONS
+                ):
+                    failed_outcome = recorded
                 self.history.append(
                     ChatMessage.tool(
                         call.id,
@@ -1367,9 +1843,52 @@ class AgentSession:
             if pending_question:
                 # Stop the loop: the server-owned confirmation question is the reply.
                 break
+            if protected and failed_outcome is not None:
+                # A consequential failure already produced the authoritative
+                # honest reply (its localized spoken text) — do not let the
+                # model re-phrase, retry or claim around it this turn.
+                break
             if iterations > self.config.max_tool_iterations:
                 logger.warning("tool loop limit reached", extra={"agent": self.config.agent_id})
                 break
+
+        # V2.3 B2: a complete caller-stated draft the model never proposed is
+        # proposed deterministically through the normal validation +
+        # confirmation gate — no slot is invented, none is lost, and the
+        # caller still confirms before anything is stored.
+        if (
+            protected
+            and clarification is None
+            and pending_question is None
+            and failed_outcome is None
+            and intent is Intent.BOOKING
+            and not any(e.name == "book_appointment" for e in executions)
+            and not self._booking_draft.missing_fields(index)
+        ):
+            args = self._booking_draft.arguments(self.config.timezone or "UTC")
+            if args:
+                call = ToolCall(
+                    id=f"draft-{uuid.uuid4().hex[:8]}",
+                    name="book_appointment",
+                    arguments=args,
+                )
+                execution = await self._execute_tool(call)
+                executions.append(execution)
+                self.history.append(ChatMessage.assistant("", tool_calls=[call]))
+                self.history.append(
+                    ChatMessage.tool(
+                        call.id,
+                        _tool_result_for_model(execution),
+                        name=call.name,
+                    )
+                )
+                result.latency[f"tool_{call.name}_ms"] = execution.duration_ms
+                tool_total_ms += float(execution.duration_ms or 0.0)
+                recorded = self._record_execution_outcome(execution)
+                if isinstance(execution.result, dict) and execution.result.get("pending_confirmation"):
+                    pending_question = execution.spoken or str(execution.result.get("question") or "")
+                elif recorded.status is ActionStatus.FAILED:
+                    failed_outcome = recorded
 
         if executions:
             result.latency["tool_ms"] = round(tool_total_ms, 1)
@@ -1380,7 +1899,113 @@ class AgentSession:
         # streaming mode, actually reaches the voice queue).
         evidence = evidence_from_executions(executions)
         guard_flush_started_at = time.perf_counter()
-        if pending_question:
+
+        def _emit_deterministic(reply_text: str) -> str:
+            """Speak a server-rendered reply; held model text never reaches TTS/history."""
+            guard.discard_held()
+            cleaned = _scrub_iso_datetimes(
+                reply_text, ZoneInfo(self.config.timezone or "UTC")
+            )
+            _emit_approved(cleaned)
+            return cleaned
+
+        if protected:
+            if clarification is not None:
+                # V2.1 O2: the model's write tool contradicted the caller's own
+                # words; it never executed — the clarification question is the
+                # reply (any earlier executions are read-only and evidence-free).
+                self._last_action_outcome = ActionOutcome(
+                    status=ActionStatus.MISSING_INFORMATION,
+                    action={
+                        Intent.BOOKING: "book_appointment",
+                        Intent.CALLBACK: "request_callback",
+                        Intent.TICKET: "create_support_ticket",
+                    }.get(intent),
+                    turn_index=self.turn_index,
+                    detail={"reply": clarification},
+                )
+                final_text = _emit_deterministic(clarification)
+            elif pending_question:
+                # The confirmation question from the recorded outcome — the
+                # model may only ever *propose*; nothing is stored yet.
+                final_text = _emit_deterministic(
+                    outcome_reply(self._last_action_outcome, self.language)
+                )
+            elif failed_outcome is not None:
+                resolved: ActionOutcome = failed_outcome
+                if resolved.action == "book_appointment" and not (
+                    resolved.detail or {}
+                ).get("spoken"):
+                    # A bare validation failure names no cause: ask only for
+                    # the genuinely missing slots (if any remain).
+                    missing = self._booking_draft.missing_fields(index)
+                    if missing:
+                        resolved = ActionOutcome(
+                            status=ActionStatus.MISSING_INFORMATION,
+                            action="book_appointment",
+                            turn_index=self.turn_index,
+                            detail={"missing": missing},
+                        )
+                        self._last_action_outcome = resolved
+                final_text = _emit_deterministic(
+                    outcome_reply(resolved, self.language)
+                )
+            elif not executions and intent is Intent.BOOKING:
+                # The model called nothing: ask for the genuinely missing
+                # slots only — never claim the booking exists.
+                missing = self._booking_draft.missing_fields(index)
+                self._last_action_outcome = ActionOutcome(
+                    status=ActionStatus.MISSING_INFORMATION,
+                    action="book_appointment",
+                    turn_index=self.turn_index,
+                    detail={"missing": missing},
+                )
+                final_text = _emit_deterministic(
+                    missing_info_reply("book_appointment", missing, self.language)
+                )
+            elif not executions and intent is Intent.CALLBACK:
+                self._last_action_outcome = ActionOutcome(
+                    status=ActionStatus.MISSING_INFORMATION,
+                    action="request_callback",
+                    turn_index=self.turn_index,
+                    detail={"missing": ["phone"]},
+                )
+                final_text = _emit_deterministic(
+                    missing_info_reply("request_callback", ["phone"], self.language)
+                )
+            elif not executions and intent is Intent.TICKET:
+                self._last_action_outcome = ActionOutcome(
+                    status=ActionStatus.MISSING_INFORMATION,
+                    action="create_support_ticket",
+                    turn_index=self.turn_index,
+                    detail={"missing": ["subject"]},
+                )
+                final_text = _emit_deterministic(
+                    missing_info_reply(
+                        "create_support_ticket", ["subject"], self.language
+                    )
+                )
+            elif any(e.name in _CONSEQUENTIAL_ACTIONS for e in executions):
+                # A consequential execution with a recorded outcome that is
+                # neither a pending proposal nor a failure (e.g. an immediate
+                # transfer): speak the outcome, not the model's wording.
+                final_text = _emit_deterministic(
+                    outcome_reply(self._last_action_outcome, self.language)
+                )
+            else:
+                approved = guard.flush(evidence)
+                if approved:
+                    final_text = approved
+                elif executions:
+                    final_text = guard.emit_fallback(
+                        executions[-1].spoken or _tool_only_reply(self.language), evidence
+                    )
+                elif text.strip():
+                    # Fail-closed (V2.1 O6): the guard approved nothing while the
+                    # model DID produce text — the raw text must never leak around
+                    # the gate. Honest neutral instead.
+                    final_text = neutral(self.language)
+        elif pending_question:
             # Deterministic confirmation question in the conversation language. Model
             # text that claimed success before confirmation was held by the guard and
             # is discarded (no evidence exists yet).

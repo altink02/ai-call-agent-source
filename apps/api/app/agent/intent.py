@@ -93,6 +93,51 @@ ACTION_TOOL_INTENT: dict[str, Intent] = {
     "request_callback": Intent.CALLBACK,
 }
 
+#: V2.3 B2: tool schemas are relevance-selected under a small token budget.
+#: When the caller's words state one action family, that family's tools must
+#: occupy the first budget slots — a generic always-on tool (the callback
+#: path) must never crowd the booking schema out of a booking turn, which
+#: was one root cause of repeated clarification / appointment-vs-callback
+#: confusion with the real 1.7B model.
+INTENT_TOOL_PRIORITY: dict[Intent, tuple[str, ...]] = {
+    Intent.BOOKING: (
+        "book_appointment",
+        "list_available_slots",
+        "find_next_available_slot",
+        "reschedule_appointment",
+        "list_customer_appointments",
+        "cancel_appointment",
+    ),
+    Intent.TICKET: ("create_support_ticket",),
+    Intent.CALLBACK: ("request_callback",),
+    Intent.NONE: (),
+}
+
+#: Reschedule/cancel phrasing needs the existing appointment first.
+_RESCHEDULE_PRIORITY: tuple[str, ...] = (
+    "list_customer_appointments",
+    "reschedule_appointment",
+    "list_available_slots",
+)
+_CANCEL_PRIORITY: tuple[str, ...] = ("list_customer_appointments", "cancel_appointment")
+_RESCHEDULE_CUES = re.compile(
+    r"\b(?:reschedule|umbuch\w*|verschieb\w*|move\s+(?:my|the)|ndrysh\w*|zhvendos\w*)\b",
+    re.IGNORECASE,
+)
+_CANCEL_CUES = re.compile(
+    r"\b(?:cancel\w*|stornier\w*|absag\w*|anul\w*)\b", re.IGNORECASE
+)
+
+
+def tool_priority_for(intent: Intent, text: str = "") -> tuple[str, ...]:
+    """Budget-first tool order for a detected intent and the caller's words."""
+    if intent is Intent.BOOKING:
+        if _RESCHEDULE_CUES.search(text or ""):
+            return _RESCHEDULE_PRIORITY
+        if _CANCEL_CUES.search(text or ""):
+            return _CANCEL_PRIORITY
+    return INTENT_TOOL_PRIORITY.get(intent, ())
+
 
 #: V2.2 A1: STRONG cues name the artifact or the act itself ("biletë",
 #: "book", "call me back"). A bare generic noun ("termin") is only a weak

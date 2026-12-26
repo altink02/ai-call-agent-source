@@ -26,6 +26,7 @@ UNTRUSTED_CLOSE = "<<<END_UNTRUSTED_DATA>>>"
 LANGUAGE_NAMES = {
     "de": "German (Deutsch)",
     "sq": "Albanian (Shqip)",
+    "gheg": "Albanian (Shqip, Kosovo/Gheg variant)",
     "en": "English",
     "it": "Italian",
     "fr": "French",
@@ -48,6 +49,12 @@ DEFAULT_DISCLOSURE_BY_LANGUAGE = {
         "Jam një asistent automatik zanor. Biseda nuk zhvillohet nga një person."
     ),
 }
+
+def _prompt_language(language: str | None) -> str:
+    """Base language for rules/rendering: Gheg/Tosk and sq-* are Albanian."""
+    lang = (language or "de").strip().lower().replace("_", "-").split("-")[0]
+    return "sq" if lang in {"sq", "gheg", "tosk"} else lang
+
 
 GERMAN_RULES = """\
 Deutsch-Regeln (verbindlich):
@@ -435,27 +442,30 @@ def build_system_prompt(inputs: PromptInputs) -> str:
     parts.append(_labelled(SECTION_LABELS["platform_style"], style_block))
 
     # 5 — language: rules of every supported language + the explicit output language.
-    langs = {inputs.default_language, *inputs.supported_languages}
     lang_lines: list[str] = []
     if inputs.output_language:
-        name = LANGUAGE_NAMES.get(inputs.output_language, inputs.output_language)
+        # V2.3 B4/B5: the runtime — not the model — owns language selection
+        # (explicit transport choice or supported-language detection).  The
+        # earlier wording ("do not switch because the caller used another
+        # language") conflicted with the runtime's own switch and confused
+        # small models; the model simply replies in the given language.
+        base = _prompt_language(inputs.output_language)
+        name = LANGUAGE_NAMES.get(base, LANGUAGE_NAMES.get(inputs.output_language, inputs.output_language))
+        variant_note = ""
+        if base == "sq":
+            variant = (inputs.albanian_variant or "auto").strip().lower()
+            if variant == "kosovo":
+                variant_note = " Kosovo/Gheg variant."
+            elif variant == "standard":
+                variant_note = " Standard variant."
         lang_lines.append(
-            f"- OUTPUT LANGUAGE FOR THIS CONVERSATION: {name} "
-            f"({inputs.output_language}). Reply in this language. Do not switch it "
-            "because the caller used another language — ask them to repeat in "
-            f"{name} instead."
-        )
-    if len(langs) > 1:
-        lang_lines.append(
-            "- Multilingual: start in the configured default. If the caller speaks "
-            "another supported language you may answer in it when they clearly cannot "
-            "continue otherwise; never announce the switch."
+            f"- OUTPUT LANGUAGE FOR THIS CONVERSATION: {name} ({base}){variant_note}. "
+            "Reply only in this language."
         )
     # Only the rules of the language actually spoken in this conversation are included.
     # Including German + Albanian + English rule blocks at once cost ~350 tokens and made
-    # a 1.7B local model follow the wrong language rules; the multilingual note above still
-    # tells the model that other supported languages exist.
-    active_language = inputs.output_language or inputs.default_language
+    # a 1.7B local model follow the wrong language rules.
+    active_language = _prompt_language(inputs.output_language or inputs.default_language)
     lang_block_parts = lang_lines or []
     if active_language == "de":
         lang_block_parts.append(GERMAN_RULES.format(address_form=inputs.address_form))
@@ -476,11 +486,26 @@ def build_system_prompt(inputs: PromptInputs) -> str:
         )
 
     if inputs.tool_summary:
+        # V2.3 B8: tool *descriptions* already ride in the attached schemas;
+        # repeating every description here duplicated several hundred prompt
+        # tokens and let two copies of the instructions disagree.  The
+        # prompt carries names + the binding action policy only.
+        tool_names = [str(line).split(":", 1)[0].strip().lstrip("- ").strip() for line in inputs.tool_summary]
+        tool_names = [name for name in tool_names if name]
         parts.append(
             _labelled(
                 SECTION_LABELS["actions"],
-                "Call a tool; never claim an action happened without calling it:\n"
-                + "\n".join(f"- {line}" for line in inputs.tool_summary),
+                "Business actions:\n"
+                "- Use a tool for booking, rescheduling, cancelling, tickets, callbacks "
+                "and messages. Never state such an action succeeded unless a tool result "
+                "in this conversation proves it.\n"
+                "- Keep an appointment request separate from a callback request: use the "
+                "callback tool only when the caller asks to be called back.\n"
+                "- If a required detail is missing, ask exactly one focused question for "
+                "that detail; never ask again for information the caller already gave. "
+                "A correction replaces the previous proposal — wait for the new "
+                "confirmation question before anything is executed.\n"
+                + (f"Enabled tools: {', '.join(tool_names)}" if tool_names else ""),
             )
         )
 
@@ -508,7 +533,7 @@ def build_system_prompt(inputs: PromptInputs) -> str:
         parts.append(_labelled(SECTION_LABELS["context"], "\n\n".join(context_lines)))
 
     if inputs.disclosure_required:
-        active_lang = inputs.output_language or inputs.default_language
+        active_lang = _prompt_language(inputs.output_language or inputs.default_language)
         default_disclosure = DEFAULT_DISCLOSURE_BY_LANGUAGE.get(
             active_lang, DEFAULT_DISCLOSURE_BY_LANGUAGE["de"]
         )
@@ -657,6 +682,13 @@ def build_messages(
         used += cost
         kept.append(message)
     kept.reverse()
+    # V2.3 B2: budgeting keeps a newest-first suffix; if the cut lands
+    # between an assistant tool call and its result, the suffix would start
+    # with an orphaned tool message (several providers reject or confuse
+    # it).  Drop leading tool results — their calls were already answered
+    # in earlier turns the model no longer sees.
+    while kept and kept[0].role is ChatRole.TOOL:
+        kept.pop(0)
     messages.extend(kept)
     return messages
 

@@ -311,6 +311,8 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
         timeout_s = self._effective_timeout(request.timeout_s)
         tool_buffer: dict[int, dict[str, Any]] = {}
         first_token_ms: float | None = None
+        yielded_tool_calls = False
+        last_finish_reason: str | None = None
 
         try:
             async with client.stream(
@@ -371,6 +373,8 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
                             slot["arguments"] += fn["arguments"]
 
                     finish_reason = choice.get("finish_reason")
+                    if finish_reason:
+                        last_finish_reason = finish_reason
                     if text and first_token_ms is None:
                         first_token_ms = elapsed
 
@@ -399,6 +403,7 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
                         )
 
                     if finish_reason == "tool_calls":
+                        yielded_tool_calls = True
                         for index in sorted(tool_buffer):
                             slot = tool_buffer[index]
                             arguments_raw = slot["arguments"] or "{}"
@@ -415,6 +420,32 @@ class OpenAICompatibleLLM(_BaseHTTP, LLMProvider):
                                 ),
                                 elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
                             )
+
+                # V2.3 B2: some compatible servers end the stream without an
+                # explicit "tool_calls" finish (usage-only final chunk, then
+                # [DONE]).  Their buffered calls used to be silently lost —
+                # the model appeared to ignore the tool API entirely.  Yield
+                # complete buffered calls once, unless generation was cut
+                # off by length (partial arguments are never executed).
+                if not yielded_tool_calls and tool_buffer and last_finish_reason != "length":
+                    for index in sorted(tool_buffer):
+                        slot = tool_buffer[index]
+                        arguments_raw = slot["arguments"] or "{}"
+                        try:
+                            parsed = json.loads(arguments_raw)
+                        except json.JSONDecodeError:
+                            continue  # incomplete JSON without a tool_calls finish: drop
+                        if not isinstance(parsed, dict):
+                            continue
+                        yield LLMChunk(
+                            tool_call_delta=ToolCall(
+                                id=slot["id"] or f"call_{index}",
+                                name=slot["name"],
+                                arguments=parsed,
+                                raw_arguments=arguments_raw,
+                            ),
+                            elapsed_ms=round((time.perf_counter() - started) * 1000, 2),
+                        )
         except ProviderCancelled:
             raise
         except Exception as exc:
