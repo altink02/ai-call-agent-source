@@ -344,3 +344,46 @@ test table). Open items that are NOT code defects:
   V2.2 release statement (§19 of HANDOVER): owner-DB restore rehearsal,
   real-model SQ/Gheg quality, latency goals, human-mic, WhatsApp/telephony
   external blocks.
+
+### Update 2026-12-26 — second-audit minor closeout: N1–N4 + N11 CLOSED (pending re-audit); N5–N10, N12 DEFERRED
+
+Executed on `arena/f5ba8a97-ai-call-agent-source` from the verified
+starting point `16a96ca`; tested code SHA
+`df8f28f3ad6bb3d668c7d5ce384c1583f5cf1a32` (release_check all_ok,
+977 backend / 41 frontend). Mapping + WorkBuddy delta steps:
+`docs/V22_MINOR_CLOSEOUT.md`, HANDOVER §21.
+
+**Closed this round:** N1 canonical language-tag policy (legacy `en-us`
+rows enter `en-US` datasets; duplicate contract unchanged) · N2
+Windows-safe release-check launching + structured launch-failure
+evidence · N3 empty restore-token rejection · N4 spaced-date provenance
+masking · N11 documentation reconciliation (historical evidence
+labelled vacuous, counts/checklist/pointers fixed). Incidental:
+date-flaky calendar-booking test made deterministic.
+
+**Explicitly NOT fixed — recorded unresolved/deferred, not waived:**
+
+* **N5/N6/N7/N8/N9/N10/N12 (second-audit numbering as received):**
+  * Archive **expansion limits are not implemented** — the compressed
+    upload size cap is NOT an expansion bound; a small zip can still
+    expand without limit. Do not claim bounded extraction.
+  * The restore lock is **process-local** (threading lock) — it is NOT
+    multi-process/multi-instance protection; two processes can still
+    restore concurrently. Documented honestly, not solved.
+  * Dashboard/console-supplied caller metadata is **not verified
+    telephony metadata** — provenance for it rests on the same
+    transcript/contact sources; no carrier/SIP-level verification exists.
+  * STT regression tests use mocked/scripted hooks — they do **not**
+    establish real-microphone calibration; human mic remains NOT_RUN.
+  * No real-model SQ/Gheg quality evidence was produced and **no
+    production-readiness claim** is authorized by this patch.
+* **Native Windows execution of `release_check_v2.py`: NOT_RUN** —
+  Linux execution + mocked-Windows resolution tests only; WorkBuddy to
+  run the native-Windows steps in `V22_MINOR_CLOSEOUT.md`.
+* Spaced-date provenance limit (by design, documented in code): purely
+  space-separated 2-digit-year triples and day/month-swapped spaced
+  dates are not conclusively dates and remain extractable numbers —
+  the fix deliberately does not reject all spaced numbers.
+* All earlier residuals stand (owner-DB restore rehearsal, Docker/GPU
+  NOT_RUN rows, latency goals unmet, WhatsApp/telephony
+  EXTERNAL_BLOCKED, FUTO excluded).

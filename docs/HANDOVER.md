@@ -969,3 +969,42 @@ python scripts/release_check_v2.py --revision <full-sha>
 **Not claimed:** production readiness. These are automated local gates;
 owner-database restore, real-model SQ/Gheg quality, latency goals and
 human-mic trials remain the same honest residuals as §19.
+
+## 21. V2.2 minor closeout N1, N2, N3, N4, N11 (2026-12-26, Arena)
+
+Second independent acceptance accepted C1–C6/F14 in substance; this
+round executes the remaining bounded conditions. Full mapping:
+`docs/V22_MINOR_CLOSEOUT.md`. Starting point verified by fetch
+(HEAD == origin == `16a96ca`, tree clean — no newer commits existed).
+
+**Tested code SHA:** `df8f28f3ad6bb3d668c7d5ce384c1583f5cf1a32`
+(release_check `all_ok: true`, runner-executed against a verified
+scratch DB/storage; evidence `docs/evidence/v2/release_check_df8f28f.json`
++ `junit_closeout_run{1,2}.xml`). Follow-up commits are
+documentation/evidence only.
+
+| Finding | Fix | Regression tests |
+|---|---|---|
+| N1 tag mismatch (`en-us` stored vs `en-US` variant) | `normalize_language_tag` single policy across create/update/loading/validation/list-filter; legacy rows match without recreation; content_key duplicate contract unchanged | `test_v22_language_tags.py` (9) |
+| N2 Windows npm/npx launch | `tool_command` via `shutil.which`; `.cmd` → `[COMSPEC,/c,shim,*args]` list-form; launch failures = structured failed suites, evidence always written | `test_v22_release_check.py` (11) — **native Windows NOT_RUN** |
+| N3 empty restore tokens match | reject empty/whitespace tokens on either side before archive processing; constant-time compare kept | `TestEmptyRestoreTokens` (10) |
+| N4 spaced dates → phone provenance | validated date spans masked from `transcript_digits` + rejected as candidates (`am 29 12 2026`); real spaced numbers preserved | `test_v22_provenance_dates.py` (22) |
+| N11 docs | historical labelled (pre-C6 empty-suite evidence), counts fixed (872@3fe7930 / 925@fa02667 / 977@df8f28f; model_manifest 18, training_studio 29), Piper pointer + STT threshold dedup, build→tsc→test order, scratch-DB warning for release_check | — (docs) |
+
+Incidental: pre-existing date-flaky `test_calendar_booking` reschedule
+test fixed deterministically (reproduced standalone; unrelated). No
+coverage removed; +52 tests (925 → **977**).
+
+**Gates at `df8f28f`:** ruff 0 · mypy 131 · pytest 977 ×2 · alembic
+`v22train01` fresh-scratch upgrade+check · web build → tsc 0 → vitest 41
+(10) · release_check all_ok `{tests: 977, web_tests: 41}`.
+
+**WorkBuddy delta instructions:** `docs/V22_MINOR_CLOSEOUT.md`
+(8 steps incl. native-Windows N2 verification). ⚠️ `release_check_v2.py`
+executes migrations — scratch DB/storage only, verify resolved paths.
+
+**Deferred (NOT fixed, recorded in BLOCKERS):** N5–N10, N12 — incl.
+archive expansion limits (not implemented), multi-process restore lock
+(current lock is process-local), verified telephony caller metadata,
+real-mic STT calibration, real-model SQ/Gheg quality. Native Windows
+execution NOT_RUN. **Not production-ready.**

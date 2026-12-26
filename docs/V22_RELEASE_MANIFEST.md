@@ -2,20 +2,34 @@
 
 **Candidate:** branch `arena/f5ba8a97-ai-call-agent-source` — one focused
 V2.2 release candidate, delivered as seven checkpoint commits, each pushed
-only after its own gates were green.
+only after its own gates were green, followed by the WorkBuddy
+independent-audit repairs (C1–C6 + F14) and the second-audit minor
+closeout (N1–N4 + N11). Current-vs-historical state is labelled
+explicitly below (closeout N11): only the CURRENT block is gate proof
+for the current candidate.
 
-**Tested & pushed code SHA:** `3fe7930d4d949a942ac2d8423e223dc631943045`
-(Phase I complete; `release_check_v2.py --all_ok: true` — head matches
-remote, working tree clean; evidence:
-`docs/evidence/v2/release_check_3fe7930.json`).
+**CURRENT candidate (minor closeout N1–N4 + N11, 2026-12-26), tested &
+pushed:** `df8f28f3ad6bb3d668c7d5ce384c1583f5cf1a32` —
+`release_check_v2.py --all_ok: true` (the runner executed every suite
+itself against a SCRATCH database — lint/types/tests/alembic ×2/web
+build→tsc→vitest; test counts `tests: 977`, `web_tests: 41`;
+head == expected == remote; evidence:
+`docs/evidence/v2/release_check_df8f28f.json`, JUnit ×2:
+`junit_closeout_run{1,2}.xml`). Any commit after it is the
+documentation/evidence addendum only (this file's commit). Finding →
+fix → regression-test mapping: `docs/V22_MINOR_CLOSEOUT.md`.
 
-**Candidate HEAD (code + this manifest + HANDOVER/BLOCKERS), release-checked
-and pushed:** `4e57e84ffc538aa15c3f54317a0f90fac4d3a02c` —
-`release_check_v2.py --all_ok: true` (evidence:
-`docs/evidence/v2/release_check_4e57e84.json`). Any commit after it is the
-evidence-copy addendum only.
+**HISTORICAL — original V2.2 candidate (superseded; kept for the
+record):** code `3fe7930d4d949a942ac2d8423e223dc631943045`, docs HEAD
+`4e57e84ffc538aa15c3f54317a0f90fac4d3a02c`. ⚠️ Its
+`release_check_3fe7930.json` / `release_check_4e57e84.json` evidence was
+produced by the PRE-C6 runner with an EMPTY suites list and a vacuously
+true `all_ok` — retained intact under `docs/evidence/v2/` for history,
+**not** gate proof for any candidate. Executable gate proof begins with
+`release_check_fa02667.json` (8 runner-executed suites).
 
-**Audit-repair candidate (C1–C6 + F14, 2026-12-25), tested & pushed:**
+**Previous candidate — audit-repair (C1–C6 + F14, 2026-12-25; independently
+audited and accepted in substance), tested & pushed:**
 `fa026676f5554cd3cd91ec4a082e1ce87131ad95` —
 `release_check_v2.py --all_ok: true` (the runner executed every suite
 itself: lint/types/tests/alembic/web build→tsc→vitest; test counts
@@ -52,13 +66,17 @@ PASS from documentation alone.
 | 4 | **E** — model manager / runtime profiles | `7c8f32a` | pytest 831 · mypy 128 · vitest 35 (9) · build ✓ |
 | 5 | **F** — Linux/cloud deployment | `734747b` | pytest 843 · mypy 128 · vitest 35 · build ✓ |
 | 6 | **G+H** — Training Studio, open-source research | `6f9cdbc` | pytest 865 · mypy 131 · alembic `v22train01` ✓ · vitest 41 (10) · build ✓ |
-| 7a | **I** — migration acceptance + restore bug fix | `3fe7930` | **pytest 872** · ruff ✓ · mypy **131** · alembic check ✓ · tsc **0** · vitest **41 (10)** · build ✓ · **release_check all_ok** |
+| 7a | **I** — migration acceptance + restore bug fix | `3fe7930` | **pytest 872** · ruff ✓ · mypy **131** · alembic check ✓ · tsc **0** · vitest **41 (10)** · build ✓ · release_check evidence HISTORICAL/vacuous (empty suites — see §0) |
 | 8 | **Audit repairs C1–C6 + F14** | `fa02667` | **pytest 925 ×2 (JUnit)** · both C1 orders 38 ✓ · ruff 0 · mypy 131 · alembic check ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner executes suites itself) |
+| 9 | **Minor closeout N1–N4 + N11** (2nd audit) | `df8f28f` | **pytest 977 ×2 (JUnit)** · ruff 0 · mypy 131 · alembic `v22train01` upgrade+check on a FRESH SCRATCH db ✓ · tsc 0 · vitest 41 (10) · build ✓ · **release_check all_ok** (runner-executed, scratch env; native Windows NOT_RUN) |
 
-**Final gate numbers (at `3fe7930`):** ruff clean · mypy **Success, 131
-files** · pytest **925 passed** · alembic upgrade+check at **`v22train01`**
-· `tsc --noEmit` **0** · vitest **41 passed (10 files)** · `next build`
-clean · release_check **all_ok**.
+**Current gate numbers (at `df8f28f`, the CURRENT candidate):** ruff clean ·
+mypy **Success, 131 files** · pytest **977 passed ×2** · alembic
+upgrade+check at **`v22train01`** (fresh scratch database) · `tsc --noEmit`
+**0** · vitest **41 passed (10 files)** · `next build` clean ·
+release_check **all_ok**. (Historical: at `3fe7930` pytest was **872** —
+an earlier draft of this paragraph wrongly attached the later 925 figure
+to that SHA; corrected in the closeout.)
 
 ---
 
@@ -72,7 +90,7 @@ environment · **PARTIAL** = core covered, a named slice is not ·
 ### Phase A — remaining app defects
 | Capability | Status | Evidence |
 |---|---|---|
-| A1 business-action authorization (V21-N1/N3): Albanian ticket intent → callback only via provenance; Standard Albanian + Kosovo/Gheg intent; server-side provenance for phone/consequential args (invented/placeholder/missing/ambiguous rejected); generic confirmation never authorizes fabricated args; completion only after real tool success | **PASS** | `test_v22_phase_a.py` (31) + pre-existing intent/booking suites |
+| A1 business-action authorization (V21-N1/N3): Albanian ticket intent → callback only via provenance; Standard Albanian + Kosovo/Gheg intent; server-side provenance for phone/consequential args (invented/placeholder/missing/ambiguous rejected); generic confirmation never authorizes fabricated args; completion only after real tool success. **Closeout N4:** space-separated dates (`am 29 12 2026`) no longer become phone provenance — date spans are masked from transcript extraction and rejected as candidates, while real spaced numbers still verify | **PASS** | `test_v22_phase_a.py` (31) + `test_v22_provenance_dates.py` (22) + pre-existing intent/booking suites |
 | A2 timezone (V21-N4): model offsets never authoritative; business-tz server-side rules; inconsistent-offset validation; DST ambiguous/nonexistent handling; UTC storage; natural local rendering | **PASS** | `resolve_business_instant` tests (A2 block) |
 | A3 multilingual facts (V21-N2/N5): 6-field i18n discount chain schema→API→DB→agent config→UI; service aliases without ambiguous matches; SQ/Gheg price routing; canonical amount/currency/duration/booking eligibility preserved; no invented translations | **PASS** | A3 tests + `business-facts.tsx` tests (3) |
 | A4 DB consistency (V21-N8): 4 nullable-JSON drifts corrected, safe idempotent migration, records preserved, no reset | **PASS** | `v22jsonnn01` + `test_migrations.py` drift test; owner DB migration path unchanged |
@@ -113,7 +131,7 @@ environment · **PARTIAL** = core covered, a named slice is not ·
 ### Phase G — Training Studio
 | Capability | Status | Evidence |
 |---|---|---|
-| Datasets over approved examples with variant confinement (de, en-US, sq-std, sq-gheg separated); validation+dedup with per-index reasons; deterministic train/eval split; immutable versions with canonical checksums; portable export (audio referenced, never embedded); objective two-run comparison; four-method honesty taxonomy (knowledge never called training; weight fine-tuning **available:false** with canonical reason, no fake progress); UI entry from Agent Studio, six nav groups untouched | **PASS** | `test_v22_training_studio.py` (22) + `training-console.test.tsx` (6); `TRAINING_STUDIO.md` |
+| Datasets over approved examples with variant confinement (de, en-US, sq-std, sq-gheg separated); validation+dedup with per-index reasons; deterministic train/eval split; immutable versions with canonical checksums; portable export (audio referenced, never embedded); objective two-run comparison; four-method honesty taxonomy (knowledge never called training; weight fine-tuning **available:false** with canonical reason, no fake progress); UI entry from Agent Studio, six nav groups untouched. **Closeout N1:** one canonical language-tag policy — legacy `en-us` rows enter the `en-US` variant (exported canonically), bare `en` admitted, `en-GB` refused, de/sq/gheg separation and the text-pair duplicate contract (409, no write) unchanged | **PASS** | `test_v22_training_studio.py` (29) + `test_v22_language_tags.py` (9) + `training-console.test.tsx` (6); `TRAINING_STUDIO.md` |
 | Weight fine-tuning / LoRA / QLoRA execution | **NOT_RUN — not authorized** | no runtime bundled, no GPU, no downloads; architecture + adapter/GGUF manifest schema prepared in `TRAINING_STUDIO.md` §6 |
 | Model-version comparison quality claims | **PARTIAL** | comparison machinery PASS (objective per-case deltas); no trained versions exist to compare |
 
@@ -170,11 +188,13 @@ names its reason and, where possible, the exact command to close it.
 | `docs/CLOUD_DEPLOYMENT.md` | ✅ CP5 |
 | `docs/TRAINING_STUDIO.md` | ✅ CP6 |
 | `docs/MODEL_RUNTIME_PROFILES.md` | ✅ CP4 |
-| `docs/VOICE_PROFILING.md` (§Speech runtime settings, §Piper temp dirs) | ✅ CP2 |
+| `docs/VOICE_PROFILING.md` (§Speech runtime settings; Piper temp-dir env is documented in `DEPLOYMENT.md` §5 — N11 pointer corrected) | ✅ CP2 + closeout |
 | `docs/RESEARCH_MATRIX.md` (§12 Phase H) | ✅ CP6 |
-| `docs/HANDOVER.md` (§19 V2.2) | ✅ this candidate |
-| `docs/BLOCKERS.md` (V2.2 update) | ✅ this candidate |
-| Evidence: `docs/evidence/v2/release_check_3fe7930.json` | ✅ |
+| `docs/HANDOVER.md` (§19 V2.2, §20 audit repairs, §21 minor closeout) | ✅ this candidate |
+| `docs/BLOCKERS.md` (V2.2 + audit + closeout updates; N5–N10/N12 deferred) | ✅ this candidate |
+| `docs/V22_MINOR_CLOSEOUT.md` (N1–N4/N11 finding→fix→test + WorkBuddy delta instructions) | ✅ closeout |
+| Evidence CURRENT: `release_check_df8f28f.json` (8 runner-executed suites, all_ok), `junit_closeout_run{1,2}.xml` (977 ×2), `release_check_fa02667.json` (925, previous candidate) | ✅ |
+| Evidence HISTORICAL (not gate proof): `release_check_3fe7930.json`, `release_check_4e57e84.json` — pre-C6 runner, EMPTY suites list | ⚠️ labelled |
 
 ---
 
@@ -261,10 +281,16 @@ gates — each step states its own expected evidence):
 ## 8. Release statement
 
 V2.2 delivers Phases A–I as specified, on one branch, as seven
-checkpoint pushes plus this documentation candidate. Zero FAILs; every
-gap is named with its reason and reproduction command. **This manifest
-does not claim production readiness** — it claims tested behaviour in
-this environment, honest classification everywhere else, and a
-reproducible path for WorkBuddy and the owner to close the NOT_RUN rows
-on real hardware. Branch ownership returns to the project with this
-candidate; no intermediate deployments were performed.
+checkpoint pushes plus the C1–C6+F14 audit repairs and the N1–N4/N11
+minor closeout (`df8f28f`, release-checked). Zero FAILs; every gap is
+named with its reason and reproduction command. Second-audit findings
+N5–N10 and N12 remain **unresolved/deferred** (see BLOCKERS 2026-12-26)
+— archive-expansion limits, a multi-process restore lock, verified
+telephony caller metadata, real-microphone STT calibration and
+real-model SQ/Gheg quality are NOT claimed. Native-Windows execution of
+the release checker is likewise **NOT_RUN** (mocked/kernel logic only).
+**This manifest does not claim production readiness** — it claims tested
+behaviour in this environment, honest classification everywhere else,
+and a reproducible path for WorkBuddy and the owner to close the
+NOT_RUN rows on real hardware. Branch ownership returns to the project
+with this candidate; no intermediate deployments were performed.
